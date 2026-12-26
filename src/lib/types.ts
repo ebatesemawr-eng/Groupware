@@ -193,3 +193,99 @@ export interface AssessmentReport {
   calculatedAt: string;
   members: AssessedMemberResult[];
 }
+
+export type RemainderMode = 'spread' | 'small_group';
+
+export interface TeacherInviteCode {
+  code: string;
+  role: 'instructor';
+  label: string;
+  maxUses: number; // 0 = unlimited
+  usedCount: number;
+  isActive: boolean;
+  createdBy: string;
+  createdAt?: unknown;
+}
+
+export interface ClassRecord {
+  id: string;
+  className: string;
+  classCode: string;
+  description: string;
+  instructorId: string;
+  instructorName: string;
+  targetGroupSize: number;
+  maxGroupSize: number;
+  allowStudentCreateGroup: boolean;
+  remainderMode: RemainderMode;
+  formationDeadline: string;
+  studentCount: number;
+  teamCount: number;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface UserClassEnrollment {
+  classId: string;
+  className: string;
+  classCode: string;
+  role: 'instructor' | 'student';
+  joinedAt?: unknown;
+}
+
+export interface ClassEnrollment {
+  userId: string;
+  classId: string;
+  displayName: string;
+  avatarUrl: string;
+  teamId: string;
+  teamName: string;
+  joinedAt?: unknown;
+}
+
+export interface ClassTeam {
+  id: string;
+  classId: string;
+  workspaceId: string;
+  teamName: string;
+  joinCode: string;
+  inviteToken: string;
+  maxMembers: number;
+  memberCount: number;
+  isLocked: boolean;
+  createdBy: string;
+  leaderUserId: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface ClassTeamMember {
+  userId: string;
+  teamId: string;
+  classId: string;
+  displayName: string;
+  avatarUrl: string;
+  joinedAt?: unknown;
+}
+
+export interface ClassTask {
+  id: string;
+  classId: string;
+  title: string;
+  description: string;
+  maxMarks: number;
+  dueDate: string;
+  createdBy: string;
+  createdAt?: unknown;
+}
+
+export interface CodeResolutionResult {
+  kind: 'teacher_invite' | 'class_code' | 'team_join' | 'workspace_invite' | 'none';
+  code: string;
+  label: string;
+  roleApplied?: 'instructor' | 'student';
+  classId?: string;
+  teamId?: string;
+  workspaceId?: string;
+}
+

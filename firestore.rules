@@ -22,7 +22,7 @@ service cloud.firestore {
     }
 
     function isValidCode(code) {
-      return code is string && code.size() >= 4 && code.size() <= 32 && code.matches('^[A-Z0-9\\-]+$');
+      return code is string && code.size() >= 3 && code.size() <= 32 && code.matches('^[A-Z0-9\\-]+$');
     }
 
     function isValidHex64(h) {
@@ -48,6 +48,14 @@ service cloud.firestore {
       );
     }
 
+    function isInstructorUser() {
+      return isAdmin() || (
+        isVerified() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.globalRole == 'instructor'
+      );
+    }
+
     function workspacePath(workspaceId) {
       return /databases/$(database)/documents/workspaces/$(workspaceId);
     }
@@ -70,6 +78,28 @@ service cloud.firestore {
       );
     }
 
+    function classPath(classId) {
+      return /databases/$(database)/documents/classes/$(classId);
+    }
+
+    function enrollmentPath(classId, uid) {
+      return /databases/$(database)/documents/classes/$(classId)/enrollments/$(uid);
+    }
+
+    function isClassOwner(classId) {
+      return isSignedIn() &&
+        exists(classPath(classId)) &&
+        get(classPath(classId)).data.instructorId == request.auth.uid;
+    }
+
+    function isClassMember(classId) {
+      return isSignedIn() && (
+        exists(enrollmentPath(classId, request.auth.uid)) ||
+        isClassOwner(classId) ||
+        isAdmin()
+      );
+    }
+
     function isValidCategory(cat) {
       return cat in ['architecture', 'backend', 'frontend', 'database', 'security', 'documentation'];
     }
@@ -77,11 +107,12 @@ service cloud.firestore {
     // --- Validation Blueprints ---
     function isValidUserProfile(data) {
       return data.keys().hasAll(['uid', 'displayName', 'email', 'globalRole', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'globalRole', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'globalRole', 'redeemedTeacherCode', 'createdAt', 'updatedAt']) &&
         isValidId(data.uid) &&
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
         data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
         (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500)) &&
+        (!('redeemedTeacherCode' in data) || isValidCode(data.redeemedTeacherCode)) &&
         data.globalRole in ['student', 'instructor'] &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -97,6 +128,16 @@ service cloud.firestore {
         data.joinedAt is timestamp;
     }
 
+    function isValidUserClassEnrollment(data, classId) {
+      return data.keys().hasAll(['classId', 'className', 'classCode', 'role', 'joinedAt']) &&
+        data.keys().hasOnly(['classId', 'className', 'classCode', 'role', 'joinedAt']) &&
+        data.classId == classId && isValidId(data.classId) &&
+        data.className is string && data.className.size() >= 2 && data.className.size() <= 150 &&
+        isValidCode(data.classCode) &&
+        data.role in ['instructor', 'student'] &&
+        data.joinedAt is timestamp;
+    }
+
     function isValidInviteCode(data, code) {
       return data.keys().hasAll(['code', 'workspaceId', 'title', 'courseCode', 'instructorId', 'instructorName', 'createdAt']) &&
         data.keys().hasOnly(['code', 'workspaceId', 'title', 'courseCode', 'instructorId', 'instructorName', 'createdAt']) &&
@@ -106,6 +147,129 @@ service cloud.firestore {
         data.courseCode is string && data.courseCode.size() >= 1 && data.courseCode.size() <= 40 &&
         isValidId(data.instructorId) &&
         data.instructorName is string && data.instructorName.size() >= 1 && data.instructorName.size() <= 80 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidTeacherInviteCode(data, code) {
+      return data.keys().hasAll(['code', 'role', 'label', 'maxUses', 'usedCount', 'isActive', 'createdBy', 'createdAt']) &&
+        data.keys().hasOnly(['code', 'role', 'label', 'maxUses', 'usedCount', 'isActive', 'createdBy', 'createdAt']) &&
+        data.code == code && isValidCode(data.code) &&
+        data.role == 'instructor' &&
+        data.label is string && data.label.size() <= 120 &&
+        data.maxUses is number && data.maxUses >= 0 && data.maxUses <= 1000 &&
+        data.usedCount is number && data.usedCount >= 0 &&
+        data.isActive is bool &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidClassCodeLookup(data, code) {
+      return data.keys().hasAll(['code', 'classId', 'className', 'instructorId', 'instructorName', 'createdAt']) &&
+        data.keys().hasOnly(['code', 'classId', 'className', 'instructorId', 'instructorName', 'createdAt']) &&
+        data.code == code && isValidCode(data.code) &&
+        isValidId(data.classId) &&
+        data.className is string && data.className.size() >= 2 && data.className.size() <= 150 &&
+        isValidId(data.instructorId) &&
+        data.instructorName is string && data.instructorName.size() >= 1 && data.instructorName.size() <= 80 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidTeamJoinCodeLookup(data, code) {
+      return data.keys().hasAll(['code', 'classId', 'teamId', 'teamName', 'createdBy', 'createdAt']) &&
+        data.keys().hasOnly(['code', 'classId', 'teamId', 'teamName', 'createdBy', 'createdAt']) &&
+        data.code == code && isValidCode(data.code) &&
+        isValidId(data.classId) &&
+        isValidId(data.teamId) &&
+        data.teamName is string && data.teamName.size() >= 1 && data.teamName.size() <= 150 &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidClassRecord(data, classId) {
+      return data.keys().hasAll([
+          'id', 'className', 'classCode', 'description', 'instructorId', 'instructorName',
+          'targetGroupSize', 'maxGroupSize', 'allowStudentCreateGroup', 'remainderMode',
+          'formationDeadline', 'studentCount', 'teamCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'className', 'classCode', 'description', 'instructorId', 'instructorName',
+          'targetGroupSize', 'maxGroupSize', 'allowStudentCreateGroup', 'remainderMode',
+          'formationDeadline', 'studentCount', 'teamCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == classId && isValidId(data.id) &&
+        data.className is string && data.className.size() >= 2 && data.className.size() <= 150 &&
+        isValidCode(data.classCode) &&
+        data.description is string && data.description.size() <= 300 &&
+        isValidId(data.instructorId) &&
+        data.instructorName is string && data.instructorName.size() >= 1 && data.instructorName.size() <= 80 &&
+        data.targetGroupSize is number && data.targetGroupSize >= 2 && data.targetGroupSize <= 20 &&
+        data.maxGroupSize is number && data.maxGroupSize >= data.targetGroupSize && data.maxGroupSize <= 20 &&
+        data.allowStudentCreateGroup is bool &&
+        data.remainderMode in ['spread', 'small_group'] &&
+        data.formationDeadline is string && data.formationDeadline.size() <= 40 &&
+        data.studentCount is number && data.studentCount >= 0 &&
+        data.teamCount is number && data.teamCount >= 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClassEnrollment(data, classId, userId) {
+      return data.keys().hasAll(['userId', 'classId', 'displayName', 'avatarUrl', 'teamId', 'teamName', 'joinedAt']) &&
+        data.keys().hasOnly(['userId', 'classId', 'displayName', 'avatarUrl', 'teamId', 'teamName', 'joinedAt']) &&
+        data.userId == userId && isValidId(data.userId) &&
+        data.classId == classId && isValidId(data.classId) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.avatarUrl is string && data.avatarUrl.size() <= 500 &&
+        data.teamId is string && data.teamId.size() <= 128 &&
+        data.teamName is string && data.teamName.size() <= 150 &&
+        data.joinedAt is timestamp;
+    }
+
+    function isValidClassTeam(data, classId, teamId) {
+      return data.keys().hasAll([
+          'id', 'classId', 'workspaceId', 'teamName', 'joinCode', 'inviteToken',
+          'maxMembers', 'memberCount', 'isLocked', 'createdBy', 'leaderUserId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'classId', 'workspaceId', 'teamName', 'joinCode', 'inviteToken',
+          'maxMembers', 'memberCount', 'isLocked', 'createdBy', 'leaderUserId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == teamId && isValidId(data.id) &&
+        data.classId == classId && isValidId(data.classId) &&
+        data.workspaceId is string && data.workspaceId.size() <= 128 &&
+        data.teamName is string && data.teamName.size() >= 2 && data.teamName.size() <= 150 &&
+        isValidCode(data.joinCode) &&
+        isValidId(data.inviteToken) &&
+        data.maxMembers is number && data.maxMembers >= 1 && data.maxMembers <= 25 &&
+        data.memberCount is number && data.memberCount >= 0 && data.memberCount <= data.maxMembers &&
+        data.isLocked is bool &&
+        isValidId(data.createdBy) &&
+        data.leaderUserId is string && data.leaderUserId.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClassTeamMember(data, classId, teamId, userId) {
+      return data.keys().hasAll(['userId', 'teamId', 'classId', 'displayName', 'avatarUrl', 'joinedAt']) &&
+        data.keys().hasOnly(['userId', 'teamId', 'classId', 'displayName', 'avatarUrl', 'joinedAt']) &&
+        data.userId == userId && isValidId(data.userId) &&
+        data.teamId == teamId && isValidId(data.teamId) &&
+        data.classId == classId && isValidId(data.classId) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.avatarUrl is string && data.avatarUrl.size() <= 500 &&
+        data.joinedAt is timestamp;
+    }
+
+    function isValidClassTask(data, classId, taskId) {
+      return data.keys().hasAll(['id', 'classId', 'title', 'description', 'maxMarks', 'dueDate', 'createdBy', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'classId', 'title', 'description', 'maxMarks', 'dueDate', 'createdBy', 'createdAt']) &&
+        data.id == taskId && isValidId(data.id) &&
+        data.classId == classId && isValidId(data.classId) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+        data.description is string && data.description.size() <= 1000 &&
+        data.maxMarks is number && data.maxMarks >= 1 && data.maxMarks <= 1000 &&
+        data.dueDate is string && data.dueDate.size() <= 40 &&
+        isValidId(data.createdBy) &&
         data.createdAt is timestamp;
     }
 
@@ -286,6 +450,34 @@ service cloud.firestore {
       allow list, write: if false;
     }
 
+    // Admin-issued Teacher Invite Codes (exact-match lookup, admin-only listing & creation)
+    match /teacherInviteCodes/{code} {
+      allow get: if isSignedIn() && isValidCode(code);
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+        isValidCode(code) &&
+        isValidTeacherInviteCode(incoming(), code) &&
+        incoming().usedCount == 0 &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if isVerified() &&
+        isValidCode(code) &&
+        isValidTeacherInviteCode(incoming(), code) &&
+        incoming().code == existing().code &&
+        incoming().role == existing().role &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          isAdmin() ||
+          // Atomic single redemption increment by a verified user
+          (existing().isActive == true &&
+            (existing().maxUses == 0 || existing().usedCount < existing().maxUses) &&
+            incoming().usedCount == existing().usedCount + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['usedCount']))
+        );
+      allow delete: if isAdmin();
+    }
+
     // Private User Profiles (PII Isolated)
     match /users/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
@@ -306,10 +498,25 @@ service cloud.firestore {
           isOwner(userId) &&
           incoming().uid == existing().uid &&
           incoming().email == existing().email &&
-          incoming().globalRole == existing().globalRole &&
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt'])
+          (
+            (incoming().globalRole == existing().globalRole &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt'])) ||
+            // Safe self-elevation strictly guarded by atomic teacher invite redemption
+            (existing().globalRole == 'student' &&
+              incoming().globalRole == 'instructor' &&
+              'redeemedTeacherCode' in incoming() &&
+              isValidCode(incoming().redeemedTeacherCode) &&
+              exists(/databases/$(database)/documents/teacherInviteCodes/$(incoming().redeemedTeacherCode)) &&
+              get(/databases/$(database)/documents/teacherInviteCodes/$(incoming().redeemedTeacherCode)).data.isActive == true &&
+              (get(/databases/$(database)/documents/teacherInviteCodes/$(incoming().redeemedTeacherCode)).data.maxUses == 0 ||
+                get(/databases/$(database)/documents/teacherInviteCodes/$(incoming().redeemedTeacherCode)).data.usedCount <
+                get(/databases/$(database)/documents/teacherInviteCodes/$(incoming().redeemedTeacherCode)).data.maxUses) &&
+              getAfter(/databases/$(database)/documents/teacherInviteCodes/$(incoming().redeemedTeacherCode)).data.usedCount ==
+                get(/databases/$(database)/documents/teacherInviteCodes/$(incoming().redeemedTeacherCode)).data.usedCount + 1 &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['globalRole', 'redeemedTeacherCode', 'updatedAt']))
+          )
         ));
       allow delete: if false;
 
@@ -335,9 +542,58 @@ service cloud.firestore {
           ));
         allow delete: if isOwner(userId) || isAdmin();
       }
+
+      match /classEnrollments/{classId} {
+        allow get: if isValidId(userId) && isValidId(classId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(classId) &&
+          isOwner(userId) &&
+          isValidUserClassEnrollment(incoming(), classId) &&
+          incoming().joinedAt == request.time;
+        allow update: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(classId) &&
+          isValidUserClassEnrollment(incoming(), classId) &&
+          (isAdmin() || (
+            isOwner(userId) &&
+            incoming().classId == existing().classId &&
+            incoming().joinedAt == existing().joinedAt &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['className', 'classCode'])
+          ));
+        allow delete: if isOwner(userId) || isAdmin();
+      }
     }
 
-    // Exact-match Invite Codes (no listing allowed to prevent workspace scraping)
+    // Exact-match Class Code Lookups (no listing allowed)
+    match /classCodes/{code} {
+      allow get: if isSignedIn() && isValidCode(code);
+      allow list: if false;
+      allow create: if isVerified() &&
+        isValidCode(code) &&
+        isValidClassCodeLookup(incoming(), code) &&
+        incoming().instructorId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        exists(classPath(incoming().classId)) &&
+        get(classPath(incoming().classId)).data.instructorId == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+
+    // Exact-match Team Join Code Lookups (no listing allowed)
+    match /teamJoinCodes/{code} {
+      allow get: if isSignedIn() && isValidCode(code);
+      allow list: if false;
+      allow create: if isVerified() &&
+        isValidCode(code) &&
+        isValidTeamJoinCodeLookup(incoming(), code) &&
+        isClassMember(incoming().classId) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update, delete: if isAdmin() || (isVerified() && isClassOwner(existing().classId));
+    }
+
+    // Exact-match Workspace Invite Codes (no listing allowed)
     match /inviteCodes/{code} {
       allow get: if isSignedIn() && isValidCode(code);
       allow list: if false;
@@ -349,6 +605,156 @@ service cloud.firestore {
         exists(workspacePath(incoming().workspaceId)) &&
         get(workspacePath(incoming().workspaceId)).data.instructorId == request.auth.uid;
       allow update, delete: if isAdmin();
+    }
+
+    // Academic Classes (Google Classroom Model)
+    match /classes/{classId} {
+      allow get: if isValidId(classId) && isClassMember(classId);
+      allow list: if isSignedIn() && (existing().instructorId == request.auth.uid || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(classId) &&
+        isValidClassRecord(incoming(), classId) &&
+        incoming().instructorId == request.auth.uid &&
+        incoming().studentCount == 0 &&
+        incoming().teamCount == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isInstructorUser();
+      allow update: if isVerified() &&
+        isValidId(classId) &&
+        isValidClassRecord(incoming(), classId) &&
+        incoming().id == existing().id &&
+        incoming().instructorId == existing().instructorId &&
+        incoming().classCode == existing().classCode &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (existing().instructorId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'className', 'description', 'targetGroupSize', 'maxGroupSize',
+              'allowStudentCreateGroup', 'remainderMode', 'formationDeadline',
+              'studentCount', 'teamCount', 'updatedAt'
+            ])) ||
+          (isClassMember(classId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['studentCount', 'teamCount', 'updatedAt'])) ||
+          (!exists(enrollmentPath(classId, request.auth.uid)) &&
+            existsAfter(enrollmentPath(classId, request.auth.uid)) &&
+            incoming().studentCount == existing().studentCount + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['studentCount', 'updatedAt']))
+        );
+      allow delete: if isVerified() && isValidId(classId) && (existing().instructorId == request.auth.uid || isAdmin());
+
+      // Many-to-many Student Enrollments (keyed strictly by userId)
+      match /enrollments/{userId} {
+        allow get: if isValidId(classId) && isValidId(userId) && isClassMember(classId);
+        allow list: if isClassMember(classId);
+        allow create: if isVerified() &&
+          isValidId(classId) &&
+          isValidId(userId) &&
+          isValidClassEnrollment(incoming(), classId, userId) &&
+          incoming().joinedAt == request.time &&
+          (isAdmin() || isClassOwner(classId) || (userId == request.auth.uid && incoming().teamId == ''));
+        allow update: if isVerified() &&
+          isValidId(classId) &&
+          isValidId(userId) &&
+          isValidClassEnrollment(incoming(), classId, userId) &&
+          incoming().userId == existing().userId &&
+          incoming().classId == existing().classId &&
+          incoming().joinedAt == existing().joinedAt &&
+          (
+            isAdmin() ||
+            isClassOwner(classId) ||
+            (userId == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['teamId', 'teamName', 'displayName', 'avatarUrl']))
+          );
+        allow delete: if isVerified() && isValidId(classId) && isValidId(userId) &&
+          (isClassOwner(classId) || isOwner(userId) || isAdmin());
+      }
+
+      // Class Teams / Groups
+      match /teams/{teamId} {
+        allow get: if isValidId(classId) && isValidId(teamId) && isClassMember(classId);
+        allow list: if isClassMember(classId);
+        allow create: if isVerified() &&
+          isValidId(classId) &&
+          isValidId(teamId) &&
+          isClassMember(classId) &&
+          isValidClassTeam(incoming(), classId, teamId) &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            isClassOwner(classId) ||
+            (get(classPath(classId)).data.allowStudentCreateGroup == true &&
+              incoming().maxMembers == get(classPath(classId)).data.maxGroupSize &&
+              incoming().memberCount <= 1 &&
+              incoming().isLocked == false)
+          );
+        allow update: if isVerified() &&
+          isValidId(classId) &&
+          isValidId(teamId) &&
+          isClassMember(classId) &&
+          isValidClassTeam(incoming(), classId, teamId) &&
+          incoming().id == existing().id &&
+          incoming().classId == existing().classId &&
+          incoming().joinCode == existing().joinCode &&
+          incoming().inviteToken == existing().inviteToken &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            isClassOwner(classId) ||
+            (existing().isLocked == false &&
+              incoming().memberCount == existing().memberCount + 1 &&
+              incoming().memberCount <= existing().maxMembers &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['memberCount', 'updatedAt']))
+          );
+        allow delete: if isVerified() && isValidId(classId) && isValidId(teamId) &&
+          (isClassOwner(classId) || isAdmin());
+
+        match /members/{userId} {
+          allow get: if isValidId(classId) && isValidId(teamId) && isValidId(userId) && isClassMember(classId);
+          allow list: if isClassMember(classId);
+          allow create: if isVerified() &&
+            isValidId(classId) &&
+            isValidId(teamId) &&
+            isValidId(userId) &&
+            isClassMember(classId) &&
+            isValidClassTeamMember(incoming(), classId, teamId, userId) &&
+            incoming().joinedAt == request.time &&
+            (isAdmin() || isClassOwner(classId) || userId == request.auth.uid);
+          allow update: if false;
+          allow delete: if isVerified() && isValidId(classId) && isValidId(teamId) && isValidId(userId) &&
+            (isClassOwner(classId) || isAdmin());
+        }
+      }
+
+      // Class Tasks (Strictly scoped to class instructor for writes)
+      match /tasks/{taskId} {
+        allow get: if isValidId(classId) && isValidId(taskId) && isClassMember(classId);
+        allow list: if isClassMember(classId);
+        allow create: if isVerified() &&
+          isValidId(classId) &&
+          isValidId(taskId) &&
+          isValidClassTask(incoming(), classId, taskId) &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          (isClassOwner(classId) || isAdmin());
+        allow update: if isVerified() &&
+          isValidId(classId) &&
+          isValidId(taskId) &&
+          isValidClassTask(incoming(), classId, taskId) &&
+          incoming().id == existing().id &&
+          incoming().classId == existing().classId &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          (isClassOwner(classId) || isAdmin());
+        allow delete: if isVerified() && isValidId(classId) && isValidId(taskId) &&
+          (isClassOwner(classId) || isAdmin());
+      }
     }
 
     // Project Workspaces
@@ -373,22 +779,23 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         (
           isAdmin() ||
-          // Tier 1: Workspace instructor configures rubric, metadata, or counts
           (existing().instructorId == request.auth.uid &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'title', 'courseCode', 'description', 'maxMarks',
               'weightProposals', 'weightCommits', 'weightReviews', 'weightConsistency',
               'equityCurve', 'quorumMode', 'memberCount', 'proposalCount', 'committedCount', 'updatedAt'
             ])) ||
-          // Tier 2: Workspace member increments counters during join / proposal / commit
           (isWorkspaceMember(workspaceId) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'memberCount', 'proposalCount', 'committedCount', 'updatedAt'
-            ]))
+            ])) ||
+          (!exists(memberPath(workspaceId, request.auth.uid)) &&
+            existsAfter(memberPath(workspaceId, request.auth.uid)) &&
+            incoming().memberCount == existing().memberCount + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['memberCount', 'updatedAt']))
         );
       allow delete: if isVerified() && isValidId(workspaceId) && (existing().instructorId == request.auth.uid || isAdmin());
 
-      // Members Subcollection (Master Gate)
       match /members/{memberId} {
         allow get: if isValidId(workspaceId) && isValidId(memberId) && isWorkspaceMember(workspaceId);
         allow list: if isWorkspaceMember(workspaceId);
@@ -400,7 +807,6 @@ service cloud.firestore {
           incoming().updatedAt == request.time &&
           (
             isAdmin() ||
-            // Real self-join via invite code (must start with zeroed counters)
             (memberId == request.auth.uid &&
               incoming().isDemoRoster == false &&
               incoming().teamRole == 'member' &&
@@ -409,11 +815,9 @@ service cloud.firestore {
               incoming().proposalsRejected == 0 &&
               incoming().reviewsCast == 0 &&
               incoming().weightedImpact == 0) ||
-            // Workspace creator adding self as instructor
             (memberId == request.auth.uid &&
               incoming().isDemoRoster == false &&
               isWorkspaceOwner(workspaceId)) ||
-            // Workspace owner seeding demo roster peers
             (isWorkspaceOwner(workspaceId) && incoming().isDemoRoster == true && incoming().teamRole != 'instructor')
           );
         allow update: if isVerified() &&
@@ -441,7 +845,6 @@ service cloud.firestore {
           (isWorkspaceOwner(workspaceId) || isAdmin());
       }
 
-      // Master Project Elements (Guarded against unilateral non-member edits and version rollbacks)
       match /elements/{elementId} {
         allow get: if isValidId(workspaceId) && isValidId(elementId) && isWorkspaceMember(workspaceId);
         allow list: if isWorkspaceMember(workspaceId);
@@ -468,7 +871,6 @@ service cloud.firestore {
           (isWorkspaceOwner(workspaceId) || isAdmin());
       }
 
-      // Proposals Subcollection (Terminal state lock + quorum verification)
       match /proposals/{proposalId} {
         allow get: if isValidId(workspaceId) && isValidId(proposalId) && isWorkspaceMember(workspaceId);
         allow list: if isWorkspaceMember(workspaceId);
@@ -499,7 +901,6 @@ service cloud.firestore {
           incoming().updatedAt == request.time &&
           (
             isAdmin() ||
-            // Terminal state lock: only pending proposals can transition
             (existing().status == 'pending' &&
               isWorkspaceMember(workspaceId) &&
               incoming().diff(existing()).affectedKeys().hasOnly([
@@ -514,7 +915,6 @@ service cloud.firestore {
         allow delete: if isVerified() && isValidId(workspaceId) && isValidId(proposalId) &&
           (isWorkspaceOwner(workspaceId) || isAdmin());
 
-        // Votes Subcollection (One immutable doc per voterUid)
         match /votes/{voterUid} {
           allow get: if isValidId(workspaceId) && isValidId(proposalId) && isValidId(voterUid) && isWorkspaceMember(workspaceId);
           allow list: if isWorkspaceMember(workspaceId);
@@ -530,7 +930,6 @@ service cloud.firestore {
         }
       }
 
-      // Append-Only Tamper-Evident Audit Logs
       match /auditLogs/{logId} {
         allow get: if isValidId(workspaceId) && isValidId(logId) && isWorkspaceMember(workspaceId);
         allow list: if isWorkspaceMember(workspaceId);
@@ -544,7 +943,6 @@ service cloud.firestore {
         allow update, delete: if false;
       }
 
-      // Team Notifications
       match /notifications/{notificationId} {
         allow get: if isValidId(workspaceId) && isValidId(notificationId) && isWorkspaceMember(workspaceId);
         allow list: if isWorkspaceMember(workspaceId);

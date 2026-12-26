@@ -20,8 +20,10 @@ interface AuthContextValue {
   profile: UserProfile | null;
   authReady: boolean;
   isGlobalAdmin: boolean;
+  isInstructorAccount: boolean;
   authError: string | null;
   clearAuthError: () => void;
+  refreshProfile: () => Promise<void>;
   signInWithGoogle: () => Promise<void>;
   signUpWithEmail: (input: {
     fullName: string;
@@ -236,6 +238,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     user?.emailVerified && user.email?.toLowerCase() === GLOBAL_ADMIN_EMAIL.toLowerCase(),
   );
 
+  const isInstructorAccount = Boolean(isGlobalAdmin || profile?.globalRole === 'instructor');
+
+  const refreshProfile = async () => {
+    if (!auth.currentUser || !auth.currentUser.emailVerified) return;
+    await syncUserProfile(auth.currentUser);
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -243,8 +252,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         profile,
         authReady,
         isGlobalAdmin,
+        isInstructorAccount,
         authError,
         clearAuthError,
+        refreshProfile,
         signInWithGoogle,
         signUpWithEmail,
         signInWithEmail,

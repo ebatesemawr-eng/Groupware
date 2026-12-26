@@ -243,11 +243,11 @@ export function WorkspaceModal({
         ) : (
           <form onSubmit={handleJoinSubmit} className="space-y-4">
             <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-              Enter the team invite code provided by your instructor or project lead.
+              Enter any code: a Teacher Invite (<span className="font-mono">TCH-</span>), Class Code (<span className="font-mono">CLS-</span>), Team Join Code (<span className="font-mono">GRP-</span>), or Workspace Code (<span className="font-mono">GW-</span>).
             </p>
             <div>
               <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
-                Invite Code
+                Invite or Join Code
               </label>
               <input
                 type="text"
@@ -255,7 +255,7 @@ export function WorkspaceModal({
                 maxLength={32}
                 value={inviteCode}
                 onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
-                placeholder="GW-ABC-123"
+                placeholder="CLS-4F9A, GRP-7A2F, TCH-9X2K, or GW-ABC-123"
                 className="w-full px-3 py-2.5 text-sm font-mono uppercase tracking-wider rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#070B12] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
               />
             </div>
@@ -277,7 +277,7 @@ export function WorkspaceModal({
                 disabled={busy}
                 className="px-4 py-2 text-xs font-medium rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 disabled:opacity-60 transition-colors cursor-pointer"
               >
-                {busy ? 'Joining...' : 'Join Workspace'}
+                {busy ? 'Checking Code...' : 'Apply Code'}
               </button>
             </div>
           </form>

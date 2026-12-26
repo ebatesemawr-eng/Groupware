@@ -10,6 +10,7 @@ import {
   Bell,
   Calculator,
   GitPullRequest,
+  GraduationCap,
   LayoutDashboard,
   Layers,
   LogOut,
@@ -22,11 +23,12 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AssessmentView } from './components/AssessmentView.tsx';
 import { AuditTrailView } from './components/AuditTrailView.tsx';
 import { AuthScreen } from './components/AuthScreen.tsx';
 import { Avatar } from './components/Avatar.tsx';
+import { ClassesView } from './components/ClassesView.tsx';
 import { GroupwareLogo } from './components/GroupwareLogo.tsx';
 import { LeaderboardView } from './components/LeaderboardView.tsx';
 import { OverviewView } from './components/OverviewView.tsx';
@@ -36,6 +38,11 @@ import { VerifyEmailScreen } from './components/VerifyEmailScreen.tsx';
 import { WorkspaceModal } from './components/WorkspaceModal.tsx';
 import { useAuth } from './context/AuthContext.tsx';
 import { calculateAssessment, computeRequiredApprovals } from './lib/assessmentMath.ts';
+import {
+  ensureTeamWorkspaceAccess,
+  fetchUserClasses,
+  resolveAndApplyCode,
+} from './lib/classroomService.ts';
 import { db } from './lib/firebase.ts';
 import { handleFirestoreError, OperationType } from './lib/firestoreErrors.ts';
 import {
@@ -43,7 +50,6 @@ import {
   createProposal,
   createWorkspace,
   fetchUserWorkspaces,
-  joinWorkspaceByCode,
   seedDemoWorkspace,
   updateMemberRole,
   updateWorkspaceRubric,
@@ -52,6 +58,7 @@ import type {
   AssessmentMemberInput,
   AuditLog,
   ChangeType,
+  ClassRecord,
   ElementCategory,
   EquityCurve,
   ProjectElement,
@@ -65,10 +72,11 @@ import type {
   WorkspaceMember,
 } from './lib/types.ts';
 
-type ActiveView = 'overview' | 'proposals' | 'assessment' | 'leaderboard' | 'audit';
+type ActiveView = 'overview' | 'classes' | 'proposals' | 'assessment' | 'leaderboard' | 'audit';
 
 const NAV_ITEMS: { id: ActiveView; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'classes', label: 'Classes', icon: GraduationCap },
   { id: 'proposals', label: 'Proposals', icon: GitPullRequest },
   { id: 'assessment', label: 'Assessment', icon: Calculator },
   { id: 'leaderboard', label: 'Leaderboard', icon: Trophy },
@@ -76,7 +84,7 @@ const NAV_ITEMS: { id: ActiveView; label: string; icon: typeof LayoutDashboard }
 ];
 
 export default function App() {
-  const { user, profile, authReady, isGlobalAdmin, logOut } = useAuth();
+  const { user, profile, authReady, isGlobalAdmin, isInstructorAccount, refreshProfile, logOut } = useAuth();
 
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     const saved = localStorage.getItem('gw_theme');
@@ -84,6 +92,10 @@ export default function App() {
   });
   const [activeView, setActiveView] = useState<ActiveView>('overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const [classes, setClasses] = useState<ClassRecord[]>([]);
+  const [selectedClassId, setSelectedClassId] = useState<string | null>(null);
+  const autoRedeemedRef = useRef(false);
 
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
@@ -124,22 +136,29 @@ export default function App() {
     }, 3600);
   };
 
-  // Load workspaces list on auth ready
+  // Load workspaces and classes on auth ready
   useEffect(() => {
     if (!authReady) return;
     if (!user || !user.emailVerified) {
       setWorkspaces([]);
+      setClasses([]);
+      setSelectedClassId(null);
       setActiveWorkspaceId(null);
       setLoadingWorkspaces(false);
+      autoRedeemedRef.current = false;
       return;
     }
 
     let cancelled = false;
     setLoadingWorkspaces(true);
-    fetchUserWorkspaces(user.uid)
-      .then(({ workspaces: list }) => {
+    Promise.all([
+      fetchUserWorkspaces(user.uid).catch(() => ({ workspaces: [] as Workspace[] })),
+      fetchUserClasses(user.uid).catch(() => [] as ClassRecord[]),
+    ])
+      .then(([{ workspaces: list }, classList]) => {
         if (cancelled) return;
         setWorkspaces(list);
+        setClasses(classList);
         const savedId = localStorage.getItem(`gw_active_ws_${user.uid}`);
         if (savedId && list.some((w) => w.id === savedId)) {
           setActiveWorkspaceId(savedId);
@@ -149,9 +168,6 @@ export default function App() {
           setActiveWorkspaceId(null);
         }
       })
-      .catch(() => {
-        if (!cancelled) setWorkspaces([]);
-      })
       .finally(() => {
         if (!cancelled) setLoadingWorkspaces(false);
       });
@@ -160,6 +176,59 @@ export default function App() {
       cancelled = true;
     };
   }, [authReady, user?.uid, user?.emailVerified]);
+
+  // Auto-redeem pending signup code or ?class_code= / ?invite= URL params once authenticated
+  useEffect(() => {
+    if (!authReady || !user || !user.emailVerified || !profile || autoRedeemedRef.current) return;
+
+    const params = new URLSearchParams(window.location.search);
+    const urlClassCode = params.get('class_code')?.trim() || '';
+    const urlInvite = params.get('invite')?.trim() || '';
+    const urlCode = params.get('code')?.trim() || '';
+    const storedPending = localStorage.getItem('gw_pending_code')?.trim() || '';
+
+    const codeToApply = storedPending || urlClassCode || urlInvite || urlCode;
+    if (!codeToApply) return;
+
+    autoRedeemedRef.current = true;
+    if (storedPending) {
+      localStorage.removeItem('gw_pending_code');
+    }
+    if (urlClassCode || urlInvite || urlCode) {
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+
+    void resolveAndApplyCode({
+      rawCode: codeToApply,
+      userId: user.uid,
+      displayName: profile.displayName || user.displayName || 'Student',
+      avatarUrl: user.photoURL || '',
+    })
+      .then(async (res) => {
+        if (res.roleApplied === 'instructor') {
+          await refreshProfile();
+        }
+        const [{ workspaces: nextWs }, nextClasses] = await Promise.all([
+          fetchUserWorkspaces(user.uid).catch(() => ({ workspaces: [] as Workspace[] })),
+          fetchUserClasses(user.uid).catch(() => [] as ClassRecord[]),
+        ]);
+        setWorkspaces(nextWs);
+        setClasses(nextClasses);
+        if (res.classId) {
+          setSelectedClassId(res.classId);
+          setActiveView('classes');
+        } else if (res.workspaceId) {
+          setActiveWorkspaceId(res.workspaceId);
+          setActiveView('overview');
+        } else if (res.roleApplied === 'instructor') {
+          setActiveView('classes');
+        }
+        showToast(res.label);
+      })
+      .catch((err) => {
+        showToast(err instanceof Error ? err.message : 'Unable to apply invite code.');
+      });
+  }, [authReady, user?.uid, user?.emailVerified, Boolean(profile)]);
 
   // Real-time Firestore subscriptions for active workspace
   useEffect(() => {
@@ -275,12 +344,43 @@ export default function App() {
     activeWorkspace && user && (activeWorkspace.instructorId === user.uid || isGlobalAdmin),
   );
 
+  const refreshClasses = async (selectId?: string) => {
+    if (!user) return;
+    const list = await fetchUserClasses(user.uid);
+    setClasses(list);
+    if (selectId) {
+      setSelectedClassId(selectId);
+    }
+  };
+
   const refreshWorkspacesAndSelect = async (newId: string) => {
     if (!user) return;
     const { workspaces: list } = await fetchUserWorkspaces(user.uid);
     setWorkspaces(list);
     setActiveWorkspaceId(newId);
     setActiveView('overview');
+  };
+
+  const handleOpenTeamWorkspace = async (
+    workspaceId: string,
+    meta?: { title: string; courseCode: string },
+  ) => {
+    if (!user) return;
+    try {
+      if (meta) {
+        await ensureTeamWorkspaceAccess({
+          workspaceId,
+          userId: user.uid,
+          displayName: profile?.displayName || user.displayName || 'Student',
+          avatarUrl: user.photoURL || '',
+          title: meta.title,
+          courseCode: meta.courseCode,
+        });
+      }
+      await refreshWorkspacesAndSelect(workspaceId);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to open team workspace.');
+    }
   };
 
   const handleSeedDemo = async () => {
@@ -323,14 +423,31 @@ export default function App() {
 
   const handleJoinWorkspace = async (rawCode: string) => {
     if (!user) return;
-    const res = await joinWorkspaceByCode({
-      uid: user.uid,
-      displayName: profile?.displayName || user.displayName || 'Student',
-      photoURL: user.photoURL || undefined,
+    const res = await resolveAndApplyCode({
       rawCode,
+      userId: user.uid,
+      displayName: profile?.displayName || user.displayName || 'Student',
+      avatarUrl: user.photoURL || '',
     });
-    await refreshWorkspacesAndSelect(res.workspaceId);
-    showToast(`Joined ${res.title}.`);
+    if (res.roleApplied === 'instructor') {
+      await refreshProfile();
+    }
+    const [{ workspaces: nextWs }, nextClasses] = await Promise.all([
+      fetchUserWorkspaces(user.uid).catch(() => ({ workspaces: [] as Workspace[] })),
+      fetchUserClasses(user.uid).catch(() => [] as ClassRecord[]),
+    ]);
+    setWorkspaces(nextWs);
+    setClasses(nextClasses);
+    if (res.classId) {
+      setSelectedClassId(res.classId);
+      setActiveView('classes');
+    } else if (res.workspaceId) {
+      setActiveWorkspaceId(res.workspaceId);
+      setActiveView('overview');
+    } else if (res.roleApplied === 'instructor') {
+      setActiveView('classes');
+    }
+    showToast(res.label);
   };
 
   const handleSubmitProposal = async (payload: {
@@ -528,7 +645,13 @@ export default function App() {
                 {profile?.displayName || user.displayName || 'Authenticated User'}
               </p>
               <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                {isInstructor ? 'Instructor Access' : 'Team Member'}
+                {isGlobalAdmin
+                  ? 'Platform Admin'
+                  : isInstructorAccount
+                    ? 'Instructor Account'
+                    : isInstructor
+                      ? 'Instructor Access'
+                      : 'Student Member'}
               </p>
             </div>
           </div>
@@ -558,7 +681,7 @@ export default function App() {
             </button>
             <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 truncate">
               <span className="hidden sm:inline font-mono">
-                {activeWorkspace?.courseCode || 'Workspaces'}
+                {activeView === 'classes' ? 'GROUPWARE' : activeWorkspace?.courseCode || 'Workspaces'}
               </span>
               <span className="hidden sm:inline" aria-hidden="true">/</span>
               <span className="font-medium text-slate-900 dark:text-white whitespace-nowrap">
@@ -674,6 +797,21 @@ export default function App() {
                 ))}
               </div>
             </div>
+          ) : activeView === 'classes' ? (
+            <ClassesView
+              currentUid={user.uid}
+              displayName={profile?.displayName || user.displayName || 'User'}
+              avatarUrl={user.photoURL || ''}
+              isGlobalAdmin={isGlobalAdmin}
+              isInstructorAccount={isInstructorAccount}
+              classes={classes}
+              selectedClassId={selectedClassId}
+              onSelectClass={setSelectedClassId}
+              onRefreshClasses={refreshClasses}
+              onOpenWorkspace={(wsId, meta) => void handleOpenTeamWorkspace(wsId, meta)}
+              onOpenJoinCode={() => setWorkspaceModalOpen('join')}
+              onToast={showToast}
+            />
           ) : !activeWorkspace ? (
             <div className="max-w-2xl mx-auto py-12 text-center">
               <Users className="w-8 h-8 text-sky-500 mx-auto mb-4" />
@@ -681,18 +819,26 @@ export default function App() {
                 Launch your first governed workspace
               </h1>
               <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed mb-8 max-w-lg mx-auto">
-                Start fresh with a new team project, join an existing class group with an invite code, or load a sample capstone workspace to explore peer reviews and automated grading immediately.
+                Start fresh with a new team project, open your classes and teams, join with any invite code (TCH-, CLS-, GRP-, GW-), or load a sample capstone workspace.
               </p>
 
               <div className="flex flex-wrap items-center justify-center gap-3">
                 <button
                   type="button"
+                  onClick={() => setActiveView('classes')}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 transition-colors cursor-pointer"
+                >
+                  <GraduationCap className="w-4 h-4" />
+                  Open Classes &amp; Teams
+                </button>
+                <button
+                  type="button"
                   disabled={seedingDemo}
                   onClick={() => void handleSeedDemo()}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 disabled:opacity-60 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium rounded-lg border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/60 disabled:opacity-60 transition-colors cursor-pointer"
                 >
                   <Layers className="w-4 h-4" />
-                  {seedingDemo ? 'Preparing Demo...' : 'Launch Demo Workspace'}
+                  {seedingDemo ? 'Preparing Demo...' : 'Launch Demo'}
                 </button>
                 <button
                   type="button"

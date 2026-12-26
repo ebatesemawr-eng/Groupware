@@ -8,7 +8,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useAuth } from '../context/AuthContext.tsx';
 import { calculateAssessment } from '../lib/assessmentMath.ts';
 import type { AssessmentMemberInput, EquityCurve } from '../lib/types.ts';
@@ -113,11 +113,22 @@ export function AuthScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [intendedRole, setIntendedRole] = useState<'student' | 'instructor'>('student');
+  const [inviteCode, setInviteCode] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [resetSent, setResetSent] = useState(false);
+
+  // Pre-fill smart invite code when arriving via ?code=... link
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const codeParam = params.get('code')?.trim().toUpperCase();
+    if (codeParam && /^[A-Z0-9-]+$/.test(codeParam)) {
+      setInviteCode(codeParam.slice(0, 32));
+      localStorage.setItem('gw_pending_code', codeParam.slice(0, 32));
+      setAuthModal('signup');
+    }
+  }, []);
 
   // Interactive preview controls for homepage assessment showcase
   const [previewMaxMarks, setPreviewMaxMarks] = useState(50);
@@ -153,6 +164,9 @@ export function AuthScreen() {
 
   const handleGoogleContinue = async () => {
     setLocalError(null);
+    if (authModal === 'signup' && inviteCode.trim()) {
+      localStorage.setItem('gw_pending_code', inviteCode.trim().toUpperCase());
+    }
     setSubmitting(true);
     try {
       await signInWithGoogle();
@@ -197,13 +211,18 @@ export function AuthScreen() {
         setLocalError('Passwords do not match.');
         return;
       }
+      if (inviteCode.trim()) {
+        localStorage.setItem('gw_pending_code', inviteCode.trim().toUpperCase());
+      } else {
+        localStorage.removeItem('gw_pending_code');
+      }
       setSubmitting(true);
       try {
         await signUpWithEmail({
           fullName: fullName.trim(),
           email: email.trim(),
           password,
-          intendedRole,
+          intendedRole: inviteCode.trim().toUpperCase().startsWith('TCH-') ? 'instructor' : 'student',
         });
       } finally {
         setSubmitting(false);
@@ -719,25 +738,37 @@ export function AuthScreen() {
                   </div>
 
                   <div>
-                    <span className="block text-xs font-medium text-slate-300 mb-1.5">
-                      Primary Role
-                    </span>
-                    <div className="grid grid-cols-2 gap-2">
-                      {(['student', 'instructor'] as const).map((r) => (
-                        <button
-                          key={r}
-                          type="button"
-                          onClick={() => setIntendedRole(r)}
-                          className={`py-2 text-xs font-medium capitalize rounded-lg border transition-colors cursor-pointer ${
-                            intendedRole === r
-                              ? 'border-sky-400 bg-sky-400/12 text-sky-300'
-                              : 'border-slate-700 bg-[#070B12] text-slate-400 hover:text-white'
-                          }`}
-                        >
-                          {r}
-                        </button>
-                      ))}
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label
+                        htmlFor="gw-invite-code"
+                        className="text-xs font-medium text-slate-300"
+                      >
+                        Invite Code <span className="text-slate-500 font-normal">(optional)</span>
+                      </label>
+                      {inviteCode.trim() && (
+                        <span className="text-[11px] font-mono text-sky-400">
+                          {inviteCode.trim().toUpperCase().startsWith('TCH-')
+                            ? 'Teacher Invite'
+                            : inviteCode.trim().toUpperCase().startsWith('GRP-')
+                              ? 'Team Join Code'
+                              : inviteCode.trim().toUpperCase().startsWith('CLS-')
+                                ? 'Class Code'
+                                : 'Auto-Detect'}
+                        </span>
+                      )}
                     </div>
+                    <input
+                      id="gw-invite-code"
+                      type="text"
+                      maxLength={32}
+                      value={inviteCode}
+                      onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
+                      placeholder="TCH-XXXXX, CLS-XXXXX, or GRP-XXXXX"
+                      className="w-full px-3.5 py-2.5 text-sm font-mono uppercase rounded-lg border border-slate-700 bg-[#070B12] text-white placeholder:text-slate-500 placeholder:normal-case focus:outline-none focus:border-sky-400 transition-colors"
+                    />
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      Leave blank to register as a student and join classes anytime later.
+                    </p>
                   </div>
                 </>
               )}

@@ -55,3 +55,21 @@ export function generateInviteCode(): string {
   }
   return `GW-${body.slice(0, 3)}-${body.slice(3, 6)}`;
 }
+
+export function generateShortCode(prefix: string, length = 5): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = crypto.getRandomValues(new Uint8Array(length));
+  let body = '';
+  for (let i = 0; i < length; i += 1) {
+    body += chars[bytes[i] % chars.length];
+  }
+  return `${prefix.toUpperCase()}-${body}`;
+}
+
+export function generateInviteToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
