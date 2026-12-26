@@ -1,0 +1,195 @@
+export type GlobalRole = 'student' | 'instructor';
+export type TeamRole = 'instructor' | 'lead' | 'member';
+export type EquityCurve = 'linear' | 'dampened' | 'tiered';
+export type QuorumMode = 'strict_majority' | 'two_thirds' | 'unanimous';
+export type ElementCategory = 'architecture' | 'backend' | 'frontend' | 'database' | 'security' | 'documentation';
+export type ChangeType = 'create' | 'modify' | 'delete';
+export type ProposalStatus = 'pending' | 'committed' | 'rejected';
+export type VoteDecision = 'approve' | 'reject';
+export type AuditAction =
+  | 'proposal_created'
+  | 'vote_approve'
+  | 'vote_reject'
+  | 'proposal_committed'
+  | 'proposal_rejected'
+  | 'element_initialized'
+  | 'rubric_updated'
+  | 'member_joined';
+
+export interface UserProfile {
+  uid: string;
+  displayName: string;
+  email: string;
+  photoURL?: string;
+  globalRole: GlobalRole;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface UserMembership {
+  workspaceId: string;
+  title: string;
+  courseCode: string;
+  teamRole: TeamRole;
+  joinedAt?: unknown;
+}
+
+export interface RubricWeights {
+  proposals: number;
+  commits: number;
+  reviews: number;
+  consistency: number;
+}
+
+export interface Workspace {
+  id: string;
+  title: string;
+  courseCode: string;
+  description: string;
+  instructorId: string;
+  instructorName: string;
+  maxMarks: number;
+  weightProposals: number;
+  weightCommits: number;
+  weightReviews: number;
+  weightConsistency: number;
+  equityCurve: EquityCurve;
+  quorumMode: QuorumMode;
+  inviteCode: string;
+  memberCount: number;
+  proposalCount: number;
+  committedCount: number;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface WorkspaceMember {
+  uid: string;
+  workspaceId: string;
+  displayName: string;
+  avatarUrl: string;
+  teamRole: TeamRole;
+  isDemoRoster: boolean;
+  proposalsCreated: number;
+  proposalsCommitted: number;
+  proposalsRejected: number;
+  reviewsCast: number;
+  weightedImpact: number;
+  joinedAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface ProjectElement {
+  id: string;
+  workspaceId: string;
+  title: string;
+  category: ElementCategory;
+  content: string;
+  version: number;
+  complexityWeight: number;
+  lastModifiedBy: string;
+  lastModifiedByName: string;
+  lastProposalId: string;
+  updatedAt?: unknown;
+}
+
+export interface Proposal {
+  id: string;
+  workspaceId: string;
+  elementId: string;
+  elementTitle: string;
+  changeType: ChangeType;
+  category: ElementCategory;
+  title: string;
+  rationale: string;
+  previousContent: string;
+  proposedContent: string;
+  complexityWeight: number;
+  proposerId: string;
+  proposerName: string;
+  status: ProposalStatus;
+  approvalCount: number;
+  rejectionCount: number;
+  requiredApprovals: number;
+  memberCountSnapshot: number;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+  resolvedAt?: unknown;
+}
+
+export interface ProposalVote {
+  voterUid: string;
+  voterName: string;
+  proposalId: string;
+  workspaceId: string;
+  decision: VoteDecision;
+  comment: string;
+  createdAt?: unknown;
+}
+
+export interface AuditLog {
+  id: string;
+  workspaceId: string;
+  actorId: string;
+  actorName: string;
+  action: AuditAction;
+  targetType: 'proposal' | 'element' | 'workspace' | 'member';
+  targetId: string;
+  summary: string;
+  weightPoints: number;
+  prevHash: string;
+  digest: string;
+  createdAt?: unknown;
+}
+
+export interface TeamNotification {
+  id: string;
+  workspaceId: string;
+  actorName: string;
+  type: 'proposal_pending' | 'proposal_committed' | 'proposal_rejected' | 'vote_cast' | 'rubric_changed';
+  message: string;
+  proposalId: string;
+  createdAt?: unknown;
+}
+
+export interface AssessmentMemberInput {
+  uid: string;
+  displayName: string;
+  teamRole: TeamRole;
+  avatarUrl: string;
+  proposalsCreated: number;
+  proposalsCommitted: number;
+  proposalsRejected: number;
+  reviewsCast: number;
+  weightedImpact: number;
+}
+
+export interface AssessedMemberResult extends AssessmentMemberInput {
+  rank: number;
+  proposalScore: number;
+  commitScore: number;
+  reviewScore: number;
+  consistencyScore: number;
+  approvalRate: number;
+  rawComposite: number;
+  contributionPercent: number;
+  equalBaselinePercent: number;
+  deviationPercent: number;
+  finalMark: number;
+  roundedMark: number;
+  standing: 'leading' | 'on_track' | 'below_baseline';
+}
+
+export interface AssessmentReport {
+  maxMarks: number;
+  equityCurve: EquityCurve;
+  weights: RubricWeights;
+  totalActivityEvents: number;
+  equalBaselinePercent: number;
+  giniCoefficient: number;
+  freeRiderCount: number;
+  distributedTotal: number;
+  reconciled: boolean;
+  calculatedAt: string;
+  members: AssessedMemberResult[];
+}

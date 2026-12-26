@@ -1,0 +1,563 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidCode(code) {
+      return code is string && code.size() >= 4 && code.size() <= 32 && code.matches('^[A-Z0-9\\-]+$');
+    }
+
+    function isValidHex64(h) {
+      return h is string && h.size() == 64 && h.matches('^[a-f0-9]{64}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'ebatesemawr@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function workspacePath(workspaceId) {
+      return /databases/$(database)/documents/workspaces/$(workspaceId);
+    }
+
+    function memberPath(workspaceId, uid) {
+      return /databases/$(database)/documents/workspaces/$(workspaceId)/members/$(uid);
+    }
+
+    function isWorkspaceOwner(workspaceId) {
+      return isSignedIn() &&
+        exists(workspacePath(workspaceId)) &&
+        get(workspacePath(workspaceId)).data.instructorId == request.auth.uid;
+    }
+
+    function isWorkspaceMember(workspaceId) {
+      return isSignedIn() && (
+        exists(memberPath(workspaceId, request.auth.uid)) ||
+        isWorkspaceOwner(workspaceId) ||
+        isAdmin()
+      );
+    }
+
+    function isValidCategory(cat) {
+      return cat in ['architecture', 'backend', 'frontend', 'database', 'security', 'documentation'];
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'globalRole', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'globalRole', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500)) &&
+        data.globalRole in ['student', 'instructor'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserMembership(data) {
+      return data.keys().hasAll(['workspaceId', 'title', 'courseCode', 'teamRole', 'joinedAt']) &&
+        data.keys().hasOnly(['workspaceId', 'title', 'courseCode', 'teamRole', 'joinedAt']) &&
+        isValidId(data.workspaceId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.courseCode is string && data.courseCode.size() >= 1 && data.courseCode.size() <= 40 &&
+        data.teamRole in ['instructor', 'lead', 'member'] &&
+        data.joinedAt is timestamp;
+    }
+
+    function isValidInviteCode(data, code) {
+      return data.keys().hasAll(['code', 'workspaceId', 'title', 'courseCode', 'instructorId', 'instructorName', 'createdAt']) &&
+        data.keys().hasOnly(['code', 'workspaceId', 'title', 'courseCode', 'instructorId', 'instructorName', 'createdAt']) &&
+        data.code == code && isValidCode(data.code) &&
+        isValidId(data.workspaceId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.courseCode is string && data.courseCode.size() >= 1 && data.courseCode.size() <= 40 &&
+        isValidId(data.instructorId) &&
+        data.instructorName is string && data.instructorName.size() >= 1 && data.instructorName.size() <= 80 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidWorkspace(data, workspaceId) {
+      return data.keys().hasAll([
+          'id', 'title', 'courseCode', 'description', 'instructorId', 'instructorName',
+          'maxMarks', 'weightProposals', 'weightCommits', 'weightReviews', 'weightConsistency',
+          'equityCurve', 'quorumMode', 'inviteCode', 'memberCount', 'proposalCount', 'committedCount',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'title', 'courseCode', 'description', 'instructorId', 'instructorName',
+          'maxMarks', 'weightProposals', 'weightCommits', 'weightReviews', 'weightConsistency',
+          'equityCurve', 'quorumMode', 'inviteCode', 'memberCount', 'proposalCount', 'committedCount',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.id == workspaceId && isValidId(data.id) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 100 &&
+        data.courseCode is string && data.courseCode.size() >= 2 && data.courseCode.size() <= 40 &&
+        data.description is string && data.description.size() <= 600 &&
+        isValidId(data.instructorId) &&
+        data.instructorName is string && data.instructorName.size() >= 1 && data.instructorName.size() <= 80 &&
+        data.maxMarks is number && data.maxMarks >= 1 && data.maxMarks <= 1000 &&
+        data.weightProposals is number && data.weightProposals >= 0 && data.weightProposals <= 100 &&
+        data.weightCommits is number && data.weightCommits >= 0 && data.weightCommits <= 100 &&
+        data.weightReviews is number && data.weightReviews >= 0 && data.weightReviews <= 100 &&
+        data.weightConsistency is number && data.weightConsistency >= 0 && data.weightConsistency <= 100 &&
+        (data.weightProposals + data.weightCommits + data.weightReviews + data.weightConsistency) == 100 &&
+        data.equityCurve in ['linear', 'dampened', 'tiered'] &&
+        data.quorumMode in ['strict_majority', 'two_thirds', 'unanimous'] &&
+        isValidCode(data.inviteCode) &&
+        data.memberCount is number && data.memberCount >= 1 && data.memberCount <= 50 &&
+        data.proposalCount is number && data.proposalCount >= 0 &&
+        data.committedCount is number && data.committedCount >= 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMember(data, workspaceId, memberId) {
+      return data.keys().hasAll([
+          'uid', 'workspaceId', 'displayName', 'avatarUrl', 'teamRole', 'isDemoRoster',
+          'proposalsCreated', 'proposalsCommitted', 'proposalsRejected', 'reviewsCast', 'weightedImpact',
+          'joinedAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'workspaceId', 'displayName', 'avatarUrl', 'teamRole', 'isDemoRoster',
+          'proposalsCreated', 'proposalsCommitted', 'proposalsRejected', 'reviewsCast', 'weightedImpact',
+          'joinedAt', 'updatedAt'
+        ]) &&
+        data.uid == memberId && isValidId(data.uid) &&
+        data.workspaceId == workspaceId && isValidId(data.workspaceId) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.avatarUrl is string && data.avatarUrl.size() <= 500 &&
+        data.teamRole in ['instructor', 'lead', 'member'] &&
+        data.isDemoRoster is bool &&
+        data.proposalsCreated is number && data.proposalsCreated >= 0 &&
+        data.proposalsCommitted is number && data.proposalsCommitted >= 0 &&
+        data.proposalsRejected is number && data.proposalsRejected >= 0 &&
+        data.reviewsCast is number && data.reviewsCast >= 0 &&
+        data.weightedImpact is number && data.weightedImpact >= 0 &&
+        data.joinedAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidElement(data, workspaceId, elementId) {
+      return data.keys().hasAll([
+          'id', 'workspaceId', 'title', 'category', 'content', 'version',
+          'complexityWeight', 'lastModifiedBy', 'lastModifiedByName', 'lastProposalId', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'workspaceId', 'title', 'category', 'content', 'version',
+          'complexityWeight', 'lastModifiedBy', 'lastModifiedByName', 'lastProposalId', 'updatedAt'
+        ]) &&
+        data.id == elementId && isValidId(data.id) &&
+        data.workspaceId == workspaceId && isValidId(data.workspaceId) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+        isValidCategory(data.category) &&
+        data.content is string && data.content.size() <= 4000 &&
+        data.version is number && data.version >= 1 &&
+        data.complexityWeight is number && data.complexityWeight >= 1 && data.complexityWeight <= 5 &&
+        isValidId(data.lastModifiedBy) &&
+        data.lastModifiedByName is string && data.lastModifiedByName.size() >= 1 && data.lastModifiedByName.size() <= 80 &&
+        isValidId(data.lastProposalId) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProposal(data, workspaceId, proposalId) {
+      return data.keys().hasAll([
+          'id', 'workspaceId', 'elementId', 'elementTitle', 'changeType', 'category',
+          'title', 'rationale', 'previousContent', 'proposedContent', 'complexityWeight',
+          'proposerId', 'proposerName', 'status', 'approvalCount', 'rejectionCount',
+          'requiredApprovals', 'memberCountSnapshot', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'workspaceId', 'elementId', 'elementTitle', 'changeType', 'category',
+          'title', 'rationale', 'previousContent', 'proposedContent', 'complexityWeight',
+          'proposerId', 'proposerName', 'status', 'approvalCount', 'rejectionCount',
+          'requiredApprovals', 'memberCountSnapshot', 'createdAt', 'updatedAt', 'resolvedAt'
+        ]) &&
+        data.id == proposalId && isValidId(data.id) &&
+        data.workspaceId == workspaceId && isValidId(data.workspaceId) &&
+        isValidId(data.elementId) &&
+        data.elementTitle is string && data.elementTitle.size() >= 2 && data.elementTitle.size() <= 120 &&
+        data.changeType in ['create', 'modify', 'delete'] &&
+        isValidCategory(data.category) &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 140 &&
+        data.rationale is string && data.rationale.size() <= 1000 &&
+        data.previousContent is string && data.previousContent.size() <= 4000 &&
+        data.proposedContent is string && data.proposedContent.size() <= 4000 &&
+        data.complexityWeight is number && data.complexityWeight >= 1 && data.complexityWeight <= 5 &&
+        isValidId(data.proposerId) &&
+        data.proposerName is string && data.proposerName.size() >= 1 && data.proposerName.size() <= 80 &&
+        data.status in ['pending', 'committed', 'rejected'] &&
+        data.approvalCount is number && data.approvalCount >= 0 &&
+        data.rejectionCount is number && data.rejectionCount >= 0 &&
+        data.requiredApprovals is number && data.requiredApprovals >= 1 && data.requiredApprovals <= 50 &&
+        data.memberCountSnapshot is number && data.memberCountSnapshot >= 1 && data.memberCountSnapshot <= 50 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        (!('resolvedAt' in data) || data.resolvedAt is timestamp);
+    }
+
+    function isValidVote(data, workspaceId, proposalId, voterUid) {
+      return data.keys().hasAll(['voterUid', 'voterName', 'proposalId', 'workspaceId', 'decision', 'comment', 'createdAt']) &&
+        data.keys().hasOnly(['voterUid', 'voterName', 'proposalId', 'workspaceId', 'decision', 'comment', 'createdAt']) &&
+        data.voterUid == voterUid && isValidId(data.voterUid) &&
+        data.voterName is string && data.voterName.size() >= 1 && data.voterName.size() <= 80 &&
+        data.proposalId == proposalId && isValidId(data.proposalId) &&
+        data.workspaceId == workspaceId && isValidId(data.workspaceId) &&
+        data.decision in ['approve', 'reject'] &&
+        data.comment is string && data.comment.size() <= 600 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data, workspaceId, logId) {
+      return data.keys().hasAll([
+          'id', 'workspaceId', 'actorId', 'actorName', 'action',
+          'targetType', 'targetId', 'summary', 'weightPoints', 'prevHash', 'digest', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'workspaceId', 'actorId', 'actorName', 'action',
+          'targetType', 'targetId', 'summary', 'weightPoints', 'prevHash', 'digest', 'createdAt'
+        ]) &&
+        data.id == logId && isValidId(data.id) &&
+        data.workspaceId == workspaceId && isValidId(data.workspaceId) &&
+        isValidId(data.actorId) &&
+        data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 80 &&
+        data.action in [
+          'proposal_created', 'vote_approve', 'vote_reject',
+          'proposal_committed', 'proposal_rejected', 'element_initialized',
+          'rubric_updated', 'member_joined'
+        ] &&
+        data.targetType in ['proposal', 'element', 'workspace', 'member'] &&
+        isValidId(data.targetId) &&
+        data.summary is string && data.summary.size() >= 3 && data.summary.size() <= 300 &&
+        data.weightPoints is number && data.weightPoints >= 0 && data.weightPoints <= 100 &&
+        isValidHex64(data.prevHash) &&
+        isValidHex64(data.digest) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data, workspaceId, notificationId) {
+      return data.keys().hasAll(['id', 'workspaceId', 'actorName', 'type', 'message', 'proposalId', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'workspaceId', 'actorName', 'type', 'message', 'proposalId', 'createdAt']) &&
+        data.id == notificationId && isValidId(data.id) &&
+        data.workspaceId == workspaceId && isValidId(data.workspaceId) &&
+        data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 80 &&
+        data.type in ['proposal_pending', 'proposal_committed', 'proposal_rejected', 'vote_cast', 'rubric_changed'] &&
+        data.message is string && data.message.size() >= 3 && data.message.size() <= 240 &&
+        data.proposalId is string && data.proposalId.size() <= 128 &&
+        data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list, write: if false;
+    }
+
+    // Private User Profiles (PII Isolated)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().email == request.auth.token.email &&
+        incoming().globalRole == 'student' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        (isAdmin() || (
+          isOwner(userId) &&
+          incoming().uid == existing().uid &&
+          incoming().email == existing().email &&
+          incoming().globalRole == existing().globalRole &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt'])
+        ));
+      allow delete: if false;
+
+      match /memberships/{workspaceId} {
+        allow get: if isValidId(userId) && isValidId(workspaceId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(workspaceId) &&
+          isOwner(userId) &&
+          isValidUserMembership(incoming()) &&
+          incoming().workspaceId == workspaceId &&
+          incoming().joinedAt == request.time;
+        allow update: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(workspaceId) &&
+          isValidUserMembership(incoming()) &&
+          (isAdmin() || (
+            isOwner(userId) &&
+            incoming().workspaceId == existing().workspaceId &&
+            incoming().joinedAt == existing().joinedAt &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'courseCode'])
+          ));
+        allow delete: if isOwner(userId) || isAdmin();
+      }
+    }
+
+    // Exact-match Invite Codes (no listing allowed to prevent workspace scraping)
+    match /inviteCodes/{code} {
+      allow get: if isSignedIn() && isValidCode(code);
+      allow list: if false;
+      allow create: if isVerified() &&
+        isValidCode(code) &&
+        isValidInviteCode(incoming(), code) &&
+        incoming().instructorId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        exists(workspacePath(incoming().workspaceId)) &&
+        get(workspacePath(incoming().workspaceId)).data.instructorId == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+
+    // Project Workspaces
+    match /workspaces/{workspaceId} {
+      allow get: if isValidId(workspaceId) && isWorkspaceMember(workspaceId);
+      allow list: if isSignedIn() && (existing().instructorId == request.auth.uid || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(workspaceId) &&
+        isValidWorkspace(incoming(), workspaceId) &&
+        incoming().instructorId == request.auth.uid &&
+        incoming().proposalCount == 0 &&
+        incoming().committedCount == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(workspaceId) &&
+        isValidWorkspace(incoming(), workspaceId) &&
+        incoming().id == existing().id &&
+        incoming().instructorId == existing().instructorId &&
+        incoming().inviteCode == existing().inviteCode &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          // Tier 1: Workspace instructor configures rubric, metadata, or counts
+          (existing().instructorId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'courseCode', 'description', 'maxMarks',
+              'weightProposals', 'weightCommits', 'weightReviews', 'weightConsistency',
+              'equityCurve', 'quorumMode', 'memberCount', 'proposalCount', 'committedCount', 'updatedAt'
+            ])) ||
+          // Tier 2: Workspace member increments counters during join / proposal / commit
+          (isWorkspaceMember(workspaceId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'memberCount', 'proposalCount', 'committedCount', 'updatedAt'
+            ]))
+        );
+      allow delete: if isVerified() && isValidId(workspaceId) && (existing().instructorId == request.auth.uid || isAdmin());
+
+      // Members Subcollection (Master Gate)
+      match /members/{memberId} {
+        allow get: if isValidId(workspaceId) && isValidId(memberId) && isWorkspaceMember(workspaceId);
+        allow list: if isWorkspaceMember(workspaceId);
+        allow create: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(memberId) &&
+          isValidMember(incoming(), workspaceId, memberId) &&
+          incoming().joinedAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            // Real self-join via invite code (must start with zeroed counters)
+            (memberId == request.auth.uid &&
+              incoming().isDemoRoster == false &&
+              incoming().teamRole == 'member' &&
+              incoming().proposalsCreated == 0 &&
+              incoming().proposalsCommitted == 0 &&
+              incoming().proposalsRejected == 0 &&
+              incoming().reviewsCast == 0 &&
+              incoming().weightedImpact == 0) ||
+            // Workspace creator adding self as instructor
+            (memberId == request.auth.uid &&
+              incoming().isDemoRoster == false &&
+              isWorkspaceOwner(workspaceId)) ||
+            // Workspace owner seeding demo roster peers
+            (isWorkspaceOwner(workspaceId) && incoming().isDemoRoster == true && incoming().teamRole != 'instructor')
+          );
+        allow update: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(memberId) &&
+          isValidMember(incoming(), workspaceId, memberId) &&
+          incoming().uid == existing().uid &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().joinedAt == existing().joinedAt &&
+          incoming().isDemoRoster == existing().isDemoRoster &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (isWorkspaceOwner(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'displayName', 'avatarUrl', 'teamRole',
+                'proposalsCreated', 'proposalsCommitted', 'proposalsRejected', 'reviewsCast', 'weightedImpact', 'updatedAt'
+              ])) ||
+            (isWorkspaceMember(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'proposalsCreated', 'proposalsCommitted', 'proposalsRejected', 'reviewsCast', 'weightedImpact', 'updatedAt'
+              ]))
+          );
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(memberId) &&
+          (isWorkspaceOwner(workspaceId) || isAdmin());
+      }
+
+      // Master Project Elements (Guarded against unilateral non-member edits and version rollbacks)
+      match /elements/{elementId} {
+        allow get: if isValidId(workspaceId) && isValidId(elementId) && isWorkspaceMember(workspaceId);
+        allow list: if isWorkspaceMember(workspaceId);
+        allow create: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(elementId) &&
+          isWorkspaceMember(workspaceId) &&
+          isValidElement(incoming(), workspaceId, elementId) &&
+          incoming().updatedAt == request.time;
+        allow update: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(elementId) &&
+          isWorkspaceMember(workspaceId) &&
+          isValidElement(incoming(), workspaceId, elementId) &&
+          incoming().id == existing().id &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().version >= existing().version &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'category', 'content', 'version', 'complexityWeight',
+            'lastModifiedBy', 'lastModifiedByName', 'lastProposalId', 'updatedAt'
+          ]);
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(elementId) &&
+          (isWorkspaceOwner(workspaceId) || isAdmin());
+      }
+
+      // Proposals Subcollection (Terminal state lock + quorum verification)
+      match /proposals/{proposalId} {
+        allow get: if isValidId(workspaceId) && isValidId(proposalId) && isWorkspaceMember(workspaceId);
+        allow list: if isWorkspaceMember(workspaceId);
+        allow create: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(proposalId) &&
+          isWorkspaceMember(workspaceId) &&
+          isValidProposal(incoming(), workspaceId, proposalId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (incoming().proposerId == request.auth.uid &&
+              incoming().status == 'pending' &&
+              incoming().approvalCount == 0 &&
+              incoming().rejectionCount == 0) ||
+            isWorkspaceOwner(workspaceId)
+          );
+        allow update: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(proposalId) &&
+          isValidProposal(incoming(), workspaceId, proposalId) &&
+          incoming().id == existing().id &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().elementId == existing().elementId &&
+          incoming().proposerId == existing().proposerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            // Terminal state lock: only pending proposals can transition
+            (existing().status == 'pending' &&
+              isWorkspaceMember(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'approvalCount', 'rejectionCount', 'status', 'resolvedAt', 'updatedAt'
+              ]) &&
+              (
+                incoming().status == 'pending' ||
+                (incoming().status == 'committed' && incoming().approvalCount >= existing().requiredApprovals) ||
+                (incoming().status == 'rejected' && incoming().rejectionCount >= existing().requiredApprovals)
+              ))
+          );
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(proposalId) &&
+          (isWorkspaceOwner(workspaceId) || isAdmin());
+
+        // Votes Subcollection (One immutable doc per voterUid)
+        match /votes/{voterUid} {
+          allow get: if isValidId(workspaceId) && isValidId(proposalId) && isValidId(voterUid) && isWorkspaceMember(workspaceId);
+          allow list: if isWorkspaceMember(workspaceId);
+          allow create: if isVerified() &&
+            isValidId(workspaceId) &&
+            isValidId(proposalId) &&
+            isValidId(voterUid) &&
+            isWorkspaceMember(workspaceId) &&
+            isValidVote(incoming(), workspaceId, proposalId, voterUid) &&
+            incoming().createdAt == request.time &&
+            (voterUid == request.auth.uid || isWorkspaceOwner(workspaceId) || isAdmin());
+          allow update, delete: if false;
+        }
+      }
+
+      // Append-Only Tamper-Evident Audit Logs
+      match /auditLogs/{logId} {
+        allow get: if isValidId(workspaceId) && isValidId(logId) && isWorkspaceMember(workspaceId);
+        allow list: if isWorkspaceMember(workspaceId);
+        allow create: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(logId) &&
+          isWorkspaceMember(workspaceId) &&
+          isValidAuditLog(incoming(), workspaceId, logId) &&
+          incoming().createdAt == request.time &&
+          (incoming().actorId == request.auth.uid || isWorkspaceOwner(workspaceId) || isAdmin());
+        allow update, delete: if false;
+      }
+
+      // Team Notifications
+      match /notifications/{notificationId} {
+        allow get: if isValidId(workspaceId) && isValidId(notificationId) && isWorkspaceMember(workspaceId);
+        allow list: if isWorkspaceMember(workspaceId);
+        allow create: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(notificationId) &&
+          isWorkspaceMember(workspaceId) &&
+          isValidNotification(incoming(), workspaceId, notificationId) &&
+          incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(notificationId) &&
+          (isWorkspaceOwner(workspaceId) || isAdmin());
+      }
+    }
+  }
+}

@@ -1,0 +1,327 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private authenticated user profile isolating PII such as email.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "globalRole": { "type": "string", "enum": ["student", "instructor"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "globalRole", "createdAt", "updatedAt"]
+    },
+    "UserMembership": {
+      "title": "UserMembership",
+      "description": "Lightweight index doc stored under a user to list joined workspaces safely without unbounded arrays.",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "courseCode": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "teamRole": { "type": "string", "enum": ["instructor", "lead", "member"] },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["workspaceId", "title", "courseCode", "teamRole", "joinedAt"]
+    },
+    "InviteCode": {
+      "title": "InviteCode",
+      "description": "Exact-match invite code lookup document preventing public listing of workspaces.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 4, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "courseCode": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "instructorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "instructorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "workspaceId", "title", "courseCode", "instructorId", "instructorName", "createdAt"]
+    },
+    "Workspace": {
+      "title": "Workspace",
+      "description": "Master project workspace governing deliverables, proposals, quorum, and grading rubric.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "courseCode": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "description": { "type": "string", "maxLength": 600 },
+        "instructorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "instructorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "maxMarks": { "type": "number" },
+        "weightProposals": { "type": "number" },
+        "weightCommits": { "type": "number" },
+        "weightReviews": { "type": "number" },
+        "weightConsistency": { "type": "number" },
+        "equityCurve": { "type": "string", "enum": ["linear", "dampened", "tiered"] },
+        "quorumMode": { "type": "string", "enum": ["strict_majority", "two_thirds", "unanimous"] },
+        "inviteCode": { "type": "string", "minLength": 4, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
+        "memberCount": { "type": "number" },
+        "proposalCount": { "type": "number" },
+        "committedCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "title",
+        "courseCode",
+        "description",
+        "instructorId",
+        "instructorName",
+        "maxMarks",
+        "weightProposals",
+        "weightCommits",
+        "weightReviews",
+        "weightConsistency",
+        "equityCurve",
+        "quorumMode",
+        "inviteCode",
+        "memberCount",
+        "proposalCount",
+        "committedCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkspaceMember": {
+      "title": "WorkspaceMember",
+      "description": "Team member participation counters and role inside a workspace (zero PII email).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "teamRole": { "type": "string", "enum": ["instructor", "lead", "member"] },
+        "isDemoRoster": { "type": "boolean" },
+        "proposalsCreated": { "type": "number" },
+        "proposalsCommitted": { "type": "number" },
+        "proposalsRejected": { "type": "number" },
+        "reviewsCast": { "type": "number" },
+        "weightedImpact": { "type": "number" },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "workspaceId",
+        "displayName",
+        "avatarUrl",
+        "teamRole",
+        "isDemoRoster",
+        "proposalsCreated",
+        "proposalsCommitted",
+        "proposalsRejected",
+        "reviewsCast",
+        "weightedImpact",
+        "joinedAt",
+        "updatedAt"
+      ]
+    },
+    "ProjectElement": {
+      "title": "ProjectElement",
+      "description": "Master project deliverable guarded by democratic majority approval before mutation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["architecture", "backend", "frontend", "database", "security", "documentation"] },
+        "content": { "type": "string", "maxLength": 4000 },
+        "version": { "type": "number" },
+        "complexityWeight": { "type": "number" },
+        "lastModifiedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lastModifiedByName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "lastProposalId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "workspaceId",
+        "title",
+        "category",
+        "content",
+        "version",
+        "complexityWeight",
+        "lastModifiedBy",
+        "lastModifiedByName",
+        "lastProposalId",
+        "updatedAt"
+      ]
+    },
+    "Proposal": {
+      "title": "Proposal",
+      "description": "Pending, committed, or rejected change proposal awaiting team quorum.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "elementId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "elementTitle": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "changeType": { "type": "string", "enum": ["create", "modify", "delete"] },
+        "category": { "type": "string", "enum": ["architecture", "backend", "frontend", "database", "security", "documentation"] },
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "rationale": { "type": "string", "maxLength": 1000 },
+        "previousContent": { "type": "string", "maxLength": 4000 },
+        "proposedContent": { "type": "string", "maxLength": 4000 },
+        "complexityWeight": { "type": "number" },
+        "proposerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "proposerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "status": { "type": "string", "enum": ["pending", "committed", "rejected"] },
+        "approvalCount": { "type": "number" },
+        "rejectionCount": { "type": "number" },
+        "requiredApprovals": { "type": "number" },
+        "memberCountSnapshot": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "resolvedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "workspaceId",
+        "elementId",
+        "elementTitle",
+        "changeType",
+        "category",
+        "title",
+        "rationale",
+        "previousContent",
+        "proposedContent",
+        "complexityWeight",
+        "proposerId",
+        "proposerName",
+        "status",
+        "approvalCount",
+        "rejectionCount",
+        "requiredApprovals",
+        "memberCountSnapshot",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProposalVote": {
+      "title": "ProposalVote",
+      "description": "Single immutable peer review vote keyed by voterUid to guarantee one vote per member.",
+      "type": "object",
+      "properties": {
+        "voterUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "voterName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "proposalId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "decision": { "type": "string", "enum": ["approve", "reject"] },
+        "comment": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["voterUid", "voterName", "proposalId", "workspaceId", "decision", "comment", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Append-only tamper-evident audit trail entry with SHA-256 chain hash.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "action": {
+          "type": "string",
+          "enum": [
+            "proposal_created",
+            "vote_approve",
+            "vote_reject",
+            "proposal_committed",
+            "proposal_rejected",
+            "element_initialized",
+            "rubric_updated",
+            "member_joined"
+          ]
+        },
+        "targetType": { "type": "string", "enum": ["proposal", "element", "workspace", "member"] },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "summary": { "type": "string", "minLength": 3, "maxLength": 300 },
+        "weightPoints": { "type": "number" },
+        "prevHash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "digest": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "workspaceId",
+        "actorId",
+        "actorName",
+        "action",
+        "targetType",
+        "targetId",
+        "summary",
+        "weightPoints",
+        "prevHash",
+        "digest",
+        "createdAt"
+      ]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Team event notifications for pending proposals, votes, commits, and rubric updates.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "type": { "type": "string", "enum": ["proposal_pending", "proposal_committed", "proposal_rejected", "vote_cast", "rubric_changed"] },
+        "message": { "type": "string", "minLength": 3, "maxLength": 240 },
+        "proposalId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "workspaceId", "actorName", "type", "message", "proposalId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles isolating email PII."
+    },
+    "/users/{userId}/memberships/{workspaceId}": {
+      "schema": { "$ref": "#/entities/UserMembership" },
+      "description": "Per-user workspace membership lookup documents."
+    },
+    "/inviteCodes/{code}": {
+      "schema": { "$ref": "#/entities/InviteCode" },
+      "description": "Exact-match invite codes for joining workspaces."
+    },
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/Workspace" },
+      "description": "Team project workspaces and grading rubric parameters."
+    },
+    "/workspaces/{workspaceId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/WorkspaceMember" },
+      "description": "Workspace roster and real-time contribution counters."
+    },
+    "/workspaces/{workspaceId}/elements/{elementId}": {
+      "schema": { "$ref": "#/entities/ProjectElement" },
+      "description": "Protected master project deliverables."
+    },
+    "/workspaces/{workspaceId}/proposals/{proposalId}": {
+      "schema": { "$ref": "#/entities/Proposal" },
+      "description": "Pending, committed, and rejected proposals awaiting peer approval."
+    },
+    "/workspaces/{workspaceId}/proposals/{proposalId}/votes/{voterUid}": {
+      "schema": { "$ref": "#/entities/ProposalVote" },
+      "description": "Immutable individual peer review votes keyed by voterUid."
+    },
+    "/workspaces/{workspaceId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only SHA-256 chained audit trail logs."
+    },
+    "/workspaces/{workspaceId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Team notifications for proposal activity."
+    }
+  }
+}

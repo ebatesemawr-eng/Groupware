@@ -1,0 +1,6 @@
+{
+  "name": "GROUPWARE",
+  "description": "Futuristic team governance platform featuring propose-approve-commit peer review workflows, tamper-evident audit trails, live leaderboards, and automated individual assessment powered by Firebase.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

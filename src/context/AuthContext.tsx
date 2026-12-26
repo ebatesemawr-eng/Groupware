@@ -1,0 +1,266 @@
+import {
+  createUserWithEmailAndPassword,
+  onAuthStateChanged,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  updateProfile,
+  type User,
+} from 'firebase/auth';
+import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { auth, db, GLOBAL_ADMIN_EMAIL, googleProvider } from '../lib/firebase.ts';
+import { handleFirestoreError, OperationType } from '../lib/firestoreErrors.ts';
+import type { UserProfile } from '../lib/types.ts';
+
+interface AuthContextValue {
+  user: User | null;
+  profile: UserProfile | null;
+  authReady: boolean;
+  isGlobalAdmin: boolean;
+  authError: string | null;
+  clearAuthError: () => void;
+  signInWithGoogle: () => Promise<void>;
+  signUpWithEmail: (input: {
+    fullName: string;
+    email: string;
+    password: string;
+    intendedRole?: 'student' | 'instructor';
+  }) => Promise<boolean>;
+  signInWithEmail: (input: { email: string; password: string }) => Promise<boolean>;
+  resetPassword: (email: string) => Promise<void>;
+  resendVerificationEmail: () => Promise<void>;
+  refreshUserSession: () => Promise<boolean>;
+  logOut: () => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+function formatFirebaseAuthError(error: unknown): string {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code: unknown }).code)
+      : '';
+  switch (code) {
+    case 'auth/operation-not-allowed':
+      return 'Email/password sign-in is not enabled yet. Enable it in Firebase Console → Authentication → Sign-in method → Email/Password, or use Google below.';
+    case 'auth/email-already-in-use':
+      return 'An account with this email already exists. Switch to Log In instead.';
+    case 'auth/invalid-email':
+      return 'Enter a valid email address.';
+    case 'auth/weak-password':
+      return 'Password must be at least 6 characters long.';
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'Incorrect email or password. Try again or reset your password.';
+    case 'auth/too-many-requests':
+      return 'Too many attempts. Please wait a moment and try again.';
+    case 'auth/popup-closed-by-user':
+      return 'Google sign-in popup was closed before completing.';
+    default: {
+      const msg = error instanceof Error ? error.message : 'Authentication failed. Please try again.';
+      return msg.replace(/^Firebase:\s*/i, '');
+    }
+  }
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  const syncUserProfile = async (nextUser: User) => {
+    if (!nextUser.emailVerified) {
+      // Firestore rules require verified email before writing profile docs
+      setProfile({
+        uid: nextUser.uid,
+        displayName: (nextUser.displayName || nextUser.email?.split('@')[0] || 'Student').slice(0, 80),
+        email: (nextUser.email || '').slice(0, 160),
+        photoURL: nextUser.photoURL || undefined,
+        globalRole: 'student',
+      });
+      return;
+    }
+
+    const userPath = `users/${nextUser.uid}`;
+    try {
+      const ref = doc(db, 'users', nextUser.uid);
+      const snap = await getDoc(ref);
+      if (!snap.exists()) {
+        const newProfile: Record<string, unknown> = {
+          uid: nextUser.uid,
+          displayName: (nextUser.displayName || nextUser.email?.split('@')[0] || 'Student').slice(0, 80),
+          email: (nextUser.email || '').slice(0, 160),
+          globalRole: 'student',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        };
+        if (nextUser.photoURL) {
+          newProfile.photoURL = nextUser.photoURL.slice(0, 500);
+        }
+        await setDoc(ref, newProfile);
+        setProfile({
+          uid: nextUser.uid,
+          displayName: String(newProfile.displayName),
+          email: String(newProfile.email),
+          photoURL: nextUser.photoURL || undefined,
+          globalRole: 'student',
+        });
+      } else {
+        const data = snap.data() as UserProfile;
+        setProfile(data);
+        const cleanName = (nextUser.displayName || data.displayName || 'Student').slice(0, 80);
+        const cleanPhoto = nextUser.photoURL?.slice(0, 500) || '';
+        if (cleanName !== data.displayName || (cleanPhoto && cleanPhoto !== (data.photoURL || ''))) {
+          await updateDoc(ref, {
+            displayName: cleanName,
+            ...(cleanPhoto ? { photoURL: cleanPhoto } : {}),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, userPath);
+    }
+  };
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
+      setUser(nextUser);
+      setAuthError(null);
+      if (!nextUser) {
+        setProfile(null);
+        setAuthReady(true);
+        return;
+      }
+
+      try {
+        await syncUserProfile(nextUser);
+      } finally {
+        setAuthReady(true);
+      }
+    });
+
+    return unsubscribe;
+  }, []);
+
+  const clearAuthError = () => setAuthError(null);
+
+  const signInWithGoogle = async () => {
+    setAuthError(null);
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (error) {
+      setAuthError(formatFirebaseAuthError(error));
+    }
+  };
+
+  const signUpWithEmail = async (input: {
+    fullName: string;
+    email: string;
+    password: string;
+    intendedRole?: 'student' | 'instructor';
+  }): Promise<boolean> => {
+    setAuthError(null);
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, input.email.trim(), input.password);
+      await updateProfile(cred.user, { displayName: input.fullName.trim().slice(0, 80) });
+      if (input.intendedRole) {
+        localStorage.setItem(`gw_intended_role_${cred.user.uid}`, input.intendedRole);
+      }
+      await sendEmailVerification(cred.user);
+      setUser({ ...cred.user, displayName: input.fullName.trim().slice(0, 80) } as User);
+      setProfile({
+        uid: cred.user.uid,
+        displayName: input.fullName.trim().slice(0, 80),
+        email: (cred.user.email || input.email).trim().slice(0, 160),
+        globalRole: 'student',
+      });
+      return true;
+    } catch (error) {
+      setAuthError(formatFirebaseAuthError(error));
+      return false;
+    }
+  };
+
+  const signInWithEmail = async (input: { email: string; password: string }): Promise<boolean> => {
+    setAuthError(null);
+    try {
+      await signInWithEmailAndPassword(auth, input.email.trim(), input.password);
+      return true;
+    } catch (error) {
+      setAuthError(formatFirebaseAuthError(error));
+      return false;
+    }
+  };
+
+  const resetPassword = async (email: string) => {
+    setAuthError(null);
+    try {
+      await sendPasswordResetEmail(auth, email.trim());
+    } catch (error) {
+      const friendly = formatFirebaseAuthError(error);
+      setAuthError(friendly);
+      throw new Error(friendly);
+    }
+  };
+
+  const resendVerificationEmail = async () => {
+    if (!auth.currentUser) return;
+    await sendEmailVerification(auth.currentUser);
+  };
+
+  const refreshUserSession = async (): Promise<boolean> => {
+    if (!auth.currentUser) return false;
+    await auth.currentUser.reload();
+    await auth.currentUser.getIdToken(true);
+    const refreshed = auth.currentUser;
+    setUser(refreshed ? ({ ...refreshed } as User) : null);
+    if (refreshed?.emailVerified) {
+      await syncUserProfile(refreshed);
+      return true;
+    }
+    return false;
+  };
+
+  const logOut = async () => {
+    setAuthError(null);
+    await signOut(auth);
+  };
+
+  const isGlobalAdmin = Boolean(
+    user?.emailVerified && user.email?.toLowerCase() === GLOBAL_ADMIN_EMAIL.toLowerCase(),
+  );
+
+  return (
+    <AuthContext.Provider
+      value={{
+        user,
+        profile,
+        authReady,
+        isGlobalAdmin,
+        authError,
+        clearAuthError,
+        signInWithGoogle,
+        signUpWithEmail,
+        signInWithEmail,
+        resetPassword,
+        resendVerificationEmail,
+        refreshUserSession,
+        logOut,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth(): AuthContextValue {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth must be used within AuthProvider');
+  return ctx;
+}
