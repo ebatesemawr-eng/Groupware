@@ -90,6 +90,25 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true, service: 'groupware-api', timestamp: new Date().toISOString() });
 });
 
+import { evaluateDeliverableWithGemini } from './src/lib/geminiEval.ts';
+
+const AiEvalRequestSchema = z.object({
+  deliverableTitle: z.string().min(1).max(140),
+  category: z.string().min(1).max(60),
+  content: z.string().min(1).max(4000),
+  rationale: z.string().max(1000).optional(),
+});
+
+app.post('/api/ai/evaluate', async (req, res) => {
+  const parsed = AiEvalRequestSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid AI evaluation payload', details: parsed.error.flatten() });
+    return;
+  }
+  const result = await evaluateDeliverableWithGemini(parsed.data);
+  res.json(result);
+});
+
 app.post('/api/assessment/calculate', (req, res) => {
   const parsed = AssessmentRequestSchema.safeParse(req.body);
   if (!parsed.success) {

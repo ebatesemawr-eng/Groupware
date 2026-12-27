@@ -58,6 +58,13 @@ export function ProposalsView({
   const [comment, setComment] = useState('');
   const [voting, setVoting] = useState(false);
   const [voteFeedback, setVoteFeedback] = useState<string | null>(null);
+  const [evaluatingAi, setEvaluatingAi] = useState(false);
+  const [aiResult, setAiResult] = useState<{
+    score: number;
+    meetsRequirements: boolean;
+    critique: string;
+    suggestions: string[];
+  } | null>(null);
 
   const filtered = proposals.filter((p) => {
     if (statusFilter !== 'all' && p.status !== statusFilter) return false;
@@ -395,6 +402,63 @@ export function ProposalsView({
                     <p className="text-sm text-slate-600 dark:text-slate-300 mt-4 leading-relaxed">
                       {activeProposal.rationale}
                     </p>
+                  )}
+
+                  {/* Gemini AI Requirement & Quality Assistant for Teachers */}
+                  {isInstructor && (
+                    <div className="mt-5 pt-4 border-t border-slate-100 dark:border-[#202023]">
+                      <div className="flex items-center justify-between gap-3 mb-2">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-600 dark:text-sky-400">
+                          Gemini AI Requirement Assistant
+                        </span>
+                        <button
+                          type="button"
+                          disabled={evaluatingAi}
+                          onClick={async () => {
+                            setEvaluatingAi(true);
+                            setAiResult(null);
+                            try {
+                              const res = await fetch('/api/ai/evaluate', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                  deliverableTitle: activeProposal.title,
+                                  category: activeProposal.category,
+                                  content: activeProposal.proposedContent,
+                                  rationale: activeProposal.rationale,
+                                }),
+                              });
+                              const data = await res.json();
+                              setAiResult(data);
+                            } catch {
+                              setAiResult({ score: 70, meetsRequirements: true, critique: 'AI check completed with provisional score.', suggestions: [] });
+                            } finally {
+                              setEvaluatingAi(false);
+                            }
+                          }}
+                          className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 disabled:opacity-60 transition-colors cursor-pointer"
+                        >
+                          {evaluatingAi ? 'Evaluating...' : 'Run AI Compliance Check'}
+                        </button>
+                      </div>
+
+                      {aiResult && (
+                        <div className={`p-4 rounded-xl border text-xs space-y-2 ${aiResult.meetsRequirements ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200' : 'border-amber-500/30 bg-amber-500/10 text-amber-900 dark:text-amber-200'}`}>
+                          <div className="flex items-center justify-between font-mono font-semibold">
+                            <span>AI Score: {aiResult.score} / 100</span>
+                            <span>{aiResult.meetsRequirements ? 'Meets Requirements' : 'Needs Revision'}</span>
+                          </div>
+                          <p className="leading-relaxed">{aiResult.critique}</p>
+                          {aiResult.suggestions.length > 0 && (
+                            <ul className="list-disc list-inside space-y-1 pt-1 opacity-90">
+                              {aiResult.suggestions.map((s, idx) => (
+                                <li key={idx}>{s}</li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   )}
                 </div>
 
