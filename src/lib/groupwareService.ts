@@ -919,3 +919,84 @@ export async function updateMemberRole(workspaceId: string, memberUid: string, t
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
+
+export async function instructorResolveProposal(input: {
+  workspace: Workspace;
+  proposal: Proposal;
+  instructorUid: string;
+  instructorName: string;
+  decision: 'approve' | 'reject';
+  aiCritique?: string;
+  existingElement?: ProjectElement | null;
+}): Promise<void> {
+  const { workspace, proposal, instructorUid, decision } = input;
+  const instructorName = sanitizeStr(input.instructorName, 80);
+  const newStatus = decision === 'approve' ? 'committed' : 'rejected';
+
+  const propRef = doc(db, 'workspaces', workspace.id, 'proposals', proposal.id);
+  const prevHash = await getLatestAuditHash(workspace.id);
+  const logId = generateSafeId('log');
+  const action: AuditAction = decision === 'approve' ? 'proposal_committed' : 'proposal_rejected';
+  const summary = sanitizeStr(
+    `Instructor ${instructorName} ${decision === 'approve' ? 'approved via AI Compliance Review' : 'rejected via AI Compliance Review'} proposal "${proposal.title}"`,
+    300,
+  );
+  const digest = await computeAuditDigestClient({
+    id: logId,
+    workspaceId: workspace.id,
+    actorId: instructorUid,
+    action,
+    targetId: proposal.id,
+    summary,
+    weightPoints: 10,
+    prevHash,
+  });
+
+  const batch = writeBatch(db);
+
+  batch.update(propRef, {
+    status: newStatus,
+    resolvedAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  batch.set(doc(db, 'workspaces', workspace.id, 'auditLogs', logId), {
+    id: logId,
+    workspaceId: workspace.id,
+    actorId: instructorUid,
+    actorName: instructorName,
+    action,
+    targetType: 'proposal',
+    targetId: proposal.id,
+    summary,
+    weightPoints: 10,
+    prevHash,
+    digest,
+    createdAt: serverTimestamp(),
+  });
+
+  if (newStatus === 'committed') {
+    const elementRef = doc(db, 'workspaces', workspace.id, 'elements', proposal.elementId);
+    const nextVersion = (input.existingElement?.version ?? 0) + 1;
+    batch.set(elementRef, {
+      id: proposal.elementId,
+      workspaceId: workspace.id,
+      title: sanitizeStr(proposal.elementTitle, 120),
+      category: proposal.category,
+      content: sanitizeStr(proposal.proposedContent, 4000),
+      version: nextVersion,
+      complexityWeight: proposal.complexityWeight,
+      lastModifiedBy: proposal.proposerId,
+      lastModifiedByName: proposal.proposerName,
+      lastProposalId: proposal.id,
+      updatedAt: serverTimestamp(),
+    });
+    batch.update(doc(db, 'workspaces', workspace.id), {
+      committedCount: increment(1),
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  await batch.commit();
+}
+

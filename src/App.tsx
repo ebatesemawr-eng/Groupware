@@ -50,6 +50,7 @@ import {
   createWorkspace,
   deleteWorkspaceMember,
   fetchUserWorkspaces,
+  instructorResolveProposal,
   isLegacyDemoWorkspaceId,
   updateMemberRole,
   updateWorkspaceRubric,
@@ -559,6 +560,29 @@ export default function App() {
     showToast('Member role updated.');
   };
 
+  const handleInstructorResolve = async (
+    proposal: Proposal,
+    decision: 'approve' | 'reject',
+    critique?: string,
+  ) => {
+    if (!user || !activeWorkspace || !effectiveIsInstructor) return;
+    const existingElement = elements.find((el) => el.id === proposal.elementId) || null;
+    await instructorResolveProposal({
+      workspace: activeWorkspace,
+      proposal,
+      instructorUid: user.uid,
+      instructorName: profile?.displayName || user.displayName || 'Instructor',
+      decision,
+      aiCritique: critique,
+      existingElement,
+    });
+    showToast(
+      decision === 'approve'
+        ? `AI Verified: Approved "${proposal.title}" and committed deliverable to master.`
+        : `AI Failed: Rejected "${proposal.title}".`,
+    );
+  };
+
   if (!authReady) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-[#0a0a0b] text-slate-500">
@@ -1022,12 +1046,13 @@ export default function App() {
             <ProposalsView
               workspaceId={activeWorkspace.id}
               currentUid={user.uid}
-              isInstructor={effectiveIsInstructor || activeMode === 'instructor' || myTeamRole === 'instructor'}
+              isInstructor={effectiveIsInstructor}
               proposals={proposals}
               elements={elements}
               selectedProposalId={selectedProposalId}
               onSelectProposal={setSelectedProposalId}
               onVote={handleVote}
+              onInstructorResolve={handleInstructorResolve}
               onOpenNewProposal={(el) => {
                 if (activeMode !== 'instructor' && myTeamRole !== 'instructor') {
                   setProposalModalState({ open: true, element: el || null });

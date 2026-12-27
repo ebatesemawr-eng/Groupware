@@ -34,6 +34,7 @@ interface ProposalsViewProps {
   onSelectProposal: (id: string | null) => void;
   onVote: (proposal: Proposal, decision: VoteDecision, comment: string) => Promise<void>;
   onOpenNewProposal: (element?: ProjectElement) => void;
+  onInstructorResolve?: (proposal: Proposal, decision: 'approve' | 'reject', critique?: string) => Promise<void>;
 }
 
 export function ProposalsView({
@@ -46,6 +47,7 @@ export function ProposalsView({
   onSelectProposal,
   onVote,
   onOpenNewProposal,
+  onInstructorResolve,
 }: ProposalsViewProps) {
   const [section, setSection] = useState<'proposals' | 'elements'>('proposals');
   const [statusFilter, setStatusFilter] = useState<'all' | ProposalStatus>('all');
@@ -443,7 +445,7 @@ export function ProposalsView({
                       </div>
 
                       {aiResult && (
-                        <div className={`p-4 rounded-xl border text-xs space-y-2 ${aiResult.meetsRequirements ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200' : 'border-amber-500/30 bg-amber-500/10 text-amber-900 dark:text-amber-200'}`}>
+                        <div className={`p-4 rounded-xl border text-xs space-y-3 ${aiResult.meetsRequirements ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200' : 'border-amber-500/30 bg-amber-500/10 text-amber-900 dark:text-amber-200'}`}>
                           <div className="flex items-center justify-between font-mono font-semibold">
                             <span>AI Score: {aiResult.score} / 100</span>
                             <span>{aiResult.meetsRequirements ? 'Meets Requirements' : 'Needs Revision'}</span>
@@ -455,6 +457,25 @@ export function ProposalsView({
                                 <li key={idx}>{s}</li>
                               ))}
                             </ul>
+                          )}
+
+                          {onInstructorResolve && activeProposal.status === 'pending' && (
+                            <div className="pt-3 border-t border-emerald-500/20 flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => void onInstructorResolve(activeProposal, 'approve', aiResult.critique)}
+                                className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 cursor-pointer"
+                              >
+                                Approve via AI Review
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void onInstructorResolve(activeProposal, 'reject', aiResult.critique)}
+                                className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-rose-500 text-white hover:bg-rose-600 cursor-pointer"
+                              >
+                                Reject via AI Review
+                              </button>
+                            </div>
                           )}
                         </div>
                       )}
