@@ -1,5 +1,6 @@
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -21,21 +22,27 @@ import type {
   ChangeType,
   ElementCategory,
   EquityCurve,
+  EvaluationPanel,
+  EvaluationPanelId,
   ProjectElement,
   Proposal,
+  ProposalAttachment,
   QuorumMode,
   RubricWeights,
+  SubjectDomain,
   UserMembership,
   VoteDecision,
   Workspace,
   WorkspaceMember,
 } from './types.ts';
 
-export const DEMO_AVATARS = {
-  instructor: '/src/assets/images/avatar_instructor_1798296214685.jpg',
-  studentOne: '/src/assets/images/avatar_student_one_1798296215921.jpg',
-  studentTwo: '/src/assets/images/avatar_student_two_1798296216113.jpg',
-};
+export interface PendingAttachmentInput {
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  dataUrl: string;
+}
+
 
 function sanitizeStr(val: string, maxLen: number): string {
   return val.trim().slice(0, maxLen);
@@ -67,6 +74,8 @@ export async function createWorkspace(input: {
   weights: RubricWeights;
   equityCurve: EquityCurve;
   quorumMode: QuorumMode;
+  subjectDomain?: SubjectDomain;
+  creatorRole?: 'instructor' | 'lead';
 }): Promise<string> {
   const workspaceId = generateSafeId('ws');
   const inviteCode = generateInviteCode();
@@ -74,6 +83,7 @@ export async function createWorkspace(input: {
   const courseCode = sanitizeStr(input.courseCode.toUpperCase(), 40);
   const description = sanitizeStr(input.description, 600);
   const displayName = sanitizeStr(input.displayName || 'Team Lead', 80);
+  const creatorRole: 'instructor' | 'lead' = input.creatorRole === 'lead' ? 'lead' : 'instructor';
 
   // Batch 1: Create parent workspace document first so subcollection security rules can inspect it
   try {
@@ -91,6 +101,7 @@ export async function createWorkspace(input: {
       weightConsistency: input.weights.consistency,
       equityCurve: input.equityCurve,
       quorumMode: input.quorumMode,
+      ...(input.subjectDomain ? { subjectDomain: input.subjectDomain } : {}),
       inviteCode,
       memberCount: 1,
       proposalCount: 0,
@@ -131,15 +142,15 @@ export async function createWorkspace(input: {
       workspaceId,
       title,
       courseCode,
-      teamRole: 'instructor',
+      teamRole: creatorRole,
       joinedAt: serverTimestamp(),
     });
     batch.set(doc(db, 'workspaces', workspaceId, 'members', input.uid), {
       uid: input.uid,
       workspaceId,
       displayName,
-      avatarUrl: sanitizeStr(input.photoURL || DEMO_AVATARS.instructor, 500),
-      teamRole: 'instructor',
+      avatarUrl: sanitizeStr(input.photoURL || '', 500),
+      teamRole: creatorRole,
       isDemoRoster: false,
       proposalsCreated: 0,
       proposalsCommitted: 0,
@@ -163,446 +174,6 @@ export async function createWorkspace(input: {
       digest,
       createdAt: serverTimestamp(),
     });
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `workspaces/${workspaceId}`);
-  }
-
-  return workspaceId;
-}
-
-export async function seedDemoWorkspace(input: {
-  uid: string;
-  displayName: string;
-  photoURL?: string;
-}): Promise<string> {
-  const workspaceId = generateSafeId('demo');
-  const inviteCode = generateInviteCode();
-  const ownerName = sanitizeStr(input.displayName || 'Alex Rivera', 80);
-
-  // Batch 1: Parent workspace doc
-  try {
-    await setDoc(doc(db, 'workspaces', workspaceId), {
-      id: workspaceId,
-      title: 'Autonomous Telemetry Console',
-      courseCode: 'CS-482',
-      description:
-        'Full-stack distributed sensor platform with peer-reviewed architecture specs, real-time ingestion pipelines, and automated individual merit auditing.',
-      instructorId: input.uid,
-      instructorName: ownerName,
-      maxMarks: 50,
-      weightProposals: 40,
-      weightCommits: 25,
-      weightReviews: 25,
-      weightConsistency: 10,
-      equityCurve: 'linear',
-      quorumMode: 'strict_majority',
-      inviteCode,
-      memberCount: 4,
-      proposalCount: 0,
-      committedCount: 0,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, `workspaces/${workspaceId}`);
-  }
-
-  // Prepare deterministic audit hash chain
-  const peerMaya = 'peer_maya_chen';
-  const peerDevon = 'peer_devon_park';
-  const peerSam = 'peer_sam_brooks';
-
-  const elArchId = generateSafeId('el');
-  const elApiId = generateSafeId('el');
-  const elSecId = generateSafeId('el');
-  const elUiId = generateSafeId('el');
-
-  const propPending1 = generateSafeId('prop');
-  const propPending2 = generateSafeId('prop');
-  const propCommitted = generateSafeId('prop');
-
-  const log1Id = generateSafeId('log');
-  const log2Id = generateSafeId('log');
-  const log3Id = generateSafeId('log');
-  const log4Id = generateSafeId('log');
-
-  const digest1 = await computeAuditDigestClient({
-    id: log1Id,
-    workspaceId,
-    actorId: input.uid,
-    action: 'element_initialized',
-    targetId: elArchId,
-    summary: 'Initialized baseline deliverables for CS-482',
-    weightPoints: 5,
-    prevHash: GENESIS_HASH,
-  });
-  const digest2 = await computeAuditDigestClient({
-    id: log2Id,
-    workspaceId,
-    actorId: peerMaya,
-    action: 'proposal_committed',
-    targetId: propCommitted,
-    summary: 'Committed JWT refresh rotation and RBAC middleware',
-    weightPoints: 18,
-    prevHash: digest1,
-  });
-  const digest3 = await computeAuditDigestClient({
-    id: log3Id,
-    workspaceId,
-    actorId: peerDevon,
-    action: 'proposal_created',
-    targetId: propPending1,
-    summary: 'Proposed WebSocket backpressure buffer for telemetry ingest',
-    weightPoints: 10,
-    prevHash: digest2,
-  });
-  const digest4 = await computeAuditDigestClient({
-    id: log4Id,
-    workspaceId,
-    actorId: peerMaya,
-    action: 'vote_approve',
-    targetId: propPending1,
-    summary: 'Approved telemetry backpressure spec with latency benchmark notes',
-    weightPoints: 6,
-    prevHash: digest3,
-  });
-
-  try {
-    const batch = writeBatch(db);
-
-    batch.set(doc(db, 'inviteCodes', inviteCode), {
-      code: inviteCode,
-      workspaceId,
-      title: 'Autonomous Telemetry Console',
-      courseCode: 'CS-482',
-      instructorId: input.uid,
-      instructorName: ownerName,
-      createdAt: serverTimestamp(),
-    });
-
-    batch.set(doc(db, 'users', input.uid, 'memberships', workspaceId), {
-      workspaceId,
-      title: 'Autonomous Telemetry Console',
-      courseCode: 'CS-482',
-      teamRole: 'instructor',
-      joinedAt: serverTimestamp(),
-    });
-
-    // Update counters to match seeded proposals
-    batch.update(doc(db, 'workspaces', workspaceId), {
-      proposalCount: 3,
-      committedCount: 1,
-      updatedAt: serverTimestamp(),
-    });
-
-    // 4 Team Members (1 real owner + 3 demo peers illustrating realistic contribution spread & free-rider risk)
-    batch.set(doc(db, 'workspaces', workspaceId, 'members', input.uid), {
-      uid: input.uid,
-      workspaceId,
-      displayName: ownerName,
-      avatarUrl: sanitizeStr(input.photoURL || DEMO_AVATARS.instructor, 500),
-      teamRole: 'instructor',
-      isDemoRoster: false,
-      proposalsCreated: 4,
-      proposalsCommitted: 3,
-      proposalsRejected: 0,
-      reviewsCast: 6,
-      weightedImpact: 14,
-      joinedAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-    batch.set(doc(db, 'workspaces', workspaceId, 'members', peerMaya), {
-      uid: peerMaya,
-      workspaceId,
-      displayName: 'Maya Chen',
-      avatarUrl: DEMO_AVATARS.studentOne,
-      teamRole: 'lead',
-      isDemoRoster: true,
-      proposalsCreated: 5,
-      proposalsCommitted: 4,
-      proposalsRejected: 1,
-      reviewsCast: 7,
-      weightedImpact: 19,
-      joinedAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-    batch.set(doc(db, 'workspaces', workspaceId, 'members', peerDevon), {
-      uid: peerDevon,
-      workspaceId,
-      displayName: 'Devon Park',
-      avatarUrl: DEMO_AVATARS.studentTwo,
-      teamRole: 'member',
-      isDemoRoster: true,
-      proposalsCreated: 3,
-      proposalsCommitted: 2,
-      proposalsRejected: 0,
-      reviewsCast: 4,
-      weightedImpact: 9,
-      joinedAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-    batch.set(doc(db, 'workspaces', workspaceId, 'members', peerSam), {
-      uid: peerSam,
-      workspaceId,
-      displayName: 'Sam Brooks',
-      avatarUrl: '',
-      teamRole: 'member',
-      isDemoRoster: true,
-      proposalsCreated: 1,
-      proposalsCommitted: 0,
-      proposalsRejected: 1,
-      reviewsCast: 1,
-      weightedImpact: 1,
-      joinedAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-
-    // 4 Master Project Deliverables
-    batch.set(doc(db, 'workspaces', workspaceId, 'elements', elArchId), {
-      id: elArchId,
-      workspaceId,
-      title: 'System Architecture Specification',
-      category: 'architecture',
-      content:
-        'Event-driven ingestion pipeline built on stateless Express collectors writing verified telemetry frames into sharded Firestore collections with strict RBAC isolation.',
-      version: 2,
-      complexityWeight: 5,
-      lastModifiedBy: peerMaya,
-      lastModifiedByName: 'Maya Chen',
-      lastProposalId: propCommitted,
-      updatedAt: serverTimestamp(),
-    });
-    batch.set(doc(db, 'workspaces', workspaceId, 'elements', elApiId), {
-      id: elApiId,
-      workspaceId,
-      title: 'Real-Time Ingestion API Contract',
-      category: 'backend',
-      content:
-        'POST /api/frames accepts signed JSON batches up to 256 KB. Rate-limited to 120 req/min per sensor node. Zod schema enforcement rejects malformed payloads before queueing.',
-      version: 1,
-      complexityWeight: 4,
-      lastModifiedBy: peerDevon,
-      lastModifiedByName: 'Devon Park',
-      lastProposalId: propPending1,
-      updatedAt: serverTimestamp(),
-    });
-    batch.set(doc(db, 'workspaces', workspaceId, 'elements', elSecId), {
-      id: elSecId,
-      workspaceId,
-      title: 'Zero-Trust Access & Security Policy',
-      category: 'security',
-      content:
-        'All subcollections enforce Master Gate membership checks. PII isolated inside /users/{uid}. Audit logs use append-only SHA-256 hash chaining with zero client mutation rights.',
-      version: 3,
-      complexityWeight: 5,
-      lastModifiedBy: input.uid,
-      lastModifiedByName: ownerName,
-      lastProposalId: propCommitted,
-      updatedAt: serverTimestamp(),
-    });
-    batch.set(doc(db, 'workspaces', workspaceId, 'elements', elUiId), {
-      id: elUiId,
-      workspaceId,
-      title: 'Analytics Dashboard Wireframe Spec',
-      category: 'frontend',
-      content:
-        'Responsive obsidian command console featuring live contribution leaderboard, proposal diff reviewer, tabular numeral discipline, and WCAG AA contrast compliance.',
-      version: 2,
-      complexityWeight: 3,
-      lastModifiedBy: peerMaya,
-      lastModifiedByName: 'Maya Chen',
-      lastProposalId: propPending2,
-      updatedAt: serverTimestamp(),
-    });
-
-    // 3 Proposals (2 pending for immediate voting, 1 committed history)
-    batch.set(doc(db, 'workspaces', workspaceId, 'proposals', propPending1), {
-      id: propPending1,
-      workspaceId,
-      elementId: elApiId,
-      elementTitle: 'Real-Time Ingestion API Contract',
-      changeType: 'modify',
-      category: 'backend',
-      title: 'Add adaptive backpressure ring buffer for burst ingestion',
-      rationale:
-        'Field sensors emit 4x traffic spikes after reconnects. Adding a bounded 2,000-frame ring buffer prevents dropped telemetry while maintaining p99 latency under 180ms.',
-      previousContent:
-        'POST /api/frames accepts signed JSON batches up to 256 KB. Rate-limited to 120 req/min per sensor node. Zod schema enforcement rejects malformed payloads before queueing.',
-      proposedContent:
-        'POST /api/frames accepts signed JSON batches up to 512 KB into a bounded 2,000-frame ring buffer with exponential backoff signals (HTTP 429 + Retry-After). Zod schema validation rejects malformed frames prior to enqueue. Dead-letter queue retains overflow frames for 15 minutes.',
-      complexityWeight: 4,
-      proposerId: peerDevon,
-      proposerName: 'Devon Park',
-      status: 'pending',
-      approvalCount: 2,
-      rejectionCount: 0,
-      requiredApprovals: 3,
-      memberCountSnapshot: 4,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-    batch.set(doc(db, 'workspaces', workspaceId, 'proposals', propPending1, 'votes', peerMaya), {
-      voterUid: peerMaya,
-      voterName: 'Maya Chen',
-      proposalId: propPending1,
-      workspaceId,
-      decision: 'approve',
-      comment: 'Verified buffer memory ceiling fits our 512 MB runtime target cleanly. One more approval commits this.',
-      createdAt: serverTimestamp(),
-    });
-    batch.set(doc(db, 'workspaces', workspaceId, 'proposals', propPending1, 'votes', peerDevon), {
-      voterUid: peerDevon,
-      voterName: 'Devon Park',
-      proposalId: propPending1,
-      workspaceId,
-      decision: 'approve',
-      comment: 'Self-attestation: benchmarked at 142ms p99 under simulated reconnect storm.',
-      createdAt: serverTimestamp(),
-    });
-
-    batch.set(doc(db, 'workspaces', workspaceId, 'proposals', propPending2), {
-      id: propPending2,
-      workspaceId,
-      elementId: elUiId,
-      elementTitle: 'Analytics Dashboard Wireframe Spec',
-      changeType: 'modify',
-      category: 'frontend',
-      title: 'Add keyboard-first diff review shortcuts and light theme parity',
-      rationale:
-        'Allows instructors to step through pending proposals with J/K keys and switch seamlessly to light mode during projector presentations.',
-      previousContent:
-        'Responsive obsidian command console featuring live contribution leaderboard, proposal diff reviewer, tabular numeral discipline, and WCAG AA contrast compliance.',
-      proposedContent:
-        'Dual-theme obsidian and slate command console featuring live contribution leaderboard, side-by-side proposal diff reviewer with keyboard navigation, tabular numeral discipline, CSV grade export, and verified WCAG AA contrast parity across light and dark modes.',
-      complexityWeight: 3,
-      proposerId: peerMaya,
-      proposerName: 'Maya Chen',
-      status: 'pending',
-      approvalCount: 1,
-      rejectionCount: 0,
-      requiredApprovals: 3,
-      memberCountSnapshot: 4,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-    batch.set(doc(db, 'workspaces', workspaceId, 'proposals', propPending2, 'votes', peerMaya), {
-      voterUid: peerMaya,
-      voterName: 'Maya Chen',
-      proposalId: propPending2,
-      workspaceId,
-      decision: 'approve',
-      comment: 'Verified contrast ratios exceed 4.5:1 in both themes.',
-      createdAt: serverTimestamp(),
-    });
-
-    batch.set(doc(db, 'workspaces', workspaceId, 'proposals', propCommitted), {
-      id: propCommitted,
-      workspaceId,
-      elementId: elSecId,
-      elementTitle: 'Zero-Trust Access & Security Policy',
-      changeType: 'modify',
-      category: 'security',
-      title: 'Enforce SHA-256 hash chaining on all audit trail entries',
-      rationale:
-        'Prevents post-hoc tampering or deletion of contribution records before final grade distribution.',
-      previousContent:
-        'All subcollections enforce Master Gate membership checks. PII isolated inside /users/{uid}.',
-      proposedContent:
-        'All subcollections enforce Master Gate membership checks. PII isolated inside /users/{uid}. Audit logs use append-only SHA-256 hash chaining with zero client mutation rights.',
-      complexityWeight: 5,
-      proposerId: peerMaya,
-      proposerName: 'Maya Chen',
-      status: 'committed',
-      approvalCount: 3,
-      rejectionCount: 0,
-      requiredApprovals: 3,
-      memberCountSnapshot: 4,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-      resolvedAt: serverTimestamp(),
-    });
-
-    // 4 Chained Audit Logs
-    batch.set(doc(db, 'workspaces', workspaceId, 'auditLogs', log1Id), {
-      id: log1Id,
-      workspaceId,
-      actorId: input.uid,
-      actorName: ownerName,
-      action: 'element_initialized',
-      targetType: 'element',
-      targetId: elArchId,
-      summary: 'Initialized baseline deliverables for CS-482',
-      weightPoints: 5,
-      prevHash: GENESIS_HASH,
-      digest: digest1,
-      createdAt: serverTimestamp(),
-    });
-    batch.set(doc(db, 'workspaces', workspaceId, 'auditLogs', log2Id), {
-      id: log2Id,
-      workspaceId,
-      actorId: peerMaya,
-      actorName: 'Maya Chen',
-      action: 'proposal_committed',
-      targetType: 'proposal',
-      targetId: propCommitted,
-      summary: 'Committed JWT refresh rotation and RBAC middleware',
-      weightPoints: 18,
-      prevHash: digest1,
-      digest: digest2,
-      createdAt: serverTimestamp(),
-    });
-    batch.set(doc(db, 'workspaces', workspaceId, 'auditLogs', log3Id), {
-      id: log3Id,
-      workspaceId,
-      actorId: peerDevon,
-      actorName: 'Devon Park',
-      action: 'proposal_created',
-      targetType: 'proposal',
-      targetId: propPending1,
-      summary: 'Proposed WebSocket backpressure buffer for telemetry ingest',
-      weightPoints: 10,
-      prevHash: digest2,
-      digest: digest3,
-      createdAt: serverTimestamp(),
-    });
-    batch.set(doc(db, 'workspaces', workspaceId, 'auditLogs', log4Id), {
-      id: log4Id,
-      workspaceId,
-      actorId: peerMaya,
-      actorName: 'Maya Chen',
-      action: 'vote_approve',
-      targetType: 'proposal',
-      targetId: propPending1,
-      summary: 'Approved telemetry backpressure spec with latency benchmark notes',
-      weightPoints: 6,
-      prevHash: digest3,
-      digest: digest4,
-      createdAt: serverTimestamp(),
-    });
-
-    // 2 Team Notifications
-    const n1 = generateSafeId('notif');
-    const n2 = generateSafeId('notif');
-    batch.set(doc(db, 'workspaces', workspaceId, 'notifications', n1), {
-      id: n1,
-      workspaceId,
-      actorName: 'Devon Park',
-      type: 'proposal_pending',
-      message: 'Proposed adaptive backpressure ring buffer (2/3 approvals — your vote commits it).',
-      proposalId: propPending1,
-      createdAt: serverTimestamp(),
-    });
-    batch.set(doc(db, 'workspaces', workspaceId, 'notifications', n2), {
-      id: n2,
-      workspaceId,
-      actorName: 'Maya Chen',
-      type: 'proposal_committed',
-      message: 'Committed SHA-256 hash chaining policy to master database (3/3 approvals).',
-      proposalId: propCommitted,
-      createdAt: serverTimestamp(),
-    });
-
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `workspaces/${workspaceId}`);
@@ -717,6 +288,9 @@ export async function createProposal(input: {
   workspace: Workspace;
   proposerUid: string;
   proposerName: string;
+  proposerPhotoURL?: string;
+  isInstructor?: boolean;
+  studentCount?: number;
   targetElement: ProjectElement | null;
   changeType: ChangeType;
   elementTitle: string;
@@ -725,17 +299,31 @@ export async function createProposal(input: {
   rationale: string;
   proposedContent: string;
   complexityWeight: number;
+  attachments?: PendingAttachmentInput[];
 }): Promise<string> {
   const { workspace } = input;
+  if (input.isInstructor) {
+    throw new Error('Teachers cannot submit proposals or compete in student workspaces.');
+  }
   const proposalId = generateSafeId('prop');
   const elementId = input.targetElement ? input.targetElement.id : generateSafeId('el');
-  const requiredApprovals = computeRequiredApprovals(workspace.memberCount, workspace.quorumMode);
+  const votingPoolCount = Math.max(1, input.studentCount ?? workspace.memberCount);
+  const requiredApprovals = computeRequiredApprovals(votingPoolCount, workspace.quorumMode);
   const logId = generateSafeId('log');
   const notifId = generateSafeId('notif');
   const prevHash = await getLatestAuditHash(workspace.id);
 
+  const validAttachments = (input.attachments || [])
+    .filter((a) => a.sizeBytes > 0 && a.sizeBytes <= 450000 && a.dataUrl.length <= 750000)
+    .slice(0, 3);
+
+  const memberRef = doc(db, 'workspaces', workspace.id, 'members', input.proposerUid);
+  const memberSnap = await getDoc(memberRef).catch(() => null);
+  const hasMemberDoc = Boolean(memberSnap && memberSnap.exists());
+
   const cleanTitle = sanitizeStr(input.title, 140);
   const cleanElementTitle = sanitizeStr(input.elementTitle, 120);
+  const cleanProposerName = sanitizeStr(input.proposerName || 'Member', 80);
   const summary = `Proposed ${input.changeType} on ${cleanElementTitle}: ${cleanTitle}`.slice(0, 300);
   const digest = await computeAuditDigestClient({
     id: logId,
@@ -763,28 +351,49 @@ export async function createProposal(input: {
       proposedContent: sanitizeStr(input.proposedContent, 4000),
       complexityWeight: Math.max(1, Math.min(5, Math.round(input.complexityWeight))),
       proposerId: input.proposerUid,
-      proposerName: sanitizeStr(input.proposerName, 80),
+      proposerName: cleanProposerName,
       status: 'pending',
       approvalCount: 0,
       rejectionCount: 0,
       requiredApprovals,
       memberCountSnapshot: workspace.memberCount,
+      attachmentCount: validAttachments.length,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
     batch.update(doc(db, 'workspaces', workspace.id), {
       proposalCount: increment(1),
+      ...(hasMemberDoc ? {} : { memberCount: increment(1) }),
       updatedAt: serverTimestamp(),
     });
-    batch.update(doc(db, 'workspaces', workspace.id, 'members', input.proposerUid), {
-      proposalsCreated: increment(1),
-      updatedAt: serverTimestamp(),
-    });
+    if (hasMemberDoc) {
+      batch.update(memberRef, {
+        proposalsCreated: increment(1),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      const isOwnerOrAdmin = input.isInstructor || workspace.instructorId === input.proposerUid;
+      batch.set(memberRef, {
+        uid: input.proposerUid,
+        workspaceId: workspace.id,
+        displayName: cleanProposerName,
+        avatarUrl: sanitizeStr(input.proposerPhotoURL || '', 500),
+        teamRole: isOwnerOrAdmin && workspace.instructorId === input.proposerUid ? 'instructor' : 'member',
+        isDemoRoster: false,
+        proposalsCreated: 1,
+        proposalsCommitted: 0,
+        proposalsRejected: 0,
+        reviewsCast: 0,
+        weightedImpact: 0,
+        joinedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
     batch.set(doc(db, 'workspaces', workspace.id, 'auditLogs', logId), {
       id: logId,
       workspaceId: workspace.id,
       actorId: input.proposerUid,
-      actorName: sanitizeStr(input.proposerName, 80),
+      actorName: cleanProposerName,
       action: 'proposal_created',
       targetType: 'proposal',
       targetId: proposalId,
@@ -797,7 +406,7 @@ export async function createProposal(input: {
     batch.set(doc(db, 'workspaces', workspace.id, 'notifications', notifId), {
       id: notifId,
       workspaceId: workspace.id,
-      actorName: sanitizeStr(input.proposerName, 80),
+      actorName: cleanProposerName,
       type: 'proposal_pending',
       message: sanitizeStr(`New proposal awaiting ${requiredApprovals} approvals: ${cleanTitle}`, 240),
       proposalId,
@@ -808,6 +417,43 @@ export async function createProposal(input: {
     handleFirestoreError(error, OperationType.WRITE, `workspaces/${workspace.id}/proposals/${proposalId}`);
   }
 
+  // Ensure user membership index exists if newly added as proposer (e.g., instructor/admin)
+  if (!hasMemberDoc) {
+    await setDoc(doc(db, 'users', input.proposerUid, 'memberships', workspace.id), {
+      workspaceId: workspace.id,
+      title: sanitizeStr(workspace.title, 100),
+      courseCode: sanitizeStr(workspace.courseCode, 40),
+      teamRole: workspace.instructorId === input.proposerUid ? 'instructor' : 'member',
+      joinedAt: serverTimestamp(),
+    }).catch(() => undefined);
+  }
+
+  // Store supporting document attachments in dedicated subcollection (keeps proposal lists fast & small)
+  if (validAttachments.length > 0) {
+    await Promise.all(
+      validAttachments.map(async (att) => {
+        const attId = generateSafeId('att');
+        const attRef = doc(db, 'workspaces', workspace.id, 'proposals', proposalId, 'attachments', attId);
+        try {
+          await setDoc(attRef, {
+            id: attId,
+            proposalId,
+            workspaceId: workspace.id,
+            fileName: sanitizeStr(att.fileName || 'document', 180),
+            mimeType: sanitizeStr(att.mimeType || 'application/octet-stream', 120),
+            sizeBytes: Math.max(1, Math.min(450000, Math.round(att.sizeBytes))),
+            dataUrl: att.dataUrl,
+            uploadedBy: input.proposerUid,
+            uploadedByName: cleanProposerName,
+            createdAt: serverTimestamp(),
+          });
+        } catch (error) {
+          handleFirestoreError(error, OperationType.CREATE, attRef.path);
+        }
+      }),
+    );
+  }
+
   return proposalId;
 }
 
@@ -816,20 +462,33 @@ export async function castVoteOnProposal(input: {
   proposal: Proposal;
   voterUid: string;
   voterName: string;
+  isInstructor?: boolean;
   decision: VoteDecision;
   comment: string;
   existingElement?: ProjectElement | null;
 }): Promise<{ newStatus: 'pending' | 'committed' | 'rejected' }> {
   const { workspace, proposal, voterUid, decision } = input;
+  if (input.isInstructor) {
+    throw new Error('Teachers cannot cast peer votes on student proposals.');
+  }
+  // Anti-gaming rule: authors cannot vote on their own proposals
+  if (proposal.proposerId === voterUid) {
+    throw new Error('Authors cannot vote on their own proposal (anti-gaming rule).');
+  }
   const voterName = sanitizeStr(input.voterName, 80);
   const voteRef = doc(db, 'workspaces', workspace.id, 'proposals', proposal.id, 'votes', voterUid);
+  const voterMemberRef = doc(db, 'workspaces', workspace.id, 'members', voterUid);
 
-  const existingVote = await getDoc(voteRef).catch((e) => {
-    handleFirestoreError(e, OperationType.GET, voteRef.path);
-  });
-  if (existingVote.exists()) {
+  const [existingVote, voterMemberSnap] = await Promise.all([
+    getDoc(voteRef).catch((e) => {
+      handleFirestoreError(e, OperationType.GET, voteRef.path);
+    }),
+    getDoc(voterMemberRef).catch(() => null),
+  ]);
+  if (existingVote && existingVote.exists()) {
     throw new Error('You have already submitted an immutable vote on this proposal.');
   }
+  const hasVoterMember = Boolean(voterMemberSnap && voterMemberSnap.exists());
 
   const nextApprovals = proposal.approvalCount + (decision === 'approve' ? 1 : 0);
   const nextRejections = proposal.rejectionCount + (decision === 'reject' ? 1 : 0);
@@ -887,11 +546,29 @@ export async function castVoteOnProposal(input: {
     }
     batch.update(doc(db, 'workspaces', workspace.id, 'proposals', proposal.id), propUpdate);
 
-    // 3. Increment voter's peer-review contribution counter
-    batch.update(doc(db, 'workspaces', workspace.id, 'members', voterUid), {
-      reviewsCast: increment(1),
-      updatedAt: serverTimestamp(),
-    });
+    // 3. Increment voter's peer-review contribution counter (create member doc safely if missing)
+    if (hasVoterMember) {
+      batch.update(voterMemberRef, {
+        reviewsCast: increment(1),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.set(voterMemberRef, {
+        uid: voterUid,
+        workspaceId: workspace.id,
+        displayName: voterName,
+        avatarUrl: '',
+        teamRole: workspace.instructorId === voterUid ? 'instructor' : 'member',
+        isDemoRoster: false,
+        proposalsCreated: 0,
+        proposalsCommitted: 0,
+        proposalsRejected: 0,
+        reviewsCast: 1,
+        weightedImpact: 0,
+        joinedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
 
     // 4. Write vote audit log
     batch.set(doc(db, 'workspaces', workspace.id, 'auditLogs', voteLogId), {
@@ -1089,6 +766,40 @@ export async function updateWorkspaceRubric(input: {
   }
 }
 
+export function isLegacyDemoWorkspaceId(workspaceId: string): boolean {
+  return workspaceId.startsWith('demo_') || workspaceId.startsWith('demo-');
+}
+
+function isLegacyDemoWorkspace(ws: Partial<Workspace> & { id: string }): boolean {
+  return (
+    isLegacyDemoWorkspaceId(ws.id) ||
+    (ws.title === 'Autonomous Telemetry Console' && ws.courseCode === 'CS-482')
+  );
+}
+
+export async function purgeDemoWorkspaceRecord(uid: string, workspaceId: string, deleteParent: boolean): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'memberships', workspaceId));
+  } catch {
+    // Best-effort cleanup of stale demo index entry
+  }
+  if (deleteParent) {
+    try {
+      await deleteDoc(doc(db, 'workspaces', workspaceId));
+    } catch {
+      // Only workspace owner or admin may delete parent workspace
+    }
+  }
+}
+
+export async function deleteWorkspaceMember(workspaceId: string, memberUid: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'workspaces', workspaceId, 'members', memberUid));
+  } catch {
+    // Best-effort cleanup of legacy demo roster entry
+  }
+}
+
 export async function fetchUserWorkspaces(uid: string): Promise<{
   memberships: UserMembership[];
   workspaces: Workspace[];
@@ -1103,11 +814,23 @@ export async function fetchUserWorkspaces(uid: string): Promise<{
     handleFirestoreError(error, OperationType.LIST, memPath);
   }
 
+  const realMemberships: UserMembership[] = [];
   const results = await Promise.all(
     memberships.map(async (m) => {
+      if (isLegacyDemoWorkspaceId(m.workspaceId)) {
+        void purgeDemoWorkspaceRecord(uid, m.workspaceId, true);
+        return null;
+      }
       try {
         const wSnap = await getDoc(doc(db, 'workspaces', m.workspaceId));
-        return wSnap.exists() ? (wSnap.data() as Workspace) : null;
+        if (!wSnap.exists()) return null;
+        const data = wSnap.data() as Workspace;
+        if (isLegacyDemoWorkspace(data)) {
+          void purgeDemoWorkspaceRecord(uid, m.workspaceId, data.instructorId === uid);
+          return null;
+        }
+        realMemberships.push(m);
+        return data;
       } catch {
         return null;
       }
@@ -1115,7 +838,7 @@ export async function fetchUserWorkspaces(uid: string): Promise<{
   );
 
   return {
-    memberships,
+    memberships: realMemberships,
     workspaces: results.filter((w): w is Workspace => w !== null),
   };
 }
@@ -1128,6 +851,60 @@ export async function fetchProposalVotes(workspaceId: string, proposalId: string
     return snap.docs.map((d) => d.data());
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchProposalAttachments(
+  workspaceId: string,
+  proposalId: string,
+): Promise<ProposalAttachment[]> {
+  const path = `workspaces/${workspaceId}/proposals/${proposalId}/attachments`;
+  try {
+    const q = query(collection(db, path), orderBy('createdAt', 'asc'), limit(10));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => d.data() as ProposalAttachment);
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchWorkspaceEvaluations(workspaceId: string): Promise<EvaluationPanel[]> {
+  const path = `workspaces/${workspaceId}/evaluations`;
+  try {
+    const snap = await getDocs(query(collection(db, path), limit(10)));
+    return snap.docs.map((d) => d.data() as EvaluationPanel);
+  } catch {
+    return [];
+  }
+}
+
+export async function saveEvaluationPanel(input: {
+  workspaceId: string;
+  panelId: EvaluationPanelId;
+  panelTitle: string;
+  evaluatorName: string;
+  score: number;
+  maxScore: number;
+  remarks: string;
+  updatedBy: string;
+}): Promise<void> {
+  const path = `workspaces/${input.workspaceId}/evaluations/${input.panelId}`;
+  const maxScore = Math.max(1, Math.min(100, Math.round(input.maxScore)));
+  const score = Math.max(0, Math.min(maxScore, Number(input.score.toFixed(1))));
+  try {
+    await setDoc(doc(db, path), {
+      panelId: input.panelId,
+      workspaceId: input.workspaceId,
+      panelTitle: sanitizeStr(input.panelTitle, 120),
+      evaluatorName: sanitizeStr(input.evaluatorName || 'Evaluator', 80),
+      score,
+      maxScore,
+      remarks: sanitizeStr(input.remarks, 1200),
+      updatedBy: input.updatedBy,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
 

@@ -1,0 +1,1360 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [7 0 R 9 0 R 11 0 R 13 0 R 15 0 R 17 0 R] /Count 6 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Length 8710 >>
+stream
+q
+0.040 0.070 0.130 rg
+0.0 584.0 612.0 208.0 re
+f
+Q
+q
+0.060 0.580 0.880 rg
+0.0 580.0 612.0 4.0 re
+f
+Q
+q
+0.060 0.650 0.450 rg
+0.0 580.0 208.1 4.0 re
+f
+Q
+q
+0.850 0.550 0.040 rg
+410.0 580.0 202.0 4.0 re
+f
+Q
+BT /F3 8.0 Tf 0.060 0.580 0.880 rg 46.0 748.0 Td (PROJECT KNOWLEDGE & TECHNICAL SPECIFICATION) Tj ET
+BT /F2 34.0 Tf 1.000 1.000 1.000 rg 46.0 706.0 Td (GROUPWARE) Tj ET
+BT /F1 10.8 Tf 0.800 0.860 0.940 rg 46.0 680.0 Td (Automated Governance, Peer Review Workflow & Individual Assessment Platform) Tj ET
+BT /F1 10.8 Tf 0.800 0.860 0.940 rg 46.0 665.0 Td (for Fair Academic and Collaborative Group Projects) Tj ET
+q
+0.110 0.160 0.250 rg
+46.0 602.0 520.0 38.0 re
+f
+Q
+BT /F3 6.2 Tf 0.580 0.680 0.820 rg 58.0 625.0 Td (STACK) Tj ET
+BT /F2 7.6 Tf 1.000 1.000 1.000 rg 58.0 612.0 Td (React + Express + Firebase) Tj ET
+BT /F3 6.2 Tf 0.580 0.680 0.820 rg 182.0 625.0 Td (SUBJECT SCOPE) Tj ET
+BT /F2 7.6 Tf 1.000 1.000 1.000 rg 182.0 612.0 Td (All Disciplines \(8 Domains\)) Tj ET
+BT /F3 6.2 Tf 0.580 0.680 0.820 rg 306.0 625.0 Td (SECURITY) Tj ET
+BT /F2 7.6 Tf 1.000 1.000 1.000 rg 306.0 612.0 Td (Zero-Trust + SHA-256) Tj ET
+BT /F3 6.2 Tf 0.580 0.680 0.820 rg 430.0 625.0 Td (STATUS) Tj ET
+BT /F2 7.6 Tf 1.000 1.000 1.000 rg 430.0 612.0 Td (Live Production \(No Demo\)) Tj ET
+q
+0.060 0.580 0.880 rg
+46.0 550.0 4.0 17.0 re
+f
+Q
+BT /F2 13.0 Tf 0.040 0.070 0.130 rg 58.0 555.0 Td (01  Executive Summary & Problem Statement) Tj ET
+BT /F1 8.5 Tf 0.390 0.450 0.550 rg 58.0 537.0 Td (Why traditional collaboration platforms fail fair group grading and how GROUPWARE solves it.) Tj ET
+BT /F1 8.8 Tf 0.120 0.160 0.230 rg 46.0 520.4 Td (In academic and professional team projects, instructors and managers face a persistent fairness challenge: the free-rider) Tj ET
+BT /F1 8.8 Tf 0.120 0.160 0.230 rg 46.0 508.0 Td (problem. When teams collaborate across shared documents or external tools, unilateral overwrites obscure authorship and quiet) Tj ET
+BT /F1 8.8 Tf 0.120 0.160 0.230 rg 46.0 495.6 Td (contributors receive the same blanket grade as students who carried the workload.) Tj ET
+BT /F1 8.8 Tf 0.120 0.160 0.230 rg 46.0 478.2 Td (GROUPWARE replaces guesswork with a transparent, self-governing ecosystem. Every project modification is routed through) Tj ET
+BT /F1 8.8 Tf 0.120 0.160 0.230 rg 46.0 465.8 Td (democratic peer review before becoming part of the master record, and every valid action feeds a tamper-evident, SHA-256) Tj ET
+BT /F1 8.8 Tf 0.120 0.160 0.230 rg 46.0 453.4 Td (hash-chained audit ledger that drives automated individual mark calculation.) Tj ET
+q
+0.910 0.960 1.000 rg
+0.50 w
+0.820 0.860 0.910 RG
+46.0 348.0 166.7 88.0 re
+B
+Q
+q
+0.060 0.580 0.880 rg
+46.0 432.5 166.7 3.5 re
+f
+Q
+BT /F3 6.6 Tf 0.060 0.580 0.880 rg 56.0 420.0 Td (PILLAR ONE) Tj ET
+BT /F2 9.2 Tf 0.040 0.070 0.130 rg 56.0 407.0 Td (Propose-Approve-Commit) Tj ET
+BT /F1 7.7 Tf 0.120 0.160 0.230 rg 56.0 394.0 Td (No member can silently overwrite shared) Tj ET
+BT /F1 7.7 Tf 0.120 0.160 0.230 rg 56.0 383.6 Td (work. Edits open as Pending Proposals) Tj ET
+BT /F1 7.7 Tf 0.120 0.160 0.230 rg 56.0 373.2 Td (with diffs, attachments, and majority) Tj ET
+BT /F1 7.7 Tf 0.120 0.160 0.230 rg 56.0 362.8 Td (quorum voting.) Tj ET
+q
+0.910 0.980 0.950 rg
+0.50 w
+0.820 0.860 0.910 RG
+222.7 348.0 166.7 88.0 re
+B
+Q
+q
+0.060 0.650 0.450 rg
+222.7 432.5 166.7 3.5 re
+f
+Q
+BT /F3 6.6 Tf 0.060 0.650 0.450 rg 232.7 420.0 Td (PILLAR TWO) Tj ET
+BT /F2 9.2 Tf 0.040 0.070 0.130 rg 232.7 407.0 Td (Automated Assessment) Tj ET
+BT /F1 7.7 Tf 0.120 0.160 0.230 rg 232.7 394.0 Td (Raw proposals, commits, reviews, and) Tj ET
+BT /F1 7.7 Tf 0.120 0.160 0.230 rg 232.7 383.6 Td (quality ratios normalize automatically) Tj ET
+BT /F1 7.7 Tf 0.120 0.160 0.230 rg 232.7 373.2 Td (into exact marks reconciling to the) Tj ET
+BT /F1 7.7 Tf 0.120 0.160 0.230 rg 232.7 362.8 Td (total assignment pool.) Tj ET
+q
+1.000 0.970 0.890 rg
+0.50 w
+0.820 0.860 0.910 RG
+399.3 348.0 166.7 88.0 re
+B
+Q
+q
+0.850 0.550 0.040 rg
+399.3 432.5 166.7 3.5 re
+f
+Q
+BT /F3 6.6 Tf 0.850 0.550 0.040 rg 409.3 420.0 Td (PILLAR THREE) Tj ET
+BT /F2 9.2 Tf 0.040 0.070 0.130 rg 409.3 407.0 Td (Tamper-Evident Audit) Tj ET
+BT /F1 7.7 Tf 0.120 0.160 0.230 rg 409.3 394.0 Td (Every event appends to an immutable) Tj ET
+BT /F1 7.7 Tf 0.120 0.160 0.230 rg 409.3 383.6 Td (SHA-256 hash-chained ledger verifiable) Tj ET
+BT /F1 7.7 Tf 0.120 0.160 0.230 rg 409.3 373.2 Td (via server API or browser WebCrypto) Tj ET
+BT /F1 7.7 Tf 0.120 0.160 0.230 rg 409.3 362.8 Td (fallback.) Tj ET
+BT /F2 9.9 Tf 0.110 0.160 0.250 rg 46.0 338.0 Td (Core Capabilities Summary) Tj ET
+q
+0.060 0.580 0.880 rg
+50.0 327.0 3.0 3.0 re
+f
+Q
+BT /F1 8.4 Tf 0.120 0.160 0.230 rg 59.0 325.0 Td (Dual-Role Flexibility: Users sign in normally and switch seamlessly between Student and Instructor roles from the top navbar,) Tj ET
+BT /F1 8.4 Tf 0.120 0.160 0.230 rg 59.0 313.6 Td (letting a teacher be a student in another course.) Tj ET
+q
+0.060 0.580 0.880 rg
+50.0 302.2 3.0 3.0 re
+f
+Q
+BT /F1 8.4 Tf 0.120 0.160 0.230 rg 59.0 300.2 Td (Task-Based Dashboards: Three tailored dashboards \(Instructor, Team Lead, and Student Contributor\) surface role-specific KPIs,) Tj ET
+BT /F1 8.4 Tf 0.120 0.160 0.230 rg 59.0 288.8 Td (queues, checklists, and charts.) Tj ET
+q
+0.060 0.580 0.880 rg
+50.0 277.4 3.0 3.0 re
+f
+Q
+BT /F1 8.4 Tf 0.120 0.160 0.230 rg 59.0 275.4 Td (Google Classroom Ecosystem: Structured Class Creation -> Student Enrollment -> Group Formation using smart invite codes \(TCH-,) Tj ET
+BT /F1 8.4 Tf 0.120 0.160 0.230 rg 59.0 264.0 Td (CLS-, GRP-, GW-\) with caps, locks, and auto-assign.) Tj ET
+q
+0.060 0.580 0.880 rg
+50.0 252.6 3.0 3.0 re
+f
+Q
+BT /F1 8.4 Tf 0.120 0.160 0.230 rg 59.0 250.6 Td (Multi-Subject Support: Works across 8 subject domains and 18 deliverable categories with supporting document uploads \(up to 3) Tj ET
+BT /F1 8.4 Tf 0.120 0.160 0.230 rg 59.0 239.2 Td (files, 400 KB each\) on proposals.) Tj ET
+q
+0.060 0.580 0.880 rg
+50.0 227.8 3.0 3.0 re
+f
+Q
+BT /F1 8.4 Tf 0.120 0.160 0.230 rg 59.0 225.8 Td (Production Cleanliness: Zero demo workspaces or fake rosters. Legacy demo entries are automatically purged and filtered out so) Tj ET
+BT /F1 8.4 Tf 0.120 0.160 0.230 rg 59.0 214.4 Td (all dashboards reflect live user data only.) Tj ET
+BT /F2 9.9 Tf 0.110 0.160 0.250 rg 46.0 197.0 Td (Technology Stack) Tj ET
+q
+0.040 0.070 0.130 rg
+46.0 168.0 520.0 16.0 re
+f
+Q
+BT /F2 7.6 Tf 1.000 1.000 1.000 rg 53.0 173.5 Td (Layer) Tj ET
+BT /F2 7.6 Tf 1.000 1.000 1.000 rg 143.0 173.5 Td (Technologies Used) Tj ET
+BT /F2 7.6 Tf 1.000 1.000 1.000 rg 361.0 173.5 Td (Role in GROUPWARE) Tj ET
+q
+1.000 1.000 1.000 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 142.2 520.0 25.8 re
+B
+Q
+BT /F2 7.4 Tf 0.120 0.160 0.230 rg 53.0 157.7 Td (Frontend) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 143.0 157.7 Td (React 19, TypeScript, Vite 8, Tailwind CSS 4, Recharts,) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 143.0 148.3 Td (Lucide) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 361.0 157.7 Td (Dual-theme SPA with live dashboards, charts, diff) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 361.0 148.3 Td (viewer, and printable reports) Tj ET
+q
+0.950 0.970 0.990 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 116.4 520.0 25.8 re
+B
+Q
+BT /F2 7.4 Tf 0.120 0.160 0.230 rg 53.0 131.9 Td (Backend API) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 143.0 131.9 Td (Node.js, Express, Zod validation, Node Crypto \(SHA-256\)) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 361.0 131.9 Td (Assessment engine, audit chain digest/verification,) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 361.0 122.5 Td (formula-safe CSV export) Tj ET
+q
+1.000 1.000 1.000 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 90.6 520.0 25.8 re
+B
+Q
+BT /F2 7.4 Tf 0.120 0.160 0.230 rg 53.0 106.1 Td (Database & Auth) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 143.0 106.1 Td (Firebase Auth \(Email Verify + Google\) & Cloud Firestore) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 361.0 106.1 Td (Real-time listeners, atomic batches, server-enforced) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 361.0 96.7 Td (Zero-Trust security rules) Tj ET
+q
+0.950 0.970 0.990 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 64.8 520.0 25.8 re
+B
+Q
+BT /F2 7.4 Tf 0.120 0.160 0.230 rg 53.0 80.3 Td (Static Fallback) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 143.0 80.3 Td (Browser WebCrypto SHA-256 & client-side math engine) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 361.0 80.3 Td (Full integrity verification and CSV export even on) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 361.0 70.9 Td (static hosts \(e.g. Vercel\)) Tj ET
+q 0.60 w 0.820 0.860 0.910 RG 46.0 40.0 m 566.0 40.0 l S Q
+BT /F1 7.5 Tf 0.390 0.450 0.550 rg 46.0 26.0 Td (GROUPWARE - Peer-Governed Collaborative Assessment Platform) Tj ET
+BT /F2 7.5 Tf 0.390 0.450 0.550 rg 508.0 26.0 Td (Page 1 of 6) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 6 0 R >>
+endobj
+8 0 obj
+<< /Length 11945 >>
+stream
+q
+0.060 0.650 0.450 rg
+46.0 738.0 4.0 17.0 re
+f
+Q
+BT /F2 13.0 Tf 0.040 0.070 0.130 rg 58.0 743.0 Td (02  Roles, Permissions & Task-Based Dashboards) Tj ET
+BT /F1 8.5 Tf 0.390 0.450 0.550 rg 58.0 725.0 Td (Distinct workspaces, navigation labels, color coding, and permissions matched to each user's actual tasks.) Tj ET
+BT /F1 8.6 Tf 0.120 0.160 0.230 rg 46.0 708.4 Td (GROUPWARE never locks an account into a single permanent persona. After signing in \(with email verification or Google\), any user) Tj ET
+BT /F1 8.6 Tf 0.120 0.160 0.230 rg 46.0 696.4 Td (can toggle between Student and Instructor mode directly in the top navigation bar. Inside each project workspace, students are) Tj ET
+BT /F1 8.6 Tf 0.120 0.160 0.230 rg 46.0 684.4 Td (further differentiated into Team Lead \(Coordinator\) and Contributor \(Member\), assigned by the instructor.) Tj ET
+q
+0.910 0.960 1.000 rg
+0.50 w
+0.820 0.860 0.910 RG
+46.0 570.4 166.7 96.0 re
+B
+Q
+q
+0.060 0.580 0.880 rg
+46.0 662.9 166.7 3.5 re
+f
+Q
+BT /F3 6.6 Tf 0.060 0.580 0.880 rg 56.0 650.4 Td (SKY ACCENT) Tj ET
+BT /F2 9.2 Tf 0.040 0.070 0.130 rg 56.0 637.4 Td (Instructor \(Teacher\)) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 56.0 624.4 Td (Nav: Dashboard, My Classes, Review Queue,) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 56.0 614.5 Td (Grading Engine, Class Rankings, Audit) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 56.0 604.6 Td (Ledger. Full governance, rubric editing,) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 56.0 594.7 Td (team locks, role assignment, guidance) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 56.0 584.8 Td (proposals, and exports.) Tj ET
+q
+1.000 0.970 0.890 rg
+0.50 w
+0.820 0.860 0.910 RG
+222.7 570.4 166.7 96.0 re
+B
+Q
+q
+0.850 0.550 0.040 rg
+222.7 662.9 166.7 3.5 re
+f
+Q
+BT /F3 6.6 Tf 0.850 0.550 0.040 rg 232.7 650.4 Td (AMBER ACCENT) Tj ET
+BT /F2 9.2 Tf 0.040 0.070 0.130 rg 232.7 637.4 Td (Team Lead \(Student\)) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 232.7 624.4 Td (Nav: My Progress, Enrolled Classes,) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 232.7 614.5 Td (Proposals & Votes, My Grades, Team) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 232.7 604.6 Td (Standings, Activity Proof. Coordinates) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 232.7 594.7 Td (quorum bottlenecks, tracks inactive) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 232.7 584.8 Td (teammates, reviews peers, and submits) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 232.7 574.9 Td (work.) Tj ET
+q
+0.910 0.980 0.950 rg
+0.50 w
+0.820 0.860 0.910 RG
+399.3 570.4 166.7 96.0 re
+B
+Q
+q
+0.060 0.650 0.450 rg
+399.3 662.9 166.7 3.5 re
+f
+Q
+BT /F3 6.6 Tf 0.060 0.650 0.450 rg 409.3 650.4 Td (EMERALD ACCENT) Tj ET
+BT /F2 9.2 Tf 0.040 0.070 0.130 rg 409.3 637.4 Td (Contributor \(Student\)) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 409.3 624.4 Td (Nav: My Progress, Enrolled Classes,) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 409.3 614.5 Td (Proposals & Votes, My Grades, Team) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 409.3 604.6 Td (Standings, Activity Proof. Submits) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 409.3 594.7 Td (proposals with attachments, casts peer) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 409.3 584.8 Td (votes, tracks personal marks & activity) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 409.3 574.9 Td (proof.) Tj ET
+BT /F2 9.9 Tf 0.110 0.160 0.250 rg 46.0 560.4 Td (Task-Based Dashboard Breakdown) Tj ET
+q
+0.060 0.650 0.450 rg
+50.0 549.4 3.0 3.0 re
+f
+Q
+BT /F1 8.3 Tf 0.120 0.160 0.230 rg 59.0 547.4 Td (Instructor Dashboard: Free-rider & equity watchlist \(flags members below 55% of equal share or with 0 reviews\), incoming review) Tj ET
+BT /F1 8.3 Tf 0.120 0.160 0.230 rg 59.0 536.3 Td (queue, reconciled mark pool, taught class count, student count, instructor task checklist, and team participation charts.) Tj ET
+q
+0.060 0.650 0.450 rg
+50.0 525.4 3.0 3.0 re
+f
+Q
+BT /F1 8.3 Tf 0.120 0.160 0.230 rg 59.0 523.4 Td (Team Lead Dashboard: Quorum bottlenecks \(open proposals needing remaining approvals\), teammate balance list \(committed work +) Tj ET
+BT /F1 8.3 Tf 0.120 0.160 0.230 rg 59.0 512.3 Td (reviews cast per member\), workload distribution bar chart, personal projected mark, and live recent team activity feed.) Tj ET
+q
+0.060 0.650 0.450 rg
+50.0 501.4 3.0 3.0 re
+f
+Q
+BT /F1 8.3 Tf 0.120 0.160 0.230 rg 59.0 499.4 Td (Student Contributor Dashboard: Personal mark & rank KPIs, peer proposals waiting for your vote, Your Next Tasks checklist \(review) Tj ET
+BT /F1 8.3 Tf 0.120 0.160 0.230 rg 59.0 488.3 Td (peers, submit deliverable, inspect grade formula, verify proof\), personal share benchmark bar chart, and your own logged audit) Tj ET
+BT /F1 8.3 Tf 0.120 0.160 0.230 rg 59.0 477.2 Td (entries.) Tj ET
+BT /F2 9.9 Tf 0.110 0.160 0.250 rg 46.0 460.3 Td (Role Permissions Matrix) Tj ET
+q
+0.040 0.070 0.130 rg
+46.0 431.3 520.0 16.0 re
+f
+Q
+BT /F2 7.6 Tf 1.000 1.000 1.000 rg 53.0 436.8 Td (Feature / Action) Tj ET
+BT /F2 7.6 Tf 1.000 1.000 1.000 rg 278.0 436.8 Td (Instructor Mode) Tj ET
+BT /F2 7.6 Tf 1.000 1.000 1.000 rg 383.0 436.8 Td (Team Lead) Tj ET
+BT /F2 7.6 Tf 1.000 1.000 1.000 rg 478.0 436.8 Td (Student Contributor) Tj ET
+q
+1.000 1.000 1.000 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 415.9 520.0 15.4 re
+B
+Q
+BT /F2 7.4 Tf 0.120 0.160 0.230 rg 53.0 421.4 Td (Create Classes & Custom Class Codes) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 278.0 421.4 Td (Allowed) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 383.0 421.4 Td (No \(Student View\)) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 478.0 421.4 Td (No \(Student View\)) Tj ET
+q
+0.950 0.970 0.990 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 400.5 520.0 15.4 re
+B
+Q
+BT /F2 7.4 Tf 0.120 0.160 0.230 rg 53.0 406.0 Td (Manage Class Rules, Deadlines & Locks) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 278.0 406.0 Td (Allowed) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 383.0 406.0 Td (No) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 478.0 406.0 Td (No) Tj ET
+q
+1.000 1.000 1.000 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 385.1 520.0 15.4 re
+B
+Q
+BT /F2 7.4 Tf 0.120 0.160 0.230 rg 53.0 390.6 Td (Auto-Assign Unassigned Students) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 278.0 390.6 Td (Allowed) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 383.0 390.6 Td (No) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 478.0 390.6 Td (No) Tj ET
+q
+0.950 0.970 0.990 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 369.7 520.0 15.4 re
+B
+Q
+BT /F2 7.4 Tf 0.120 0.160 0.230 rg 53.0 375.2 Td (Create & Delete Class Tasks) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 278.0 375.2 Td (Allowed) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 383.0 375.2 Td (View Only) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 478.0 375.2 Td (View Only) Tj ET
+q
+1.000 1.000 1.000 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 354.3 520.0 15.4 re
+B
+Q
+BT /F2 7.4 Tf 0.120 0.160 0.230 rg 53.0 359.8 Td (Join Class / Team with Code or Leave Class) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 278.0 359.8 Td (Allowed \(other classes\)) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 383.0 359.8 Td (Allowed) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 478.0 359.8 Td (Allowed) Tj ET
+q
+0.950 0.970 0.990 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 338.9 520.0 15.4 re
+B
+Q
+BT /F2 7.4 Tf 0.120 0.160 0.230 rg 53.0 344.4 Td (Submit Proposals & Upload Documents) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 278.0 344.4 Td (Allowed \(Guidance\)) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 383.0 344.4 Td (Allowed) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 478.0 344.4 Td (Allowed) Tj ET
+q
+1.000 1.000 1.000 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 323.5 520.0 15.4 re
+B
+Q
+BT /F2 7.4 Tf 0.120 0.160 0.230 rg 53.0 329.0 Td (Vote Approve / Reject on Others' Proposals) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 278.0 329.0 Td (Allowed) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 383.0 329.0 Td (Allowed) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 478.0 329.0 Td (Allowed) Tj ET
+q
+0.950 0.970 0.990 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 308.1 520.0 15.4 re
+B
+Q
+BT /F2 7.4 Tf 0.120 0.160 0.230 rg 53.0 313.6 Td (Self-Vote on Own Proposal) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 278.0 313.6 Td (Blocked) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 383.0 313.6 Td (Blocked) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 478.0 313.6 Td (Blocked) Tj ET
+q
+1.000 1.000 1.000 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 292.7 520.0 15.4 re
+B
+Q
+BT /F2 7.4 Tf 0.120 0.160 0.230 rg 53.0 298.2 Td (Promote / Switch Student Role \(Lead/Member\)) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 278.0 298.2 Td (Allowed \(Owner/Admin\)) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 383.0 298.2 Td (No) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 478.0 298.2 Td (No) Tj ET
+q
+0.950 0.970 0.990 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 277.3 520.0 15.4 re
+B
+Q
+BT /F2 7.4 Tf 0.120 0.160 0.230 rg 53.0 282.8 Td (Edit Max Marks, Rubric Weights & Equity Curve) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 278.0 282.8 Td (Allowed \(Owner/Admin\)) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 383.0 282.8 Td (Read-Only) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 478.0 282.8 Td (Read-Only) Tj ET
+q
+1.000 1.000 1.000 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 261.9 520.0 15.4 re
+B
+Q
+BT /F2 7.4 Tf 0.120 0.160 0.230 rg 53.0 267.4 Td (Save 3-Panel Evaluation Scores) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 278.0 267.4 Td (Allowed \(Owner/Admin\)) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 383.0 267.4 Td (Read-Only) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 478.0 267.4 Td (Read-Only) Tj ET
+q
+0.950 0.970 0.990 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 246.5 520.0 15.4 re
+B
+Q
+BT /F2 7.4 Tf 0.120 0.160 0.230 rg 53.0 252.0 Td (Export CSV Grades & Official Print Report) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 278.0 252.0 Td (Allowed) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 383.0 252.0 Td (Read-Only View) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 478.0 252.0 Td (Read-Only View) Tj ET
+q
+1.000 1.000 1.000 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 231.1 520.0 15.4 re
+B
+Q
+BT /F2 7.4 Tf 0.120 0.160 0.230 rg 53.0 236.6 Td (Verify SHA-256 Audit Chain Integrity) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 278.0 236.6 Td (Allowed) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 383.0 236.6 Td (Allowed) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 478.0 236.6 Td (Allowed) Tj ET
+q
+0.950 0.970 0.990 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 215.7 520.0 15.4 re
+B
+Q
+BT /F2 7.4 Tf 0.120 0.160 0.230 rg 53.0 221.2 Td (Export Full Audit Ledger JSON) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 278.0 221.2 Td (Allowed) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 383.0 221.2 Td (No) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 478.0 221.2 Td (No) Tj ET
+q
+1.000 1.000 1.000 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 200.3 520.0 15.4 re
+B
+Q
+BT /F2 7.4 Tf 0.120 0.160 0.230 rg 53.0 205.8 Td (Issue Teacher Invite Codes \(TCH-\)) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 278.0 205.8 Td (Global Admin Only) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 383.0 205.8 Td (No) Tj ET
+BT /F1 7.4 Tf 0.120 0.160 0.230 rg 478.0 205.8 Td (No) Tj ET
+q
+0.910 0.960 1.000 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 129.9 520.0 62.4 re
+B
+Q
+q
+0.060 0.580 0.880 rg
+46.0 129.9 3.5 62.4 re
+f
+Q
+BT /F2 8.8 Tf 0.040 0.070 0.130 rg 59.0 178.3 Td (Security Rule Note: Role Switching vs. Ownership) Tj ET
+BT /F1 8.0 Tf 0.120 0.160 0.230 rg 59.0 166.3 Td (Switching to Instructor mode in the top navbar unlocks instructor navigation and allows creating new classes you own. However,) Tj ET
+BT /F1 8.0 Tf 0.120 0.160 0.230 rg 59.0 155.5 Td (editing another teacher's class, rubric, or team roster is always strictly enforced at the Firestore rule layer by checking) Tj ET
+BT /F1 8.0 Tf 0.120 0.160 0.230 rg 59.0 144.7 Td (instructorId == request.auth.uid or global admin membership.) Tj ET
+BT /F2 7.5 Tf 0.390 0.450 0.550 rg 46.0 762.0 Td (GROUPWARE  |  PROJECT KNOWLEDGE GUIDE) Tj ET
+BT /F3 7.0 Tf 0.060 0.580 0.880 rg 386.0 762.0 Td (ROLES & DASHBOARDS) Tj ET
+q 0.70 w 0.820 0.860 0.910 RG 46.0 754.0 m 566.0 754.0 l S Q
+q 0.60 w 0.820 0.860 0.910 RG 46.0 40.0 m 566.0 40.0 l S Q
+BT /F1 7.5 Tf 0.390 0.450 0.550 rg 46.0 26.0 Td (GROUPWARE - Peer-Governed Collaborative Assessment Platform) Tj ET
+BT /F2 7.5 Tf 0.390 0.450 0.550 rg 508.0 26.0 Td (Page 2 of 6) Tj ET
+endstream
+endobj
+9 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 8 0 R >>
+endobj
+10 0 obj
+<< /Length 9233 >>
+stream
+q
+0.060 0.580 0.880 rg
+46.0 738.0 4.0 17.0 re
+f
+Q
+BT /F2 13.0 Tf 0.040 0.070 0.130 rg 58.0 743.0 Td (03  Google Classroom Flow & Invite Code System) Tj ET
+BT /F1 8.5 Tf 0.390 0.450 0.550 rg 58.0 725.0 Td (One user account can teach some classes and enroll in other classes as a student with automatic code detection.) Tj ET
+BT /F2 9.9 Tf 0.110 0.160 0.250 rg 46.0 708.4 Td (High-Level Hierarchy) Tj ET
+q
+0.950 0.970 0.990 rg
+0.60 w
+0.820 0.860 0.910 RG
+46.0 617.4 520.0 78.0 re
+B
+Q
+q
+1.000 1.000 1.000 rg
+1.00 w
+0.040 0.070 0.130 RG
+60.0 633.4 115.5 46.0 re
+B
+Q
+q
+0.040 0.070 0.130 rg
+60.0 676.4 115.5 3.0 re
+f
+Q
+BT /F2 8.0 Tf 0.040 0.070 0.130 rg 68.0 664.4 Td (1. ADMIN) Tj ET
+BT /F1 7.3 Tf 0.120 0.160 0.230 rg 68.0 652.4 Td (Issues optional) Tj ET
+BT /F1 7.3 Tf 0.120 0.160 0.230 rg 68.0 642.8 Td (TCH- invite code) Tj ET
+BT /F2 10.0 Tf 0.390 0.450 0.550 rg 178.0 653.4 Td (>) Tj ET
+q
+1.000 1.000 1.000 rg
+1.00 w
+0.060 0.580 0.880 RG
+185.5 633.4 115.5 46.0 re
+B
+Q
+q
+0.060 0.580 0.880 rg
+185.5 676.4 115.5 3.0 re
+f
+Q
+BT /F2 8.0 Tf 0.060 0.580 0.880 rg 193.5 664.4 Td (2. INSTRUCTOR) Tj ET
+BT /F1 7.3 Tf 0.120 0.160 0.230 rg 193.5 652.4 Td (Creates Class) Tj ET
+BT /F1 7.3 Tf 0.120 0.160 0.230 rg 193.5 642.8 Td (gets CLS- code & link) Tj ET
+BT /F2 10.0 Tf 0.390 0.450 0.550 rg 303.5 653.4 Td (>) Tj ET
+q
+1.000 1.000 1.000 rg
+1.00 w
+0.060 0.650 0.450 RG
+311.0 633.4 115.5 46.0 re
+B
+Q
+q
+0.060 0.650 0.450 rg
+311.0 676.4 115.5 3.0 re
+f
+Q
+BT /F2 8.0 Tf 0.060 0.650 0.450 rg 319.0 664.4 Td (3. STUDENT) Tj ET
+BT /F1 7.3 Tf 0.120 0.160 0.230 rg 319.0 652.4 Td (Joins Class via) Tj ET
+BT /F1 7.3 Tf 0.120 0.160 0.230 rg 319.0 642.8 Td (CLS- code \(many classes\)) Tj ET
+BT /F2 10.0 Tf 0.390 0.450 0.550 rg 429.0 653.4 Td (>) Tj ET
+q
+1.000 1.000 1.000 rg
+1.00 w
+0.850 0.550 0.040 RG
+436.5 633.4 115.5 46.0 re
+B
+Q
+q
+0.850 0.550 0.040 rg
+436.5 676.4 115.5 3.0 re
+f
+Q
+BT /F2 8.0 Tf 0.850 0.550 0.040 rg 444.5 664.4 Td (4. TEAMS) Tj ET
+BT /F1 7.3 Tf 0.120 0.160 0.230 rg 444.5 652.4 Td (Form capped groups) Tj ET
+BT /F1 7.3 Tf 0.120 0.160 0.230 rg 444.5 642.8 Td (GRP- code / lock / tasks) Tj ET
+BT /F2 9.9 Tf 0.110 0.160 0.250 rg 46.0 603.4 Td (Smart 1-Box Invite Code Resolution) Tj ET
+q
+0.040 0.070 0.130 rg
+46.0 572.4 520.0 18.0 re
+f
+Q
+BT /F2 7.6 Tf 1.000 1.000 1.000 rg 53.0 577.9 Td (Code Prefix) Tj ET
+BT /F2 7.6 Tf 1.000 1.000 1.000 rg 135.0 577.9 Td (Type) Tj ET
+BT /F2 7.6 Tf 1.000 1.000 1.000 rg 243.0 577.9 Td (Server / Firestore Action) Tj ET
+BT /F2 7.6 Tf 1.000 1.000 1.000 rg 503.0 577.9 Td (Role Applied) Tj ET
+q
+1.000 1.000 1.000 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 544.6 520.0 27.8 re
+B
+Q
+BT /F2 7.7 Tf 0.120 0.160 0.230 rg 53.0 561.3 Td (TCH-XXXXX) Tj ET
+BT /F1 7.7 Tf 0.120 0.160 0.230 rg 135.0 561.3 Td (Teacher Invite Code) Tj ET
+BT /F1 7.7 Tf 0.120 0.160 0.230 rg 243.0 561.3 Td (Validates isActive & usedCount < maxUses, increments count,) Tj ET
+BT /F1 7.7 Tf 0.120 0.160 0.230 rg 243.0 551.4 Td (unlocks instructor role.) Tj ET
+BT /F1 7.7 Tf 0.120 0.160 0.230 rg 503.0 561.3 Td (instructor) Tj ET
+q
+0.950 0.970 0.990 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 516.8 520.0 27.8 re
+B
+Q
+BT /F2 7.7 Tf 0.120 0.160 0.230 rg 53.0 533.5 Td (CLS-XXXXX) Tj ET
+BT /F1 7.7 Tf 0.120 0.160 0.230 rg 135.0 533.5 Td (Class Join Code) Tj ET
+BT /F1 7.7 Tf 0.120 0.160 0.230 rg 243.0 533.5 Td (Enrolls user in classes/{classId}/enrollments/{uid} and increments) Tj ET
+BT /F1 7.7 Tf 0.120 0.160 0.230 rg 243.0 523.6 Td (studentCount atomically \(prevents teacher self-enroll\).) Tj ET
+BT /F1 7.7 Tf 0.120 0.160 0.230 rg 503.0 533.5 Td (student) Tj ET
+q
+1.000 1.000 1.000 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 489.0 520.0 27.8 re
+B
+Q
+BT /F2 7.7 Tf 0.120 0.160 0.230 rg 53.0 505.7 Td (GRP-XXXXX) Tj ET
+BT /F1 7.7 Tf 0.120 0.160 0.230 rg 135.0 505.7 Td (Team Join Code) Tj ET
+BT /F1 7.7 Tf 0.120 0.160 0.230 rg 243.0 505.7 Td (Adds student to class team & linked governed workspace while) Tj ET
+BT /F1 7.7 Tf 0.120 0.160 0.230 rg 243.0 495.8 Td (checking deadline, lock state, and maxMembers cap.) Tj ET
+BT /F1 7.7 Tf 0.120 0.160 0.230 rg 503.0 505.7 Td (student) Tj ET
+q
+0.950 0.970 0.990 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 461.2 520.0 27.8 re
+B
+Q
+BT /F2 7.7 Tf 0.120 0.160 0.230 rg 53.0 477.9 Td (GW-XXX-XXX) Tj ET
+BT /F1 7.7 Tf 0.120 0.160 0.230 rg 135.0 477.9 Td (Workspace Invite) Tj ET
+BT /F1 7.7 Tf 0.120 0.160 0.230 rg 243.0 477.9 Td (Directly joins a standalone governed project workspace and logs) Tj ET
+BT /F1 7.7 Tf 0.120 0.160 0.230 rg 243.0 468.0 Td (member_joined to the SHA-256 audit chain.) Tj ET
+BT /F1 7.7 Tf 0.120 0.160 0.230 rg 503.0 477.9 Td (member) Tj ET
+BT /F2 9.9 Tf 0.110 0.160 0.250 rg 46.0 453.2 Td (Class Detail Tabs & Google Classroom Features) Tj ET
+q
+0.060 0.580 0.880 rg
+50.0 442.2 3.0 3.0 re
+f
+Q
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 440.2 Td (Colored Class Banners & Copyable Code: Each class card renders a distinct colored banner, instructor name, student/team) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 428.6 Td (counts, and one-click copyable Class Code tile.) Tj ET
+q
+0.060 0.580 0.880 rg
+50.0 416.8 3.0 3.0 re
+f
+Q
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 414.8 Td (Separate Owned vs. Joined Lists: Classes I Teach and Classes I Joined as Student are cleanly separated and ordered to) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 403.2 Td (prioritize the user's active role mode.) Tj ET
+q
+0.060 0.580 0.880 rg
+50.0 391.4 3.0 3.0 re
+f
+Q
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 389.4 Td (Teams Tab \(Groups Inside Class\): Supports capped team sizes, lock/unlock toggles, clickable invite links, student-created) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 377.8 Td (teams \(if allowed\), and direct Launch Workspace button.) Tj ET
+q
+0.060 0.580 0.880 rg
+50.0 366.0 3.0 3.0 re
+f
+Q
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 364.0 Td (Students Tab & Auto-Assign: Tracks enrolled roster and unassigned students. Auto-Assign fills unlocked under-sized teams) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 352.4 Td (first, then groups leftovers using Spread \(+1 seat\) or Small Group mode.) Tj ET
+q
+0.060 0.580 0.880 rg
+50.0 340.6 3.0 3.0 re
+f
+Q
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 338.6 Td (Tasks Tab: Instructors post shared class milestones with instructions, max marks, and due dates; students see tasks read-only.) Tj ET
+q
+0.060 0.580 0.880 rg
+50.0 326.8 3.0 3.0 re
+f
+Q
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 324.8 Td (Leave Class \(Students\): Inline-confirmed leave action cleanly removes student enrollment and updates class count without) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 313.2 Td (browser alert/confirm popups.) Tj ET
+BT /F2 9.9 Tf 0.110 0.160 0.250 rg 46.0 295.4 Td (Core Firestore Collections) Tj ET
+q
+0.040 0.070 0.130 rg
+46.0 264.4 520.0 18.0 re
+f
+Q
+BT /F2 7.6 Tf 1.000 1.000 1.000 rg 53.0 269.9 Td (Collection Path) Tj ET
+BT /F2 7.6 Tf 1.000 1.000 1.000 rg 258.0 269.9 Td (Purpose) Tj ET
+q
+1.000 1.000 1.000 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 236.6 520.0 27.8 re
+B
+Q
+BT /F2 7.6 Tf 0.120 0.160 0.230 rg 53.0 253.4 Td (users/{uid}) Tj ET
+BT /F1 7.6 Tf 0.120 0.160 0.230 rg 258.0 253.4 Td (Private profile \(email isolated\), globalRole, activeRoleMode, roleSelected,) Tj ET
+BT /F1 7.6 Tf 0.120 0.160 0.230 rg 258.0 243.5 Td (memberships/, classEnrollments/) Tj ET
+q
+0.950 0.970 0.990 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 208.8 520.0 27.8 re
+B
+Q
+BT /F2 7.6 Tf 0.120 0.160 0.230 rg 53.0 225.6 Td (teacherInviteCodes/{code}) Tj ET
+BT /F1 7.6 Tf 0.120 0.160 0.230 rg 258.0 225.6 Td (Admin-issued instructor self-registration codes with usage limits and active) Tj ET
+BT /F1 7.6 Tf 0.120 0.160 0.230 rg 258.0 215.7 Td (toggle) Tj ET
+q
+1.000 1.000 1.000 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 181.0 520.0 27.8 re
+B
+Q
+BT /F2 7.6 Tf 0.120 0.160 0.230 rg 53.0 197.8 Td (classCodes/{code} & teamJoinCodes/{code}) Tj ET
+BT /F1 7.6 Tf 0.120 0.160 0.230 rg 258.0 197.8 Td (Fast lookup indexes mapping shareable codes to class/team metadata for atomic) Tj ET
+BT /F1 7.6 Tf 0.120 0.160 0.230 rg 258.0 187.9 Td (joining) Tj ET
+q
+0.950 0.970 0.990 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 153.2 520.0 27.8 re
+B
+Q
+BT /F2 7.6 Tf 0.120 0.160 0.230 rg 53.0 170.0 Td (classes/{classId}) Tj ET
+BT /F1 7.6 Tf 0.120 0.160 0.230 rg 258.0 170.0 Td (Class config, target/max group size, remainderMode, deadline, enrollments/,) Tj ET
+BT /F1 7.6 Tf 0.120 0.160 0.230 rg 258.0 160.1 Td (teams/, tasks/) Tj ET
+q
+1.000 1.000 1.000 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 125.4 520.0 27.8 re
+B
+Q
+BT /F2 7.6 Tf 0.120 0.160 0.230 rg 53.0 142.2 Td (workspaces/{workspaceId}) Tj ET
+BT /F1 7.6 Tf 0.120 0.160 0.230 rg 258.0 142.2 Td (Governed team workspace: rubric settings, quorumMode, subjectDomain, members/,) Tj ET
+BT /F1 7.6 Tf 0.120 0.160 0.230 rg 258.0 132.3 Td (elements/, proposals/, auditLogs/, evaluations/, notifications/) Tj ET
+BT /F2 7.5 Tf 0.390 0.450 0.550 rg 46.0 762.0 Td (GROUPWARE  |  PROJECT KNOWLEDGE GUIDE) Tj ET
+BT /F3 7.0 Tf 0.060 0.580 0.880 rg 386.0 762.0 Td (CLASSROOM & TEAM ECOSYSTEM) Tj ET
+q 0.70 w 0.820 0.860 0.910 RG 46.0 754.0 m 566.0 754.0 l S Q
+q 0.60 w 0.820 0.860 0.910 RG 46.0 40.0 m 566.0 40.0 l S Q
+BT /F1 7.5 Tf 0.390 0.450 0.550 rg 46.0 26.0 Td (GROUPWARE - Peer-Governed Collaborative Assessment Platform) Tj ET
+BT /F2 7.5 Tf 0.390 0.450 0.550 rg 508.0 26.0 Td (Page 3 of 6) Tj ET
+endstream
+endobj
+11 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 10 0 R >>
+endobj
+12 0 obj
+<< /Length 8724 >>
+stream
+q
+0.850 0.550 0.040 rg
+46.0 738.0 4.0 17.0 re
+f
+Q
+BT /F2 13.0 Tf 0.040 0.070 0.130 rg 58.0 743.0 Td (04  Propose-Approve-Commit Workflow & Subject Scope) Tj ET
+BT /F1 8.5 Tf 0.390 0.450 0.550 rg 58.0 725.0 Td (Democratic change control preventing unilateral edits, plus universal academic subject and attachment support.) Tj ET
+BT /F2 9.9 Tf 0.110 0.160 0.250 rg 46.0 708.4 Td (Democratic Change Lifecycle) Tj ET
+q
+0.850 0.550 0.040 rg
+50.0 697.4 3.0 3.0 re
+f
+Q
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 695.4 Td (Step 1 - Proposal Submission: A student or instructor creates a change proposal \(Create, Modify, or Delete\) targeting a master) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 683.8 Td (deliverable, with title, rationale, complexity weight \(1-5\), proposed content, and up to 3 supporting documents.) Tj ET
+q
+0.850 0.550 0.040 rg
+50.0 672.0 3.0 3.0 re
+f
+Q
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 670.0 Td (Step 2 - Pending Review & Notification: The master deliverable stays untouched while the proposal is flagged Pending. Team) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 658.4 Td (members receive live activity notifications and review counters update in the sidebar.) Tj ET
+q
+0.850 0.550 0.040 rg
+50.0 646.6 3.0 3.0 re
+f
+Q
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 644.6 Td (Step 3 - Peer Diff Inspection & Voting: Reviewers inspect previous vs. proposed content side-by-side or unified, download) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 633.0 Td (attached documents, and cast Approve or Reject votes with rationale comments.) Tj ET
+q
+0.850 0.550 0.040 rg
+50.0 621.2 3.0 3.0 re
+f
+Q
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 619.2 Td (Step 4 - Author Self-Voting Ban: Enforced in both UI and Firestore security rules: proposal authors cannot vote on their own) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 607.6 Td (submissions, guaranteeing independent peer review.) Tj ET
+q
+0.850 0.550 0.040 rg
+50.0 595.8 3.0 3.0 re
+f
+Q
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 593.8 Td (Step 5 - Automatic Quorum Resolution: Once required approvals are met, the proposal commits atomically to the master) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 582.2 Td (deliverable \(incrementing version\), updates member stats, appends audit hashes, and notifies the team.) Tj ET
+BT /F2 9.9 Tf 0.110 0.160 0.250 rg 46.0 564.4 Td (Configurable Quorum Modes) Tj ET
+q
+0.040 0.070 0.130 rg
+46.0 533.4 520.0 18.0 re
+f
+Q
+BT /F2 7.6 Tf 1.000 1.000 1.000 rg 53.0 538.9 Td (Quorum Mode) Tj ET
+BT /F2 7.6 Tf 1.000 1.000 1.000 rg 163.0 538.9 Td (Formula) Tj ET
+BT /F2 7.6 Tf 1.000 1.000 1.000 rg 278.0 538.9 Td (Example \(Team of 4\)) Tj ET
+BT /F2 7.6 Tf 1.000 1.000 1.000 rg 393.0 538.9 Td (Best Used For) Tj ET
+q
+1.000 1.000 1.000 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 515.5 520.0 17.9 re
+B
+Q
+BT /F2 7.9 Tf 0.120 0.160 0.230 rg 53.0 522.1 Td (strict_majority) Tj ET
+BT /F1 7.9 Tf 0.120 0.160 0.230 rg 163.0 522.1 Td (floor\(N / 2\) + 1) Tj ET
+BT /F1 7.9 Tf 0.120 0.160 0.230 rg 278.0 522.1 Td (3 approvals needed) Tj ET
+BT /F1 7.9 Tf 0.120 0.160 0.230 rg 393.0 522.1 Td (Default balanced team governance) Tj ET
+q
+0.950 0.970 0.990 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 497.6 520.0 17.9 re
+B
+Q
+BT /F2 7.9 Tf 0.120 0.160 0.230 rg 53.0 504.2 Td (two_thirds) Tj ET
+BT /F1 7.9 Tf 0.120 0.160 0.230 rg 163.0 504.2 Td (ceil\(2N / 3\)) Tj ET
+BT /F1 7.9 Tf 0.120 0.160 0.230 rg 278.0 504.2 Td (3 approvals needed) Tj ET
+BT /F1 7.9 Tf 0.120 0.160 0.230 rg 393.0 504.2 Td (High-stakes specs and capstone milestones) Tj ET
+q
+1.000 1.000 1.000 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 479.7 520.0 17.9 re
+B
+Q
+BT /F2 7.9 Tf 0.120 0.160 0.230 rg 53.0 486.3 Td (unanimous) Tj ET
+BT /F1 7.9 Tf 0.120 0.160 0.230 rg 163.0 486.3 Td (N \(all members\)) Tj ET
+BT /F1 7.9 Tf 0.120 0.160 0.230 rg 278.0 486.3 Td (4 approvals needed) Tj ET
+BT /F1 7.9 Tf 0.120 0.160 0.230 rg 393.0 486.3 Td (Final policy locks and submission freezes) Tj ET
+BT /F2 9.9 Tf 0.110 0.160 0.250 rg 46.0 471.7 Td (Supporting Document Attachments) Tj ET
+BT /F1 8.8 Tf 0.120 0.160 0.230 rg 46.0 458.7 Td (While submitting any proposal, users can attach up to 3 supporting files \(max 400 KB each\) stored safely under) Tj ET
+BT /F1 8.8 Tf 0.120 0.160 0.230 rg 46.0 446.3 Td (workspaces/{workspaceId}/proposals/{proposalId}/attachments/{attachmentId}. Supported formats include PDF, images,) Tj ET
+BT /F1 8.8 Tf 0.120 0.160 0.230 rg 46.0 433.9 Td (text/Markdown, CSV, JSON, Office documents, and diagrams. Reviewers can preview or download attachments directly inside the) Tj ET
+BT /F1 8.8 Tf 0.120 0.160 0.230 rg 46.0 421.5 Td (proposal detail view.) Tj ET
+BT /F2 9.9 Tf 0.110 0.160 0.250 rg 46.0 404.1 Td (Universal Academic Support \(8 Subject Domains, 18 Categories\)) Tj ET
+q
+0.040 0.070 0.130 rg
+46.0 373.1 520.0 18.0 re
+f
+Q
+BT /F2 7.6 Tf 1.000 1.000 1.000 rg 53.0 378.6 Td (Subject Domain) Tj ET
+BT /F2 7.6 Tf 1.000 1.000 1.000 rg 208.0 378.6 Td (Default Category) Tj ET
+BT /F2 7.6 Tf 1.000 1.000 1.000 rg 303.0 378.6 Td (Representative Deliverable Categories) Tj ET
+q
+1.000 1.000 1.000 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 345.3 520.0 27.8 re
+B
+Q
+BT /F2 7.6 Tf 0.120 0.160 0.230 rg 53.0 362.1 Td (All Subjects / General) Tj ET
+BT /F1 7.6 Tf 0.120 0.160 0.230 rg 208.0 362.1 Td (research) Tj ET
+BT /F1 7.6 Tf 0.120 0.160 0.230 rg 303.0 362.1 Td (Research, Essay/Writing, Report/Brief, Presentation, Literature) Tj ET
+BT /F1 7.6 Tf 0.120 0.160 0.230 rg 303.0 352.2 Td (Review, Case Study, Documentation) Tj ET
+q
+0.950 0.970 0.990 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 317.5 520.0 27.8 re
+B
+Q
+BT /F2 7.6 Tf 0.120 0.160 0.230 rg 53.0 334.3 Td (IT, CS & Engineering) Tj ET
+BT /F1 7.6 Tf 0.120 0.160 0.230 rg 208.0 334.3 Td (architecture) Tj ET
+BT /F1 7.6 Tf 0.120 0.160 0.230 rg 303.0 334.3 Td (System Architecture, Backend/API, Frontend/UI, Database Schema,) Tj ET
+BT /F1 7.6 Tf 0.120 0.160 0.230 rg 303.0 324.4 Td (Security & Ethics) Tj ET
+q
+1.000 1.000 1.000 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 289.7 520.0 27.8 re
+B
+Q
+BT /F2 7.6 Tf 0.120 0.160 0.230 rg 53.0 306.5 Td (Biology, Chemistry & Physics) Tj ET
+BT /F1 7.6 Tf 0.120 0.160 0.230 rg 208.0 306.5 Td (experiment) Tj ET
+BT /F1 7.6 Tf 0.120 0.160 0.230 rg 303.0 306.5 Td (Experiment/Lab, Methodology, Data Analysis, Dataset/Survey,) Tj ET
+BT /F1 7.6 Tf 0.120 0.160 0.230 rg 303.0 296.6 Td (Report/Brief) Tj ET
+q
+0.950 0.970 0.990 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 271.8 520.0 17.9 re
+B
+Q
+BT /F2 7.6 Tf 0.120 0.160 0.230 rg 53.0 278.7 Td (Business, Economics & Finance) Tj ET
+BT /F1 7.6 Tf 0.120 0.160 0.230 rg 208.0 278.7 Td (case_study) Tj ET
+BT /F1 7.6 Tf 0.120 0.160 0.230 rg 303.0 278.7 Td (Case Study, Data Analysis, Presentation/Slides, Report/Brief, Research) Tj ET
+q
+1.000 1.000 1.000 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 253.9 520.0 17.9 re
+B
+Q
+BT /F2 7.6 Tf 0.120 0.160 0.230 rg 53.0 260.8 Td (Humanities, Law & Literature) Tj ET
+BT /F1 7.6 Tf 0.120 0.160 0.230 rg 208.0 260.8 Td (writing) Tj ET
+BT /F1 7.6 Tf 0.120 0.160 0.230 rg 303.0 260.8 Td (Essay/Writing, Literature Review, Case Study, Research, Documentation) Tj ET
+q
+0.950 0.970 0.990 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 226.1 520.0 27.8 re
+B
+Q
+BT /F2 7.6 Tf 0.120 0.160 0.230 rg 53.0 242.9 Td (Medicine & Health Sciences) Tj ET
+BT /F1 7.6 Tf 0.120 0.160 0.230 rg 208.0 242.9 Td (methodology) Tj ET
+BT /F1 7.6 Tf 0.120 0.160 0.230 rg 303.0 242.9 Td (Methodology, Experiment/Lab, Literature Review, Dataset/Survey,) Tj ET
+BT /F1 7.6 Tf 0.120 0.160 0.230 rg 303.0 233.0 Td (Report/Brief) Tj ET
+q
+1.000 1.000 1.000 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 208.2 520.0 17.9 re
+B
+Q
+BT /F2 7.6 Tf 0.120 0.160 0.230 rg 53.0 215.1 Td (Design, Media & Architecture) Tj ET
+BT /F1 7.6 Tf 0.120 0.160 0.230 rg 208.0 215.1 Td (design) Tj ET
+BT /F1 7.6 Tf 0.120 0.160 0.230 rg 303.0 215.1 Td (Design/Prototype, Media/Creative, Presentation/Slides, Documentation) Tj ET
+q
+0.950 0.970 0.990 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 180.4 520.0 27.8 re
+B
+Q
+BT /F2 7.6 Tf 0.120 0.160 0.230 rg 53.0 197.2 Td (Civil, Mech & Electrical Eng.) Tj ET
+BT /F1 7.6 Tf 0.120 0.160 0.230 rg 208.0 197.2 Td (analysis) Tj ET
+BT /F1 7.6 Tf 0.120 0.160 0.230 rg 303.0 197.2 Td (Data Analysis, System Architecture, Methodology, Experiment/Lab,) Tj ET
+BT /F1 7.6 Tf 0.120 0.160 0.230 rg 303.0 187.3 Td (Documentation) Tj ET
+BT /F2 7.5 Tf 0.390 0.450 0.550 rg 46.0 762.0 Td (GROUPWARE  |  PROJECT KNOWLEDGE GUIDE) Tj ET
+BT /F3 7.0 Tf 0.060 0.580 0.880 rg 386.0 762.0 Td (GOVERNANCE WORKFLOW & SUBJECTS) Tj ET
+q 0.70 w 0.820 0.860 0.910 RG 46.0 754.0 m 566.0 754.0 l S Q
+q 0.60 w 0.820 0.860 0.910 RG 46.0 40.0 m 566.0 40.0 l S Q
+BT /F1 7.5 Tf 0.390 0.450 0.550 rg 46.0 26.0 Td (GROUPWARE - Peer-Governed Collaborative Assessment Platform) Tj ET
+BT /F2 7.5 Tf 0.390 0.450 0.550 rg 508.0 26.0 Td (Page 4 of 6) Tj ET
+endstream
+endobj
+13 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 12 0 R >>
+endobj
+14 0 obj
+<< /Length 7006 >>
+stream
+q
+0.060 0.650 0.450 rg
+46.0 738.0 4.0 17.0 re
+f
+Q
+BT /F2 13.0 Tf 0.040 0.070 0.130 rg 58.0 743.0 Td (05  Automated Individual Assessment Engine) Tj ET
+BT /F1 8.5 Tf 0.390 0.450 0.550 rg 58.0 725.0 Td (Deterministic merit calculation converting raw audited activity into fair, exactly reconciled student marks.) Tj ET
+BT /F2 9.9 Tf 0.110 0.160 0.250 rg 46.0 708.4 Td (Step 1: Four Weighted Activity Pillars \(Normalized to 100%\)) Tj ET
+q
+0.040 0.070 0.130 rg
+46.0 677.4 520.0 18.0 re
+f
+Q
+BT /F2 7.6 Tf 1.000 1.000 1.000 rg 53.0 682.9 Td (Pillar) Tj ET
+BT /F2 7.6 Tf 1.000 1.000 1.000 rg 173.0 682.9 Td (Default Weight) Tj ET
+BT /F2 7.6 Tf 1.000 1.000 1.000 rg 253.0 682.9 Td (Formula & Anti-Gaming Design) Tj ET
+q
+1.000 1.000 1.000 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 649.6 520.0 27.8 re
+B
+Q
+BT /F2 7.8 Tf 0.120 0.160 0.230 rg 53.0 666.2 Td (Proposals Created) Tj ET
+BT /F1 7.8 Tf 0.120 0.160 0.230 rg 173.0 666.2 Td (40%) Tj ET
+BT /F1 7.8 Tf 0.120 0.160 0.230 rg 253.0 666.2 Td (Member's proposalsCreated divided by team total. Tracks initiative and authoring) Tj ET
+BT /F1 7.8 Tf 0.120 0.160 0.230 rg 253.0 656.3 Td (work.) Tj ET
+q
+0.950 0.970 0.990 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 621.8 520.0 27.8 re
+B
+Q
+BT /F2 7.8 Tf 0.120 0.160 0.230 rg 53.0 638.4 Td (Committed Merges) Tj ET
+BT /F1 7.8 Tf 0.120 0.160 0.230 rg 173.0 638.4 Td (25%) Tj ET
+BT /F1 7.8 Tf 0.120 0.160 0.230 rg 253.0 638.4 Td (Weighted value = \(proposalsCommitted x 1.5\) + weightedImpact. Rewards accepted,) Tj ET
+BT /F1 7.8 Tf 0.120 0.160 0.230 rg 253.0 628.5 Td (higher-complexity work.) Tj ET
+q
+1.000 1.000 1.000 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 594.0 520.0 27.8 re
+B
+Q
+BT /F2 7.8 Tf 0.120 0.160 0.230 rg 53.0 610.6 Td (Peer Reviews Cast) Tj ET
+BT /F1 7.8 Tf 0.120 0.160 0.230 rg 173.0 610.6 Td (25%) Tj ET
+BT /F1 7.8 Tf 0.120 0.160 0.230 rg 253.0 610.6 Td (Member's reviewsCast divided by team total. Ensures reviewing teammates is fairly) Tj ET
+BT /F1 7.8 Tf 0.120 0.160 0.230 rg 253.0 600.7 Td (valued.) Tj ET
+q
+0.950 0.970 0.990 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 566.2 520.0 27.8 re
+B
+Q
+BT /F2 7.8 Tf 0.120 0.160 0.230 rg 53.0 582.8 Td (Quality & Consistency) Tj ET
+BT /F1 7.8 Tf 0.120 0.160 0.230 rg 173.0 582.8 Td (10%) Tj ET
+BT /F1 7.8 Tf 0.120 0.160 0.230 rg 253.0 582.8 Td (raw = approvalRatio x 0.7 + min\(1, activeEvents / 4\) x 0.3. Discourages spam) Tj ET
+BT /F1 7.8 Tf 0.120 0.160 0.230 rg 253.0 572.9 Td (proposals and 1-vote gaming.) Tj ET
+BT /F2 9.9 Tf 0.110 0.160 0.250 rg 46.0 558.2 Td (Step 2: Equity Distribution Curves) Tj ET
+q
+0.040 0.070 0.130 rg
+46.0 527.2 520.0 18.0 re
+f
+Q
+BT /F2 7.6 Tf 1.000 1.000 1.000 rg 53.0 532.7 Td (Curve) Tj ET
+BT /F2 7.6 Tf 1.000 1.000 1.000 rg 153.0 532.7 Td (Transformation) Tj ET
+BT /F2 7.6 Tf 1.000 1.000 1.000 rg 318.0 532.7 Td (Effect on Final Score Distribution) Tj ET
+q
+1.000 1.000 1.000 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 499.4 520.0 27.8 re
+B
+Q
+BT /F2 7.9 Tf 0.120 0.160 0.230 rg 53.0 515.9 Td (Linear Merit) Tj ET
+BT /F1 7.9 Tf 0.120 0.160 0.230 rg 153.0 515.9 Td (score) Tj ET
+BT /F1 7.9 Tf 0.120 0.160 0.230 rg 318.0 515.9 Td (Direct proportional share matching exact audited activity) Tj ET
+BT /F1 7.9 Tf 0.120 0.160 0.230 rg 318.0 506.0 Td (ratios.) Tj ET
+q
+0.950 0.970 0.990 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 481.5 520.0 17.9 re
+B
+Q
+BT /F2 7.9 Tf 0.120 0.160 0.230 rg 53.0 488.1 Td (Dampened) Tj ET
+BT /F1 7.9 Tf 0.120 0.160 0.230 rg 153.0 488.1 Td (score ^ 0.72) Tj ET
+BT /F1 7.9 Tf 0.120 0.160 0.230 rg 318.0 488.1 Td (Gently compresses extreme gaps while preserving rank ordering.) Tj ET
+q
+1.000 1.000 1.000 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 453.7 520.0 27.8 re
+B
+Q
+BT /F2 7.9 Tf 0.120 0.160 0.230 rg 53.0 470.2 Td (Tiered Floor) Tj ET
+BT /F1 7.9 Tf 0.120 0.160 0.230 rg 153.0 470.2 Td (0.30 * equalShare + 0.70 * score) Tj ET
+BT /F1 7.9 Tf 0.120 0.160 0.230 rg 318.0 470.2 Td (Blends a 30% team baseline floor with 70% individual merit) Tj ET
+BT /F1 7.9 Tf 0.120 0.160 0.230 rg 318.0 460.3 Td (share.) Tj ET
+BT /F2 9.9 Tf 0.110 0.160 0.250 rg 46.0 445.7 Td (Step 3: Exact Reconciliation & Fairness Metrics) Tj ET
+q
+0.060 0.650 0.450 rg
+50.0 434.7 3.0 3.0 re
+f
+Q
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 432.7 Td (Largest-Remainder Rounding: Marks are rounded to 0.1 increments using the largest-remainder method so the sum of all) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 421.1 Td (individual rounded marks ALWAYS equals exact maxMarks \(zero rounding drift\).) Tj ET
+q
+0.060 0.650 0.450 rg
+50.0 409.3 3.0 3.0 re
+f
+Q
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 407.3 Td (Standing Classifications: Leading \(>= 115% of equal share\), On Track \(between thresholds\), and Below Baseline / Free-Rider) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 395.7 Td (Warning \(< 55% of equal share, configurable in Assessment view\).) Tj ET
+q
+0.060 0.650 0.450 rg
+50.0 383.9 3.0 3.0 re
+f
+Q
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 381.9 Td (Gini Equity Index: Measures contribution inequality from 0.00 \(perfectly equal\) to 1.00 \(single member did everything\).) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 370.3 Td (Displayed live to instructors.) Tj ET
+q
+0.060 0.650 0.450 rg
+50.0 358.5 3.0 3.0 re
+f
+Q
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 356.5 Td (3-Panel Evaluation Rubric: Optional institutional grading panels stored in Firestore: Panel I Course Instructor \(40\), Panel II) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 344.9 Td (Department Staff \(30\), and Panel III Dean / External \(30\) with evaluator names and remarks.) Tj ET
+q
+0.060 0.650 0.450 rg
+50.0 333.1 3.0 3.0 re
+f
+Q
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 331.1 Td (Export & Official Reports: One-click formula-safe CSV download \(neutralizes =, +, -, @ cell prefixes against spreadsheet) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 319.5 Td (injection\) and a printable Official Assessment Report layout.) Tj ET
+q
+0.910 0.980 0.950 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 238.1 520.0 63.6 re
+B
+Q
+q
+0.060 0.650 0.450 rg
+46.0 238.1 3.5 63.6 re
+f
+Q
+BT /F2 8.8 Tf 0.040 0.070 0.130 rg 59.0 287.7 Td (Static & Full-Stack Parity) Tj ET
+BT /F1 8.2 Tf 0.120 0.160 0.230 rg 59.0 275.7 Td (The grading engine runs identically on the Express backend \(/api/assessment/calculate\) and in the browser TypeScript module) Tj ET
+BT /F1 8.2 Tf 0.120 0.160 0.230 rg 59.0 264.5 Td (\(src/lib/assessmentMath.ts\). If the backend is unavailable on a static host like Vercel, calculations and CSV exports) Tj ET
+BT /F1 8.2 Tf 0.120 0.160 0.230 rg 59.0 253.3 Td (continue working accurately with zero interruption.) Tj ET
+BT /F2 7.5 Tf 0.390 0.450 0.550 rg 46.0 762.0 Td (GROUPWARE  |  PROJECT KNOWLEDGE GUIDE) Tj ET
+BT /F3 7.0 Tf 0.060 0.580 0.880 rg 386.0 762.0 Td (ASSESSMENT ENGINE MATH) Tj ET
+q 0.70 w 0.820 0.860 0.910 RG 46.0 754.0 m 566.0 754.0 l S Q
+q 0.60 w 0.820 0.860 0.910 RG 46.0 40.0 m 566.0 40.0 l S Q
+BT /F1 7.5 Tf 0.390 0.450 0.550 rg 46.0 26.0 Td (GROUPWARE - Peer-Governed Collaborative Assessment Platform) Tj ET
+BT /F2 7.5 Tf 0.390 0.450 0.550 rg 508.0 26.0 Td (Page 5 of 6) Tj ET
+endstream
+endobj
+15 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 14 0 R >>
+endobj
+16 0 obj
+<< /Length 8110 >>
+stream
+q
+0.060 0.580 0.880 rg
+46.0 738.0 4.0 17.0 re
+f
+Q
+BT /F2 13.0 Tf 0.040 0.070 0.130 rg 58.0 743.0 Td (06  Security Architecture, Audit Ledger & Deployment) Tj ET
+BT /F1 8.5 Tf 0.390 0.450 0.550 rg 58.0 725.0 Td (Append-only SHA-256 hash chaining, Zero-Trust Firestore rules, Express API endpoints, and production readiness.) Tj ET
+BT /F2 9.9 Tf 0.110 0.160 0.250 rg 46.0 708.4 Td (Tamper-Evident SHA-256 Hash-Chained Audit Trail) Tj ET
+BT /F1 8.8 Tf 0.120 0.160 0.230 rg 46.0 695.4 Td (Every valid workspace interaction \(proposal_created, vote_approve, vote_reject, proposal_committed, proposal_rejected,) Tj ET
+BT /F1 8.8 Tf 0.120 0.160 0.230 rg 46.0 683.0 Td (element_initialized, rubric_updated, member_joined\) creates an immutable record containing prevHash \(the previous record's) Tj ET
+BT /F1 8.8 Tf 0.120 0.160 0.230 rg 46.0 670.6 Td (64-char hex digest, starting from 64 zeros at genesis\) and digest = SHA-256\(canonicalPayload\). Client update and delete) Tj ET
+BT /F1 8.8 Tf 0.120 0.160 0.230 rg 46.0 658.2 Td (operations on auditLogs are strictly denied in firestore.rules.) Tj ET
+BT /F1 8.8 Tf 0.120 0.160 0.230 rg 46.0 640.8 Td (Clicking Verify Ledger Integrity re-computes every digest and checks every chain link via POST /api/audit/verify \(with) Tj ET
+BT /F1 8.8 Tf 0.120 0.160 0.230 rg 46.0 628.4 Td (automatic browser WebCrypto SHA-256 fallback\). Instructors can export the entire chain as JSON for grading evidence.) Tj ET
+BT /F2 9.9 Tf 0.110 0.160 0.250 rg 46.0 611.0 Td (Express Backend API Reference \(server.ts\)) Tj ET
+q
+0.040 0.070 0.130 rg
+46.0 580.0 520.0 18.0 re
+f
+Q
+BT /F2 7.6 Tf 1.000 1.000 1.000 rg 53.0 585.5 Td (Endpoint) Tj ET
+BT /F2 7.6 Tf 1.000 1.000 1.000 rg 208.0 585.5 Td (Method) Tj ET
+BT /F2 7.6 Tf 1.000 1.000 1.000 rg 263.0 585.5 Td (Validation & Purpose) Tj ET
+q
+1.000 1.000 1.000 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 562.1 520.0 17.9 re
+B
+Q
+BT /F2 7.8 Tf 0.120 0.160 0.230 rg 53.0 568.8 Td (/api/health) Tj ET
+BT /F1 7.8 Tf 0.120 0.160 0.230 rg 208.0 568.8 Td (GET) Tj ET
+BT /F1 7.8 Tf 0.120 0.160 0.230 rg 263.0 568.8 Td (Returns service liveness status and ISO timestamp.) Tj ET
+q
+0.950 0.970 0.990 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 544.2 520.0 17.9 re
+B
+Q
+BT /F2 7.8 Tf 0.120 0.160 0.230 rg 53.0 550.9 Td (/api/assessment/calculate) Tj ET
+BT /F1 7.8 Tf 0.120 0.160 0.230 rg 208.0 550.9 Td (POST) Tj ET
+BT /F1 7.8 Tf 0.120 0.160 0.230 rg 263.0 550.9 Td (Zod-validated member metrics -> returns normalized AssessmentReport.) Tj ET
+q
+1.000 1.000 1.000 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 526.3 520.0 17.9 re
+B
+Q
+BT /F2 7.8 Tf 0.120 0.160 0.230 rg 53.0 533.0 Td (/api/audit/digest) Tj ET
+BT /F1 7.8 Tf 0.120 0.160 0.230 rg 208.0 533.0 Td (POST) Tj ET
+BT /F1 7.8 Tf 0.120 0.160 0.230 rg 263.0 533.0 Td (Computes canonical server-side SHA-256 hex digest for an audit event.) Tj ET
+q
+0.950 0.970 0.990 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 498.5 520.0 27.8 re
+B
+Q
+BT /F2 7.8 Tf 0.120 0.160 0.230 rg 53.0 515.1 Td (/api/audit/verify) Tj ET
+BT /F1 7.8 Tf 0.120 0.160 0.230 rg 208.0 515.1 Td (POST) Tj ET
+BT /F1 7.8 Tf 0.120 0.160 0.230 rg 263.0 515.1 Td (Verifies up to 500 audit records for payload tampering or broken prevHash) Tj ET
+BT /F1 7.8 Tf 0.120 0.160 0.230 rg 263.0 505.2 Td (links.) Tj ET
+q
+1.000 1.000 1.000 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 480.6 520.0 17.9 re
+B
+Q
+BT /F2 7.8 Tf 0.120 0.160 0.230 rg 53.0 487.3 Td (/api/export/csv) Tj ET
+BT /F1 7.8 Tf 0.120 0.160 0.230 rg 208.0 487.3 Td (POST) Tj ET
+BT /F1 7.8 Tf 0.120 0.160 0.230 rg 263.0 487.3 Td (Generates formula-safe RFC-4180 CSV grade sheet for download.) Tj ET
+BT /F2 9.9 Tf 0.110 0.160 0.250 rg 46.0 472.6 Td (Zero-Trust Firestore Security Highlights) Tj ET
+q
+0.060 0.580 0.880 rg
+50.0 461.6 3.0 3.0 re
+f
+Q
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 459.6 Td (Default-Deny Safety Net: All unmatched paths deny read and write by default.) Tj ET
+q
+0.060 0.580 0.880 rg
+50.0 447.8 3.0 3.0 re
+f
+Q
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 445.8 Td (Verified Email & Owner Isolation: PII \(email\) stays isolated inside owner-only /users/{uid}. Most mutations require verified) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 434.2 Td (email tokens.) Tj ET
+q
+0.060 0.580 0.880 rg
+50.0 422.4 3.0 3.0 re
+f
+Q
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 420.4 Td (Author Self-Voting Ban: firestore.rules blocks votes/{voterUid} creation when voterUid equals proposal.proposerId.) Tj ET
+q
+0.060 0.580 0.880 rg
+50.0 408.6 3.0 3.0 re
+f
+Q
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 406.6 Td (Strict Field & Schema Validation: Every write validates allowed keys, string lengths, ID patterns, numeric ranges, and server) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 395.0 Td (timestamps.) Tj ET
+q
+0.060 0.580 0.880 rg
+50.0 383.2 3.0 3.0 re
+f
+Q
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 381.2 Td (Append-Only Ledger & Cleanup: auditLogs forbid updates/deletes; legacy demo workspaces and demo roster records are) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 59.0 369.6 Td (automatically filtered and cleaned from active dashboards.) Tj ET
+BT /F2 9.9 Tf 0.110 0.160 0.250 rg 46.0 351.8 Td (Environment & Live Deployment) Tj ET
+q
+0.040 0.070 0.130 rg
+46.0 320.8 520.0 18.0 re
+f
+Q
+BT /F2 7.6 Tf 1.000 1.000 1.000 rg 53.0 326.3 Td (Item) Tj ET
+BT /F2 7.6 Tf 1.000 1.000 1.000 rg 193.0 326.3 Td (Configuration / Notes) Tj ET
+q
+1.000 1.000 1.000 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 302.9 520.0 17.9 re
+B
+Q
+BT /F2 7.7 Tf 0.120 0.160 0.230 rg 53.0 309.7 Td (Firebase Project ID) Tj ET
+BT /F1 7.7 Tf 0.120 0.160 0.230 rg 193.0 309.7 Td (gen-lang-client-0086285551) Tj ET
+q
+0.950 0.970 0.990 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 285.0 520.0 17.9 re
+B
+Q
+BT /F2 7.7 Tf 0.120 0.160 0.230 rg 53.0 291.8 Td (Firestore Database ID) Tj ET
+BT /F1 7.7 Tf 0.120 0.160 0.230 rg 193.0 291.8 Td (ai-studio-e992f90e-100c-4af9-9a52-44eb572c1d2c) Tj ET
+q
+1.000 1.000 1.000 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 267.1 520.0 17.9 re
+B
+Q
+BT /F2 7.7 Tf 0.120 0.160 0.230 rg 53.0 273.9 Td (Build Command) Tj ET
+BT /F1 7.7 Tf 0.120 0.160 0.230 rg 193.0 273.9 Td (npm run build \(Vite SPA output to dist/\)) Tj ET
+q
+0.950 0.970 0.990 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 249.2 520.0 17.9 re
+B
+Q
+BT /F2 7.7 Tf 0.120 0.160 0.230 rg 53.0 256.0 Td (Type Check) Tj ET
+BT /F1 7.7 Tf 0.120 0.160 0.230 rg 193.0 256.0 Td (npm run lint \(tsc --noEmit\)) Tj ET
+q
+1.000 1.000 1.000 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 231.3 520.0 17.9 re
+B
+Q
+BT /F2 7.7 Tf 0.120 0.160 0.230 rg 53.0 238.1 Td (Production Start) Tj ET
+BT /F1 7.7 Tf 0.120 0.160 0.230 rg 193.0 238.1 Td (node server.ts \(serves API routes + static bundle on port 3000\)) Tj ET
+q
+0.950 0.970 0.990 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 213.4 520.0 17.9 re
+B
+Q
+BT /F2 7.7 Tf 0.120 0.160 0.230 rg 53.0 220.2 Td (Security Rules Lint) Tj ET
+BT /F1 7.7 Tf 0.120 0.160 0.230 rg 193.0 220.2 Td (npx eslint firestore.rules \(validated before live deployment\)) Tj ET
+q
+0.950 0.970 0.990 rg
+0.40 w
+0.820 0.860 0.910 RG
+46.0 141.8 520.0 63.6 re
+B
+Q
+q
+0.040 0.070 0.130 rg
+46.0 141.8 3.5 63.6 re
+f
+Q
+BT /F2 8.8 Tf 0.040 0.070 0.130 rg 59.0 191.4 Td (Quick Start Checklist for Instructors & Students) Tj ET
+BT /F1 8.2 Tf 0.120 0.160 0.230 rg 59.0 179.4 Td (1\) Sign in with Google or verified email.  2\) Toggle Student or Instructor mode anytime in the top navbar.  3\) Instructors) Tj ET
+BT /F1 8.2 Tf 0.120 0.160 0.230 rg 59.0 168.2 Td (create a class and share its CLS- code \(or teams share GRP- codes\).  4\) Students join, submit proposals with optional) Tj ET
+BT /F1 8.2 Tf 0.120 0.160 0.230 rg 59.0 157.0 Td (documents, and vote on peers.  5\) Track real-time grades, verify SHA-256 ledger integrity, and export CSV/reports.) Tj ET
+BT /F2 7.5 Tf 0.390 0.450 0.550 rg 46.0 762.0 Td (GROUPWARE  |  PROJECT KNOWLEDGE GUIDE) Tj ET
+BT /F3 7.0 Tf 0.060 0.580 0.880 rg 386.0 762.0 Td (SECURITY, API & OPERATIONS) Tj ET
+q 0.70 w 0.820 0.860 0.910 RG 46.0 754.0 m 566.0 754.0 l S Q
+q 0.60 w 0.820 0.860 0.910 RG 46.0 40.0 m 566.0 40.0 l S Q
+BT /F1 7.5 Tf 0.390 0.450 0.550 rg 46.0 26.0 Td (GROUPWARE - Peer-Governed Collaborative Assessment Platform) Tj ET
+BT /F2 7.5 Tf 0.390 0.450 0.550 rg 508.0 26.0 Td (Page 6 of 6) Tj ET
+endstream
+endobj
+17 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 16 0 R >>
+endobj
+xref
+0 18
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000155 00000 n 
+0000000252 00000 n 
+0000000354 00000 n 
+0000000449 00000 n 
+0000009211 00000 n 
+0000009357 00000 n 
+0000021355 00000 n 
+0000021501 00000 n 
+0000030787 00000 n 
+0000030935 00000 n 
+0000039712 00000 n 
+0000039860 00000 n 
+0000046919 00000 n 
+0000047067 00000 n 
+0000055230 00000 n 
+trailer
+<< /Size 18 /Root 1 0 R >>
+startxref
+55378
+%%EOF

@@ -10,6 +10,8 @@
         "email": { "type": "string", "format": "email", "maxLength": 160 },
         "photoURL": { "type": "string", "maxLength": 500 },
         "globalRole": { "type": "string", "enum": ["student", "instructor"] },
+        "activeRoleMode": { "type": "string", "enum": ["student", "instructor"] },
+        "roleSelected": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -61,6 +63,7 @@
         "weightConsistency": { "type": "number" },
         "equityCurve": { "type": "string", "enum": ["linear", "dampened", "tiered"] },
         "quorumMode": { "type": "string", "enum": ["strict_majority", "two_thirds", "unanimous"] },
+        "subjectDomain": { "type": "string", "enum": ["general", "computing", "science", "business", "humanities", "engineering", "health", "arts"] },
         "inviteCode": { "type": "string", "minLength": 4, "maxLength": 32, "pattern": "^[A-Z0-9\\-]+$" },
         "memberCount": { "type": "number" },
         "proposalCount": { "type": "number" },
@@ -133,7 +136,7 @@
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "title": { "type": "string", "minLength": 2, "maxLength": 120 },
-        "category": { "type": "string", "enum": ["architecture", "backend", "frontend", "database", "security", "documentation"] },
+        "category": { "type": "string", "enum": ["research", "writing", "report", "presentation", "literature", "case_study", "design", "media", "documentation", "experiment", "methodology", "analysis", "dataset", "architecture", "backend", "frontend", "database", "security"] },
         "content": { "type": "string", "maxLength": 4000 },
         "version": { "type": "number" },
         "complexityWeight": { "type": "number" },
@@ -166,7 +169,7 @@
         "elementId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "elementTitle": { "type": "string", "minLength": 2, "maxLength": 120 },
         "changeType": { "type": "string", "enum": ["create", "modify", "delete"] },
-        "category": { "type": "string", "enum": ["architecture", "backend", "frontend", "database", "security", "documentation"] },
+        "category": { "type": "string", "enum": ["research", "writing", "report", "presentation", "literature", "case_study", "design", "media", "documentation", "experiment", "methodology", "analysis", "dataset", "architecture", "backend", "frontend", "database", "security"] },
         "title": { "type": "string", "minLength": 3, "maxLength": 140 },
         "rationale": { "type": "string", "maxLength": 1000 },
         "previousContent": { "type": "string", "maxLength": 4000 },
@@ -179,6 +182,7 @@
         "rejectionCount": { "type": "number" },
         "requiredApprovals": { "type": "number" },
         "memberCountSnapshot": { "type": "number" },
+        "attachmentCount": { "type": "number" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" },
         "resolvedAt": { "type": "string", "format": "date-time" }
@@ -220,6 +224,41 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["voterUid", "voterName", "proposalId", "workspaceId", "decision", "comment", "createdAt"]
+    },
+    "ProposalAttachment": {
+      "title": "ProposalAttachment",
+      "description": "Supporting document attached to a proposal (PDF, Word, CSV, image, etc., max 450 KB).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "proposalId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "mimeType": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "sizeBytes": { "type": "number" },
+        "dataUrl": { "type": "string", "minLength": 10, "maxLength": 750000 },
+        "uploadedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uploadedByName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "proposalId", "workspaceId", "fileName", "mimeType", "sizeBytes", "dataUrl", "uploadedBy", "uploadedByName", "createdAt"]
+    },
+    "EvaluationPanel": {
+      "title": "EvaluationPanel",
+      "description": "Multi-tiered evaluation rubric panel score (Instructor 40, Staff 30, Dean 30).",
+      "type": "object",
+      "properties": {
+        "panelId": { "type": "string", "enum": ["instructor", "staff", "dean"] },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "panelTitle": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "evaluatorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "score": { "type": "number" },
+        "maxScore": { "type": "number" },
+        "remarks": { "type": "string", "maxLength": 1200 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["panelId", "workspaceId", "panelTitle", "evaluatorName", "score", "maxScore", "remarks", "updatedBy", "updatedAt"]
     },
     "AuditLog": {
       "title": "AuditLog",
@@ -503,6 +542,14 @@
     "/workspaces/{workspaceId}/proposals/{proposalId}/votes/{voterUid}": {
       "schema": { "$ref": "#/entities/ProposalVote" },
       "description": "Immutable individual peer review votes keyed by voterUid."
+    },
+    "/workspaces/{workspaceId}/proposals/{proposalId}/attachments/{attachmentId}": {
+      "schema": { "$ref": "#/entities/ProposalAttachment" },
+      "description": "Uploaded supporting documents for a proposal."
+    },
+    "/workspaces/{workspaceId}/evaluations/{panelId}": {
+      "schema": { "$ref": "#/entities/EvaluationPanel" },
+      "description": "Multi-tiered 3-panel evaluation rubric scores."
     },
     "/workspaces/{workspaceId}/auditLogs/{logId}": {
       "schema": { "$ref": "#/entities/AuditLog" },

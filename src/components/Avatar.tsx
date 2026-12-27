@@ -29,7 +29,7 @@ export function Avatar({ name, src, size = 'md' }: AvatarProps) {
         alt={name}
         referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
-        className={`${SIZE_CLASSES[size]} rounded-full object-cover shrink-0 border border-slate-200 dark:border-slate-700/80 bg-slate-200 dark:bg-slate-800`}
+        className={`${SIZE_CLASSES[size]} rounded-full object-cover shrink-0 border border-slate-200 dark:border-[#2a2a2d]/80 bg-slate-200 dark:bg-[#1c1c1f]`}
       />
     );
   }

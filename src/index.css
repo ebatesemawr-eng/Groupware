@@ -1,16 +1,113 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* ==========================================================================
+   GROUPWARE — Nuzz-Inspired Obsidian Design System
+   Exact Palette: #0a0a0b obsidian · #141416 matte card · #2a2a2d lip edge
+   Accent: #71d167 mint-lime (#4aa735 press lip) · #f5b366 warm amber
+   Typography: DM Sans (ss01) · Geist Mono · tabular-nums
+   ========================================================================== */
+
 @theme {
-  --font-display: "Outfit", system-ui, sans-serif;
-  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-display: "DM Sans", ui-rounded, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-rounded, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Map brand semantic accents to the exact provided CSS tokens */
+  --color-emerald-300: #a5e69e;
+  --color-emerald-400: #80da77;
+  --color-emerald-500: #71d167;
+  --color-emerald-600: #4aa735;
+  --color-emerald-700: #2f7d24;
+
+  --color-sky-300: #9be0e8;
+  --color-sky-400: #88d7e0;
+  --color-sky-500: #6ec9d4;
+  --color-sky-600: #3ba6b4;
+  --color-sky-700: #267985;
+
+  --color-amber-300: #f9d198;
+  --color-amber-400: #f7c27c;
+  --color-amber-500: #f5b366;
+  --color-amber-600: #d18935;
+  --color-amber-700: #a85e1c;
+
+  --color-rose-400: #ff8a6e;
+  --color-rose-500: #ff6b4a;
+  --color-red-400: #ff8a6e;
+  --color-red-500: #ff6b4a;
+}
+
+:root {
+  /* Core Surfaces */
+  --bg-primary: #0a0a0b;
+  --bg-secondary: #111113;
+  --bg-sidebar: #0c0c0d;
+  --bg-card: #141416;
+  --bg-elevated: #1c1c1f;
+  --bg-input: #18181b;
+
+  /* Borders & Tactile Lip Edges */
+  --border: #2a2a2d;
+  --border-subtle: #202023;
+  --border-hover: #3a3a3f;
+  --border-lip: #1f1f22;
+  --border-focus: #71d167;
+
+  /* Text */
+  --text-primary: #ededee;
+  --text-secondary: #b8b8bb;
+  --text-muted: #9a9a9d;
+  --text-inverse: #0a0a0b;
+
+  /* Brand Accent — Mint Lime */
+  --brand: #57c564;
+  --primary: #71d167;
+  --primary-hover: #80da77;
+  --primary-shadow: #4aa735;
+  --primary-subtle: rgba(113, 209, 103, 0.12);
+  --primary-text: #a5e69e;
+
+  /* Semantic Status Tokens */
+  --success: #4ade80;
+  --success-subtle: #0d2414;
+  --warning: #f5b366;
+  --warning-subtle: #2a1e0e;
+  --danger: #ff6b4a;
+  --danger-subtle: #2b130d;
+  --info: #6ec9d4;
+  --info-subtle: #122428;
+
+  /* Radii & Motion */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-full: 9999px;
+  --ease-snappy: cubic-bezier(0.16, 1, 0.3, 1);
+  --transition-fast: 140ms var(--ease-snappy);
+  --transition-base: 200ms var(--ease-snappy);
 }
 
 @layer base {
+  html {
+    font-size: 14.5px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  html.dark,
+  html.dark body {
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+  }
+
   html,
   body {
     font-family: var(--font-sans);
+    font-feature-settings: "ss01";
+    letter-spacing: -0.01em;
   }
 
   h1,
@@ -18,46 +115,135 @@
   h3,
   .font-display {
     font-family: var(--font-display);
+    letter-spacing: -0.025em;
   }
 
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+
+  :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  /* Custom sleek scrollbars */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--border-hover);
+  }
+
+  /* Crisp tactile matte lip on dark cards & buttons */
+  .dark [class*="rounded-xl"][class*="border"][class*="bg-[#141416]"] {
+    box-shadow: 0 1px 0 var(--border-lip);
+  }
+
+  .dark button.bg-emerald-500,
+  .dark a.bg-emerald-500 {
+    box-shadow: 0 2px 0 var(--primary-shadow);
+  }
+  .dark button.bg-emerald-500:active,
+  .dark a.bg-emerald-500:active {
+    transform: translateY(1.5px);
+    box-shadow: none;
+  }
+
+  .dark button.bg-sky-500,
+  .dark a.bg-sky-500 {
+    box-shadow: 0 2px 0 #3ba6b4;
+  }
+  .dark button.bg-sky-500:active,
+  .dark a.bg-sky-500:active {
+    transform: translateY(1.5px);
+    box-shadow: none;
+  }
+
+  .dark button.bg-amber-500,
+  .dark a.bg-amber-500 {
+    box-shadow: 0 2px 0 #a85e1c;
+  }
+  .dark button.bg-amber-500:active,
+  .dark a.bg-amber-500:active {
+    transform: translateY(1.5px);
+    box-shadow: none;
+  }
 }
 
-/* Subtle futuristic range slider */
+/* Tactile Mint-Lime Range Slider */
 input[type="range"].gw-slider {
   -webkit-appearance: none;
   appearance: none;
-  height: 4px;
+  height: 6px;
   border-radius: 9999px;
-  background: rgba(148, 163, 184, 0.25);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
   outline: none;
 }
 
 input[type="range"].gw-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   border-radius: 9999px;
-  background: #38bdf8;
-  border: 2px solid #070b12;
+  background: var(--primary);
+  border: 2px solid var(--bg-primary);
+  box-shadow: 0 1.5px 0 var(--primary-shadow);
   cursor: pointer;
-  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 140ms var(--ease-snappy);
 }
 
 input[type="range"].gw-slider::-webkit-slider-thumb:hover {
-  transform: scale(1.12);
+  transform: scale(1.1);
 }
 
 input[type="range"].gw-slider::-moz-range-thumb {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   border-radius: 9999px;
-  background: #38bdf8;
-  border: 2px solid #070b12;
+  background: var(--primary);
+  border: 2px solid var(--bg-primary);
   cursor: pointer;
+}
+
+/* Sleek Dark File Input */
+.dark input[type="file"]::file-selector-button {
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  background-color: #222226;
+  border: 1px solid #323238;
+  border-radius: 9999px;
+  padding: 5px 12px;
+  margin-right: 10px;
+  cursor: pointer;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.dark input[type="file"]::file-selector-button:hover {
+  background-color: var(--primary);
+  border-color: var(--primary);
+  color: var(--text-inverse);
+}
+
+/* Highlight Amber Card utility from reference CSS */
+.nuzz-amber-card {
+  background: linear-gradient(135deg, #e4782a 0%, #ee9132 45%, #f4a843 78%, #f7bf5e 100%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 1.5px 0 #a85e1c, inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  color: #0a0a0b;
 }
 
 @media (prefers-reduced-motion: reduce) {

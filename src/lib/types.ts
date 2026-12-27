@@ -2,7 +2,34 @@ export type GlobalRole = 'student' | 'instructor';
 export type TeamRole = 'instructor' | 'lead' | 'member';
 export type EquityCurve = 'linear' | 'dampened' | 'tiered';
 export type QuorumMode = 'strict_majority' | 'two_thirds' | 'unanimous';
-export type ElementCategory = 'architecture' | 'backend' | 'frontend' | 'database' | 'security' | 'documentation';
+export type SubjectDomain =
+  | 'general'
+  | 'computing'
+  | 'science'
+  | 'business'
+  | 'humanities'
+  | 'engineering'
+  | 'health'
+  | 'arts';
+export type ElementCategory =
+  | 'research'
+  | 'writing'
+  | 'report'
+  | 'presentation'
+  | 'literature'
+  | 'case_study'
+  | 'design'
+  | 'media'
+  | 'documentation'
+  | 'experiment'
+  | 'methodology'
+  | 'analysis'
+  | 'dataset'
+  | 'architecture'
+  | 'backend'
+  | 'frontend'
+  | 'database'
+  | 'security';
 export type ChangeType = 'create' | 'modify' | 'delete';
 export type ProposalStatus = 'pending' | 'committed' | 'rejected';
 export type VoteDecision = 'approve' | 'reject';
@@ -22,6 +49,8 @@ export interface UserProfile {
   email: string;
   photoURL?: string;
   globalRole: GlobalRole;
+  activeRoleMode?: GlobalRole;
+  roleSelected?: boolean;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -55,6 +84,7 @@ export interface Workspace {
   weightConsistency: number;
   equityCurve: EquityCurve;
   quorumMode: QuorumMode;
+  subjectDomain?: SubjectDomain;
   inviteCode: string;
   memberCount: number;
   proposalCount: number;
@@ -112,9 +142,37 @@ export interface Proposal {
   rejectionCount: number;
   requiredApprovals: number;
   memberCountSnapshot: number;
+  attachmentCount?: number;
   createdAt?: unknown;
   updatedAt?: unknown;
   resolvedAt?: unknown;
+}
+
+export interface ProposalAttachment {
+  id: string;
+  proposalId: string;
+  workspaceId: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  dataUrl: string;
+  uploadedBy: string;
+  uploadedByName: string;
+  createdAt?: unknown;
+}
+
+export type EvaluationPanelId = 'instructor' | 'staff' | 'dean';
+
+export interface EvaluationPanel {
+  panelId: EvaluationPanelId;
+  workspaceId: string;
+  panelTitle: string;
+  evaluatorName: string;
+  score: number;
+  maxScore: number;
+  remarks: string;
+  updatedBy: string;
+  updatedAt?: unknown;
 }
 
 export interface ProposalVote {
@@ -196,17 +254,6 @@ export interface AssessmentReport {
 
 export type RemainderMode = 'spread' | 'small_group';
 
-export interface TeacherInviteCode {
-  code: string;
-  role: 'instructor';
-  label: string;
-  maxUses: number; // 0 = unlimited
-  usedCount: number;
-  isActive: boolean;
-  createdBy: string;
-  createdAt?: unknown;
-}
-
 export interface ClassRecord {
   id: string;
   className: string;
@@ -280,7 +327,7 @@ export interface ClassTask {
 }
 
 export interface CodeResolutionResult {
-  kind: 'teacher_invite' | 'class_code' | 'team_join' | 'workspace_invite' | 'none';
+  kind: 'class_code' | 'team_join' | 'workspace_invite' | 'none';
   code: string;
   label: string;
   roleApplied?: 'instructor' | 'student';

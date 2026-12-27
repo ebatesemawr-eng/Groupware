@@ -41,12 +41,12 @@ export function GroupwareLogo({
       >
         <defs>
           <linearGradient id={gradId} x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#38BDF8" />
-            <stop offset="100%" stopColor="#10B981" />
+            <stop offset="0%" stopColor="#71d167" />
+            <stop offset="100%" stopColor="#57c564" />
           </linearGradient>
           <linearGradient id={coreId} x1="14" y1="14" x2="26" y2="26" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#7DD3FC" />
-            <stop offset="100%" stopColor="#34D399" />
+            <stop offset="0%" stopColor="#a5e69e" />
+            <stop offset="100%" stopColor="#71d167" />
           </linearGradient>
         </defs>
 
@@ -67,9 +67,9 @@ export function GroupwareLogo({
         />
 
         {/* Team member outer nodes */}
-        <circle cx="20" cy="8.2" r="2.6" fill="#38BDF8" />
-        <circle cx="9.8" cy="26" r="2.6" fill="#10B981" />
-        <circle cx="30.2" cy="26" r="2.6" fill="#38BDF8" />
+        <circle cx="20" cy="8.2" r="2.6" fill="#6ec9d4" />
+        <circle cx="9.8" cy="26" r="2.6" fill="#71d167" />
+        <circle cx="30.2" cy="26" r="2.6" fill="#f5b366" />
 
         {/* Central verified commit diamond */}
         <path
@@ -78,7 +78,7 @@ export function GroupwareLogo({
         />
         <path
           d="M17.8 20.1L19.4 21.7L22.6 18.4"
-          stroke="#070B12"
+          stroke="#0a0a0b"
           strokeWidth="2"
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -87,7 +87,7 @@ export function GroupwareLogo({
 
       {showWordmark && (
         <span
-          className={`font-display font-semibold tracking-tight leading-none whitespace-nowrap ${TEXT_SIZES[size]}`}
+          className={`font-display font-extrabold tracking-[-0.03em] leading-none whitespace-nowrap ${TEXT_SIZES[size]}`}
         >
           GROUPWARE
         </span>

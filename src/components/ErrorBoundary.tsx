@@ -30,8 +30,8 @@ export class ErrorBoundary extends Component<Props, State> {
       }
 
       return (
-        <div className="min-h-screen flex items-center justify-center p-6 bg-slate-50 dark:bg-[#070B12] text-slate-900 dark:text-slate-100">
-          <div className="max-w-lg w-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0E1522] rounded-xl p-8">
+        <div className="min-h-screen flex items-center justify-center p-6 bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-slate-100">
+          <div className="max-w-lg w-full border border-slate-200 dark:border-[#202023] bg-white dark:bg-[#141416] rounded-xl p-8">
             <p className="text-xs font-mono text-rose-500 mb-2">Application Error</p>
             <h1 className="text-xl font-semibold font-display mb-3">Unable to display workspace</h1>
             <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed mb-6">{friendly}</p>

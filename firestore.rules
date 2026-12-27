@@ -101,17 +101,27 @@ service cloud.firestore {
     }
 
     function isValidCategory(cat) {
-      return cat in ['architecture', 'backend', 'frontend', 'database', 'security', 'documentation'];
+      return cat in [
+        'research', 'writing', 'report', 'presentation', 'literature', 'case_study',
+        'design', 'media', 'documentation', 'experiment', 'methodology', 'analysis', 'dataset',
+        'architecture', 'backend', 'frontend', 'database', 'security'
+      ];
+    }
+
+    function isValidSubjectDomain(dom) {
+      return dom in ['general', 'computing', 'science', 'business', 'humanities', 'engineering', 'health', 'arts'];
     }
 
     // --- Validation Blueprints ---
     function isValidUserProfile(data) {
       return data.keys().hasAll(['uid', 'displayName', 'email', 'globalRole', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'globalRole', 'redeemedTeacherCode', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'globalRole', 'activeRoleMode', 'roleSelected', 'redeemedTeacherCode', 'createdAt', 'updatedAt']) &&
         isValidId(data.uid) &&
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
         data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
         (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500)) &&
+        (!('activeRoleMode' in data) || data.activeRoleMode in ['student', 'instructor']) &&
+        (!('roleSelected' in data) || data.roleSelected is bool) &&
         (!('redeemedTeacherCode' in data) || isValidCode(data.redeemedTeacherCode)) &&
         data.globalRole in ['student', 'instructor'] &&
         data.createdAt is timestamp &&
@@ -283,7 +293,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'id', 'title', 'courseCode', 'description', 'instructorId', 'instructorName',
           'maxMarks', 'weightProposals', 'weightCommits', 'weightReviews', 'weightConsistency',
-          'equityCurve', 'quorumMode', 'inviteCode', 'memberCount', 'proposalCount', 'committedCount',
+          'equityCurve', 'quorumMode', 'subjectDomain', 'inviteCode', 'memberCount', 'proposalCount', 'committedCount',
           'createdAt', 'updatedAt'
         ]) &&
         data.id == workspaceId && isValidId(data.id) &&
@@ -300,6 +310,7 @@ service cloud.firestore {
         (data.weightProposals + data.weightCommits + data.weightReviews + data.weightConsistency) == 100 &&
         data.equityCurve in ['linear', 'dampened', 'tiered'] &&
         data.quorumMode in ['strict_majority', 'two_thirds', 'unanimous'] &&
+        (!('subjectDomain' in data) || isValidSubjectDomain(data.subjectDomain)) &&
         isValidCode(data.inviteCode) &&
         data.memberCount is number && data.memberCount >= 1 && data.memberCount <= 50 &&
         data.proposalCount is number && data.proposalCount >= 0 &&
@@ -367,7 +378,7 @@ service cloud.firestore {
           'id', 'workspaceId', 'elementId', 'elementTitle', 'changeType', 'category',
           'title', 'rationale', 'previousContent', 'proposedContent', 'complexityWeight',
           'proposerId', 'proposerName', 'status', 'approvalCount', 'rejectionCount',
-          'requiredApprovals', 'memberCountSnapshot', 'createdAt', 'updatedAt', 'resolvedAt'
+          'requiredApprovals', 'memberCountSnapshot', 'attachmentCount', 'createdAt', 'updatedAt', 'resolvedAt'
         ]) &&
         data.id == proposalId && isValidId(data.id) &&
         data.workspaceId == workspaceId && isValidId(data.workspaceId) &&
@@ -387,9 +398,51 @@ service cloud.firestore {
         data.rejectionCount is number && data.rejectionCount >= 0 &&
         data.requiredApprovals is number && data.requiredApprovals >= 1 && data.requiredApprovals <= 50 &&
         data.memberCountSnapshot is number && data.memberCountSnapshot >= 1 && data.memberCountSnapshot <= 50 &&
+        (!('attachmentCount' in data) || (data.attachmentCount is number && data.attachmentCount >= 0 && data.attachmentCount <= 5)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp &&
         (!('resolvedAt' in data) || data.resolvedAt is timestamp);
+    }
+
+    function isValidProposalAttachment(data, workspaceId, proposalId, attachmentId) {
+      return data.keys().hasAll([
+          'id', 'proposalId', 'workspaceId', 'fileName', 'mimeType',
+          'sizeBytes', 'dataUrl', 'uploadedBy', 'uploadedByName', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'proposalId', 'workspaceId', 'fileName', 'mimeType',
+          'sizeBytes', 'dataUrl', 'uploadedBy', 'uploadedByName', 'createdAt'
+        ]) &&
+        data.id == attachmentId && isValidId(data.id) &&
+        data.proposalId == proposalId && isValidId(data.proposalId) &&
+        data.workspaceId == workspaceId && isValidId(data.workspaceId) &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 180 &&
+        data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 120 &&
+        data.sizeBytes is number && data.sizeBytes >= 1 && data.sizeBytes <= 450000 &&
+        data.dataUrl is string && data.dataUrl.size() >= 10 && data.dataUrl.size() <= 750000 &&
+        isValidId(data.uploadedBy) &&
+        data.uploadedByName is string && data.uploadedByName.size() >= 1 && data.uploadedByName.size() <= 80 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidEvaluationPanel(data, workspaceId, panelId) {
+      return data.keys().hasAll([
+          'panelId', 'workspaceId', 'panelTitle', 'evaluatorName',
+          'score', 'maxScore', 'remarks', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'panelId', 'workspaceId', 'panelTitle', 'evaluatorName',
+          'score', 'maxScore', 'remarks', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.panelId == panelId && panelId in ['instructor', 'staff', 'dean'] &&
+        data.workspaceId == workspaceId && isValidId(data.workspaceId) &&
+        data.panelTitle is string && data.panelTitle.size() >= 2 && data.panelTitle.size() <= 120 &&
+        data.evaluatorName is string && data.evaluatorName.size() >= 1 && data.evaluatorName.size() <= 80 &&
+        data.score is number && data.score >= 0 && data.score <= data.maxScore &&
+        data.maxScore is number && data.maxScore >= 1 && data.maxScore <= 100 &&
+        data.remarks is string && data.remarks.size() <= 1200 &&
+        isValidId(data.updatedBy) &&
+        data.updatedAt is timestamp;
     }
 
     function isValidVote(data, workspaceId, proposalId, voterUid) {
@@ -502,7 +555,10 @@ service cloud.firestore {
           incoming().updatedAt == request.time &&
           (
             (incoming().globalRole == existing().globalRole &&
-              incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt'])) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'activeRoleMode', 'roleSelected', 'updatedAt'])) ||
+            // Allow verified users to choose Instructor or Student mode (teachers can also be students in other courses)
+            (incoming().globalRole in ['student', 'instructor'] &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['globalRole', 'activeRoleMode', 'roleSelected', 'updatedAt'])) ||
             // Safe self-elevation strictly guarded by atomic teacher invite redemption
             (existing().globalRole == 'student' &&
               incoming().globalRole == 'instructor' &&
@@ -515,7 +571,7 @@ service cloud.firestore {
                 get(/databases/$(database)/documents/teacherInviteCodes/$(incoming().redeemedTeacherCode)).data.maxUses) &&
               getAfter(/databases/$(database)/documents/teacherInviteCodes/$(incoming().redeemedTeacherCode)).data.usedCount ==
                 get(/databases/$(database)/documents/teacherInviteCodes/$(incoming().redeemedTeacherCode)).data.usedCount + 1 &&
-              incoming().diff(existing()).affectedKeys().hasOnly(['globalRole', 'redeemedTeacherCode', 'updatedAt']))
+              incoming().diff(existing()).affectedKeys().hasOnly(['globalRole', 'activeRoleMode', 'roleSelected', 'redeemedTeacherCode', 'updatedAt']))
           )
         ));
       allow delete: if false;
@@ -647,7 +703,7 @@ service cloud.firestore {
 
       // Many-to-many Student Enrollments (keyed strictly by userId)
       match /enrollments/{userId} {
-        allow get: if isValidId(classId) && isValidId(userId) && isClassMember(classId);
+        allow get: if isValidId(classId) && isValidId(userId) && (isClassMember(classId) || isOwner(userId));
         allow list: if isClassMember(classId);
         allow create: if isVerified() &&
           isValidId(classId) &&
@@ -783,7 +839,7 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly([
               'title', 'courseCode', 'description', 'maxMarks',
               'weightProposals', 'weightCommits', 'weightReviews', 'weightConsistency',
-              'equityCurve', 'quorumMode', 'memberCount', 'proposalCount', 'committedCount', 'updatedAt'
+              'equityCurve', 'quorumMode', 'subjectDomain', 'memberCount', 'proposalCount', 'committedCount', 'updatedAt'
             ])) ||
           (isWorkspaceMember(workspaceId) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
@@ -810,10 +866,10 @@ service cloud.firestore {
             (memberId == request.auth.uid &&
               incoming().isDemoRoster == false &&
               incoming().teamRole == 'member' &&
-              incoming().proposalsCreated == 0 &&
+              incoming().proposalsCreated <= 1 &&
               incoming().proposalsCommitted == 0 &&
               incoming().proposalsRejected == 0 &&
-              incoming().reviewsCast == 0 &&
+              incoming().reviewsCast <= 1 &&
               incoming().weightedImpact == 0) ||
             (memberId == request.auth.uid &&
               incoming().isDemoRoster == false &&
@@ -925,9 +981,42 @@ service cloud.firestore {
             isWorkspaceMember(workspaceId) &&
             isValidVote(incoming(), workspaceId, proposalId, voterUid) &&
             incoming().createdAt == request.time &&
-            (voterUid == request.auth.uid || isWorkspaceOwner(workspaceId) || isAdmin());
+            (
+              (voterUid == request.auth.uid &&
+                get(/databases/$(database)/documents/workspaces/$(workspaceId)/proposals/$(proposalId)).data.proposerId != request.auth.uid) ||
+              isWorkspaceOwner(workspaceId) ||
+              isAdmin()
+            );
           allow update, delete: if false;
         }
+
+        match /attachments/{attachmentId} {
+          allow get: if isValidId(workspaceId) && isValidId(proposalId) && isValidId(attachmentId) && isWorkspaceMember(workspaceId);
+          allow list: if isWorkspaceMember(workspaceId);
+          allow create: if isVerified() &&
+            isValidId(workspaceId) &&
+            isValidId(proposalId) &&
+            isValidId(attachmentId) &&
+            isWorkspaceMember(workspaceId) &&
+            isValidProposalAttachment(incoming(), workspaceId, proposalId, attachmentId) &&
+            incoming().uploadedBy == request.auth.uid &&
+            incoming().createdAt == request.time;
+          allow update: if false;
+          allow delete: if isVerified() && isValidId(workspaceId) && isValidId(proposalId) && isValidId(attachmentId) &&
+            (existing().uploadedBy == request.auth.uid || isWorkspaceOwner(workspaceId) || isAdmin());
+        }
+      }
+
+      match /evaluations/{panelId} {
+        allow get: if isValidId(workspaceId) && isWorkspaceMember(workspaceId);
+        allow list: if isWorkspaceMember(workspaceId);
+        allow create, update: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidEvaluationPanel(incoming(), workspaceId, panelId) &&
+          incoming().updatedBy == request.auth.uid &&
+          incoming().updatedAt == request.time &&
+          (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow delete: if isVerified() && isValidId(workspaceId) && (isWorkspaceOwner(workspaceId) || isAdmin());
       }
 
       match /auditLogs/{logId} {
@@ -936,10 +1025,17 @@ service cloud.firestore {
         allow create: if isVerified() &&
           isValidId(workspaceId) &&
           isValidId(logId) &&
-          isWorkspaceMember(workspaceId) &&
           isValidAuditLog(incoming(), workspaceId, logId) &&
           incoming().createdAt == request.time &&
-          (incoming().actorId == request.auth.uid || isWorkspaceOwner(workspaceId) || isAdmin());
+          (
+            (isWorkspaceMember(workspaceId) &&
+              (incoming().actorId == request.auth.uid || isWorkspaceOwner(workspaceId) || isAdmin())) ||
+            // Atomic self-join log written in the exact same batch as the new member doc
+            (!exists(memberPath(workspaceId, request.auth.uid)) &&
+              existsAfter(memberPath(workspaceId, request.auth.uid)) &&
+              incoming().action == 'member_joined' &&
+              incoming().actorId == request.auth.uid)
+          );
         allow update, delete: if false;
       }
 

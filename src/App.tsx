@@ -12,7 +12,6 @@ import {
   GitPullRequest,
   GraduationCap,
   LayoutDashboard,
-  Layers,
   LogOut,
   Menu,
   Moon,
@@ -49,10 +48,12 @@ import {
   castVoteOnProposal,
   createProposal,
   createWorkspace,
+  deleteWorkspaceMember,
   fetchUserWorkspaces,
-  seedDemoWorkspace,
+  isLegacyDemoWorkspaceId,
   updateMemberRole,
   updateWorkspaceRubric,
+  type PendingAttachmentInput,
 } from './lib/groupwareService.ts';
 import type {
   AssessmentMemberInput,
@@ -65,6 +66,7 @@ import type {
   Proposal,
   QuorumMode,
   RubricWeights,
+  SubjectDomain,
   TeamNotification,
   TeamRole,
   VoteDecision,
@@ -74,17 +76,36 @@ import type {
 
 type ActiveView = 'overview' | 'classes' | 'proposals' | 'assessment' | 'leaderboard' | 'audit';
 
-const NAV_ITEMS: { id: ActiveView; label: string; icon: typeof LayoutDashboard }[] = [
-  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 'classes', label: 'Classes', icon: GraduationCap },
-  { id: 'proposals', label: 'Proposals', icon: GitPullRequest },
-  { id: 'assessment', label: 'Assessment', icon: Calculator },
-  { id: 'leaderboard', label: 'Leaderboard', icon: Trophy },
-  { id: 'audit', label: 'Audit Trail', icon: ScrollText },
+const TEACHER_NAV_ITEMS: { id: ActiveView; label: string; icon: typeof LayoutDashboard }[] = [
+  { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'classes', label: 'My Classes', icon: GraduationCap },
+  { id: 'proposals', label: 'Review Queue', icon: GitPullRequest },
+  { id: 'assessment', label: 'Grading Engine', icon: Calculator },
+  { id: 'leaderboard', label: 'Class Rankings', icon: Trophy },
+  { id: 'audit', label: 'Audit Ledger', icon: ScrollText },
+];
+
+const STUDENT_NAV_ITEMS: { id: ActiveView; label: string; icon: typeof LayoutDashboard }[] = [
+  { id: 'overview', label: 'My Progress', icon: LayoutDashboard },
+  { id: 'classes', label: 'Enrolled Classes', icon: GraduationCap },
+  { id: 'proposals', label: 'Proposals & Votes', icon: GitPullRequest },
+  { id: 'assessment', label: 'My Grades', icon: Calculator },
+  { id: 'leaderboard', label: 'Team Standings', icon: Trophy },
+  { id: 'audit', label: 'Activity Proof', icon: ScrollText },
 ];
 
 export default function App() {
-  const { user, profile, authReady, isGlobalAdmin, isInstructorAccount, refreshProfile, logOut } = useAuth();
+  const {
+    user,
+    profile,
+    authReady,
+    isGlobalAdmin,
+    isInstructorAccount,
+    activeMode,
+    setUserRoleMode,
+    refreshProfile,
+    logOut,
+  } = useAuth();
 
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     const saved = localStorage.getItem('gw_theme');
@@ -115,7 +136,6 @@ export default function App() {
     element: null,
   });
   const [notifOpen, setNotifOpen] = useState(false);
-  const [seedingDemo, setSeedingDemo] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -160,12 +180,18 @@ export default function App() {
         setWorkspaces(list);
         setClasses(classList);
         const savedId = localStorage.getItem(`gw_active_ws_${user.uid}`);
-        if (savedId && list.some((w) => w.id === savedId)) {
+        if (savedId && !isLegacyDemoWorkspaceId(savedId) && list.some((w) => w.id === savedId)) {
           setActiveWorkspaceId(savedId);
-        } else if (list[0]) {
-          setActiveWorkspaceId(list[0].id);
         } else {
-          setActiveWorkspaceId(null);
+          if (savedId && isLegacyDemoWorkspaceId(savedId)) {
+            localStorage.removeItem(`gw_active_ws_${user.uid}`);
+          }
+          if (list[0]) {
+            setActiveWorkspaceId(list[0].id);
+          } else {
+            setActiveWorkspaceId(null);
+            setActiveView('classes');
+          }
         }
       })
       .finally(() => {
@@ -207,6 +233,9 @@ export default function App() {
       .then(async (res) => {
         if (res.roleApplied === 'instructor') {
           await refreshProfile();
+          await setUserRoleMode('instructor', { markSelected: true, elevateRole: false }).catch(() => undefined);
+        } else {
+          await setUserRoleMode('student', { markSelected: true, elevateRole: false }).catch(() => undefined);
         }
         const [{ workspaces: nextWs }, nextClasses] = await Promise.all([
           fetchUserWorkspaces(user.uid).catch(() => ({ workspaces: [] as Workspace[] })),
@@ -264,7 +293,16 @@ export default function App() {
     const membersPath = `${wsPath}/members`;
     const unsubMembers = onSnapshot(
       query(collection(db, membersPath), limit(50)),
-      (snap) => setMembers(snap.docs.map((d) => d.data() as WorkspaceMember)),
+      (snap) => {
+        const all = snap.docs.map((d) => d.data() as WorkspaceMember);
+        const demoPeers = all.filter((m) => m.isDemoRoster);
+        if (demoPeers.length > 0 && isGlobalAdmin) {
+          demoPeers.forEach((p) => {
+            void deleteWorkspaceMember(activeWorkspaceId, p.uid);
+          });
+        }
+        setMembers(all.filter((m) => !m.isDemoRoster));
+      },
       (err) => handleFirestoreError(err, OperationType.LIST, membersPath),
     );
 
@@ -308,17 +346,19 @@ export default function App() {
 
   const memberInputs: AssessmentMemberInput[] = useMemo(
     () =>
-      members.map((m) => ({
-        uid: m.uid,
-        displayName: m.displayName,
-        teamRole: m.teamRole,
-        avatarUrl: m.avatarUrl,
-        proposalsCreated: m.proposalsCreated,
-        proposalsCommitted: m.proposalsCommitted,
-        proposalsRejected: m.proposalsRejected,
-        reviewsCast: m.reviewsCast,
-        weightedImpact: m.weightedImpact,
-      })),
+      members
+        .filter((m) => m.teamRole !== 'instructor')
+        .map((m) => ({
+          uid: m.uid,
+          displayName: m.displayName,
+          teamRole: m.teamRole,
+          avatarUrl: m.avatarUrl,
+          proposalsCreated: m.proposalsCreated,
+          proposalsCommitted: m.proposalsCommitted,
+          proposalsRejected: m.proposalsRejected,
+          reviewsCast: m.reviewsCast,
+          weightedImpact: m.weightedImpact,
+        })),
     [members],
   );
 
@@ -343,6 +383,8 @@ export default function App() {
   const isInstructor = Boolean(
     activeWorkspace && user && (activeWorkspace.instructorId === user.uid || isGlobalAdmin),
   );
+  // In Student Mode, instructors experience the authentic learner/team-member view
+  const effectiveIsInstructor = activeMode === 'instructor' && isInstructor;
 
   const refreshClasses = async (selectId?: string) => {
     if (!user) return;
@@ -371,33 +413,16 @@ export default function App() {
         await ensureTeamWorkspaceAccess({
           workspaceId,
           userId: user.uid,
-          displayName: profile?.displayName || user.displayName || 'Student',
+          displayName: profile?.displayName || user.displayName || (activeMode === 'instructor' ? 'Instructor' : 'Student'),
           avatarUrl: user.photoURL || '',
           title: meta.title,
           courseCode: meta.courseCode,
+          asInstructor: activeMode === 'instructor',
         });
       }
       await refreshWorkspacesAndSelect(workspaceId);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to open team workspace.');
-    }
-  };
-
-  const handleSeedDemo = async () => {
-    if (!user) return;
-    setSeedingDemo(true);
-    try {
-      const wsId = await seedDemoWorkspace({
-        uid: user.uid,
-        displayName: profile?.displayName || user.displayName || 'Alex Rivera',
-        photoURL: user.photoURL || undefined,
-      });
-      await refreshWorkspacesAndSelect(wsId);
-      showToast('Demo capstone workspace launched with live proposals and audit ledger.');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Unable to launch demo workspace.');
-    } finally {
-      setSeedingDemo(false);
     }
   };
 
@@ -408,14 +433,16 @@ export default function App() {
     maxMarks: number;
     equityCurve: EquityCurve;
     quorumMode: QuorumMode;
+    subjectDomain: SubjectDomain;
   }) => {
     if (!user) return;
     const wsId = await createWorkspace({
       uid: user.uid,
-      displayName: profile?.displayName || user.displayName || 'Instructor',
+      displayName: profile?.displayName || user.displayName || (activeMode === 'instructor' ? 'Instructor' : 'Team Lead'),
       photoURL: user.photoURL || undefined,
       ...payload,
       weights: { proposals: 40, commits: 25, reviews: 25, consistency: 10 },
+      creatorRole: activeMode === 'instructor' ? 'instructor' : 'lead',
     });
     await refreshWorkspacesAndSelect(wsId);
     showToast(`Created workspace ${payload.courseCode}.`);
@@ -431,6 +458,7 @@ export default function App() {
     });
     if (res.roleApplied === 'instructor') {
       await refreshProfile();
+      await setUserRoleMode('instructor', { markSelected: true, elevateRole: false }).catch(() => undefined);
     }
     const [{ workspaces: nextWs }, nextClasses] = await Promise.all([
       fetchUserWorkspaces(user.uid).catch(() => ({ workspaces: [] as Workspace[] })),
@@ -459,27 +487,43 @@ export default function App() {
     rationale: string;
     proposedContent: string;
     complexityWeight: number;
+    attachments: PendingAttachmentInput[];
   }) => {
     if (!user || !activeWorkspace) return;
+    if (effectiveIsInstructor || activeMode === 'instructor' || myTeamRole === 'instructor') {
+      throw new Error('Teachers cannot submit proposals or compete in student workspaces.');
+    }
+    const studentCount = memberInputs.length;
     const propId = await createProposal({
       workspace: activeWorkspace,
       proposerUid: user.uid,
-      proposerName: profile?.displayName || user.displayName || 'Student',
+      proposerName: profile?.displayName || user.displayName || 'Member',
+      proposerPhotoURL: user.photoURL || undefined,
+      isInstructor: false,
+      studentCount: Math.max(1, studentCount),
       ...payload,
     });
     setSelectedProposalId(propId);
     setActiveView('proposals');
-    showToast('Proposal submitted and team notified for majority approval.');
+    const docNote =
+      payload.attachments.length > 0
+        ? ` with ${payload.attachments.length} document${payload.attachments.length === 1 ? '' : 's'}`
+        : '';
+    showToast(`Proposal submitted${docNote} and team notified for peer review.`);
   };
 
   const handleVote = async (proposal: Proposal, decision: VoteDecision, comment: string) => {
     if (!user || !activeWorkspace) return;
+    if (effectiveIsInstructor || activeMode === 'instructor' || myTeamRole === 'instructor') {
+      throw new Error('Teachers cannot cast peer votes on student proposals.');
+    }
     const existingElement = elements.find((el) => el.id === proposal.elementId) || null;
     const res = await castVoteOnProposal({
       workspace: activeWorkspace,
       proposal,
       voterUid: user.uid,
       voterName: profile?.displayName || user.displayName || 'Student',
+      isInstructor: false,
       decision,
       comment,
       existingElement,
@@ -517,7 +561,7 @@ export default function App() {
 
   if (!authReady) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-[#070B12] text-slate-500">
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-[#0a0a0b] text-slate-500">
         <span className="font-mono text-xs tracking-wide">Initializing GROUPWARE...</span>
       </div>
     );
@@ -531,10 +575,28 @@ export default function App() {
     return <VerifyEmailScreen />;
   }
 
-  const activeNavLabel = NAV_ITEMS.find((n) => n.id === activeView)?.label || 'Overview';
+  const handleModeSwitch = async (mode: 'instructor' | 'student') => {
+    setProposalModalState({ open: false, element: null });
+    setWorkspaceModalOpen(false);
+    setNotifOpen(false);
+    await setUserRoleMode(mode, { markSelected: true, elevateRole: mode === 'instructor' });
+    showToast(
+      mode === 'instructor'
+        ? 'Instructor mode active — create classes, manage rubrics, and grade teams.'
+        : 'Student mode active — join classes, submit proposals, and review peers.',
+    );
+  };
+
+  const myTeamRole: TeamRole =
+    members.find((m) => m.uid === user.uid)?.teamRole ||
+    (isInstructor ? 'instructor' : 'member');
+  const isTeamLead = activeMode === 'student' && myTeamRole === 'lead';
+  const navItems = activeMode === 'instructor' ? TEACHER_NAV_ITEMS : STUDENT_NAV_ITEMS;
+  const activeNavLabel = navItems.find((n) => n.id === activeView)?.label || navItems[0].label;
+  const needsMyVoteCount = proposals.filter((p) => p.status === 'pending' && p.proposerId !== user.uid).length;
 
   return (
-    <div className="min-h-screen flex bg-slate-50 dark:bg-[#070B12] text-slate-900 dark:text-slate-100">
+    <div className="min-h-screen flex bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-slate-100">
       {/* Mobile Sidebar Backdrop */}
       {mobileMenuOpen && (
         <div
@@ -545,11 +607,11 @@ export default function App() {
 
       {/* Left Sidebar Navigation */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-[252px] flex flex-col border-r border-slate-200 dark:border-[#1E293B] bg-white dark:bg-[#0A0F1A] transition-transform duration-200 lg:static lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 w-[252px] flex flex-col border-r border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#0c0c0d] transition-transform duration-200 lg:static lg:translate-x-0 ${
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="h-14 px-5 flex items-center justify-between border-b border-slate-200 dark:border-[#1E293B]">
+        <div className="h-14 px-5 flex items-center justify-between border-b border-slate-200 dark:border-[#2a2a2d]">
           <GroupwareLogo size="sm" className="text-slate-900 dark:text-white" />
           <button
             type="button"
@@ -562,7 +624,7 @@ export default function App() {
         </div>
 
         {/* Workspace Switcher */}
-        <div className="p-4 border-b border-slate-200 dark:border-[#1E293B] space-y-2">
+        <div className="p-4 border-b border-slate-200 dark:border-[#2a2a2d] space-y-2">
           <label className="block text-[11px] font-mono text-slate-500 dark:text-slate-400">
             Active Workspace
           </label>
@@ -570,7 +632,7 @@ export default function App() {
             <select
               value={activeWorkspaceId || ''}
               onChange={(e) => setActiveWorkspaceId(e.target.value)}
-              className="w-full px-2.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#1E293B] bg-slate-50 dark:bg-[#070B12] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
+              className="w-full px-2.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
             >
               {workspaces.map((ws) => (
                 <option key={ws.id} value={ws.id}>
@@ -581,29 +643,53 @@ export default function App() {
           ) : (
             <p className="text-xs text-slate-500">No workspace selected</p>
           )}
-          <div className="flex items-center gap-1.5 pt-1">
-            <button
-              type="button"
-              onClick={() => setWorkspaceModalOpen('create')}
-              className="flex-1 px-2.5 py-1.5 text-[11px] font-medium rounded-md border border-slate-200 dark:border-[#1E293B] text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              + Create
-            </button>
-            <button
-              type="button"
-              onClick={() => setWorkspaceModalOpen('join')}
-              className="flex-1 px-2.5 py-1.5 text-[11px] font-medium rounded-md border border-slate-200 dark:border-[#1E293B] text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              Join Code
-            </button>
+          <div className="pt-1">
+            {activeMode === 'instructor' ? (
+              <button
+                type="button"
+                onClick={() => setWorkspaceModalOpen('create')}
+                className="w-full px-3 py-2 text-[11px] font-semibold rounded-full bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30 hover:bg-sky-500/25 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                + New Team Workspace
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setWorkspaceModalOpen('join')}
+                className="w-full px-3 py-2 text-[11px] font-semibold rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                + Join Class / Team
+              </button>
+            )}
           </div>
         </div>
 
         {/* Navigation Links */}
         <nav className="flex-1 p-3 space-y-1">
-          {NAV_ITEMS.map((item) => {
+          <p className="px-3 pt-1 pb-1.5 text-[10px] font-mono uppercase tracking-wider text-slate-400 dark:text-slate-500">
+            {activeMode === 'instructor'
+              ? 'Teacher Workspace'
+              : isTeamLead
+                ? 'Team Lead Portal'
+                : 'Student Portal'}
+          </p>
+          {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeView === item.id;
+            const activeIconClass =
+              activeMode === 'instructor'
+                ? 'text-sky-500'
+                : isTeamLead
+                  ? 'text-amber-500'
+                  : 'text-emerald-500';
+            const badgeCount =
+              item.id === 'proposals'
+                ? activeMode === 'instructor'
+                  ? pendingCount
+                  : myTeamRole === 'instructor'
+                    ? 0
+                    : needsMyVoteCount
+                : 0;
             return (
               <button
                 key={item.id}
@@ -612,19 +698,19 @@ export default function App() {
                   setActiveView(item.id);
                   setMobileMenuOpen(false);
                 }}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                className={`w-full flex items-center justify-between h-10 px-3.5 rounded-full text-sm font-semibold transition-all cursor-pointer whitespace-nowrap active:scale-[0.98] ${
                   active
-                    ? 'bg-sky-500/12 text-sky-700 dark:text-sky-300'
-                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/50 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-slate-200/80 text-slate-900 dark:bg-[#1c1c1f] dark:text-[#ededee]'
+                    : 'text-slate-600 dark:text-[#ededee]/65 hover:bg-slate-100 dark:hover:bg-[#1c1c1f]/70 hover:text-slate-900 dark:hover:text-[#ededee]'
                 }`}
               >
                 <span className="flex items-center gap-2.5">
-                  <Icon className="w-4 h-4 shrink-0" />
+                  <Icon className={`w-4 h-4 shrink-0 ${active ? activeIconClass : ''}`} />
                   <span>{item.label}</span>
                 </span>
-                {item.id === 'proposals' && pendingCount > 0 && (
-                  <span className="font-mono text-[11px] tabular-nums text-amber-600 dark:text-amber-400">
-                    {pendingCount}
+                {badgeCount > 0 && (
+                  <span className="font-mono text-[11px] font-bold tabular-nums px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                    {badgeCount}
                   </span>
                 )}
               </button>
@@ -633,7 +719,7 @@ export default function App() {
         </nav>
 
         {/* Signed-in User Footer */}
-        <div className="p-4 border-t border-slate-200 dark:border-[#1E293B]">
+        <div className="p-4 border-t border-slate-200 dark:border-[#2a2a2d]">
           <div className="flex items-center gap-3 mb-3">
             <Avatar
               name={profile?.displayName || user.displayName || 'User'}
@@ -644,21 +730,29 @@ export default function App() {
               <p className="text-xs font-medium text-slate-900 dark:text-white truncate">
                 {profile?.displayName || user.displayName || 'Authenticated User'}
               </p>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+              <p
+                className={`text-[11px] truncate font-medium ${
+                  activeMode === 'instructor'
+                    ? 'text-sky-600 dark:text-sky-400'
+                    : isTeamLead
+                      ? 'text-amber-600 dark:text-amber-400'
+                      : 'text-emerald-600 dark:text-emerald-400'
+                }`}
+              >
                 {isGlobalAdmin
-                  ? 'Platform Admin'
-                  : isInstructorAccount
-                    ? 'Instructor Account'
-                    : isInstructor
-                      ? 'Instructor Access'
-                      : 'Student Member'}
+                  ? `Admin · ${activeMode === 'instructor' ? 'Teacher Role' : isTeamLead ? 'Team Lead' : 'Student Role'}`
+                  : activeMode === 'instructor'
+                    ? 'Teacher · Full Control'
+                    : isTeamLead
+                      ? 'Team Lead · Coordinator'
+                      : 'Student · Contributor'}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={() => void logOut()}
-            className="w-full flex items-center justify-center gap-2 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#1E293B] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition-colors cursor-pointer"
+            className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold rounded-full border border-slate-200 dark:border-[#2a2a2d] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1c1c1f] transition-colors cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
             Sign Out
@@ -669,13 +763,13 @@ export default function App() {
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Top Bar Contract (compact 56px single row) */}
-        <header className="sticky top-0 z-30 h-14 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 border-b border-slate-200 dark:border-[#1E293B] bg-white/90 dark:bg-[#070B12]/90 backdrop-blur-md">
+        <header className="sticky top-0 z-30 h-14 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 border-b border-slate-200 dark:border-[#2a2a2d] bg-white/90 dark:bg-[#0a0a0b]/90 backdrop-blur-md">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation"
-              className="lg:hidden p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="lg:hidden p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1c1c1f]"
             >
               <Menu className="w-4 h-4" />
             </button>
@@ -691,14 +785,58 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {/* Top Nav Bar Role Switcher (Student | Instructor) */}
+            <div
+              role="group"
+              aria-label="Switch active role"
+              className="flex items-center gap-0.5 p-1 rounded-full bg-slate-100 dark:bg-[#141416] border border-slate-200 dark:border-[#2a2a2d]"
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  if (activeMode !== 'student') void handleModeSwitch('student');
+                }}
+                className={`px-3 sm:px-3.5 py-1 text-[11px] rounded-full transition-colors cursor-pointer whitespace-nowrap ${
+                  activeMode === 'student'
+                    ? 'bg-emerald-500 text-[#0a0a0b] font-bold'
+                    : 'text-slate-600 dark:text-[#9a9a9d] hover:text-slate-900 dark:hover:text-[#ededee] font-semibold'
+                }`}
+              >
+                Student
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (activeMode !== 'instructor') void handleModeSwitch('instructor');
+                }}
+                className={`px-3 sm:px-3.5 py-1 text-[11px] rounded-full transition-colors cursor-pointer whitespace-nowrap ${
+                  activeMode === 'instructor'
+                    ? 'bg-sky-500 text-[#0a0a0b] font-bold'
+                    : 'text-slate-600 dark:text-[#9a9a9d] hover:text-slate-900 dark:hover:text-[#ededee] font-semibold'
+                }`}
+              >
+                Instructor
+              </button>
+            </div>
+
             <button
               type="button"
               onClick={() => setDarkMode((prev) => !prev)}
               aria-label="Toggle color theme"
-              className="p-2 rounded-lg border border-slate-200 dark:border-[#1E293B] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors cursor-pointer"
+              className="w-9 h-9 inline-flex items-center justify-center rounded-full border border-slate-200 dark:border-[#2a2a2d] dark:bg-[#141416] text-slate-600 dark:text-[#b8b8bb] hover:bg-slate-100 dark:hover:bg-[#1c1c1f] transition-colors cursor-pointer"
             >
               {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
+
+            {activeView === 'classes' && !activeWorkspace && (
+              <button
+                type="button"
+                onClick={() => setWorkspaceModalOpen(activeMode === 'instructor' ? 'create' : 'join')}
+                className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-full border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-700 dark:text-[#ededee] hover:border-emerald-500/50 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                {activeMode === 'instructor' ? '+ Workspace' : 'Join Code'}
+              </button>
+            )}
 
             {activeWorkspace && (
               <>
@@ -707,7 +845,7 @@ export default function App() {
                     type="button"
                     onClick={() => setNotifOpen((prev) => !prev)}
                     aria-label="Team notifications"
-                    className="p-2 rounded-lg border border-slate-200 dark:border-[#1E293B] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors cursor-pointer relative"
+                    className="w-9 h-9 inline-flex items-center justify-center rounded-full border border-slate-200 dark:border-[#2a2a2d] dark:bg-[#141416] text-slate-600 dark:text-[#b8b8bb] hover:bg-slate-100 dark:hover:bg-[#1c1c1f] transition-colors cursor-pointer relative"
                   >
                     <Bell className="w-4 h-4" />
                     {notifications.length > 0 && (
@@ -716,7 +854,7 @@ export default function App() {
                   </button>
 
                   {notifOpen && (
-                    <div className="absolute right-0 mt-2 w-80 rounded-xl border border-slate-200 dark:border-[#1E293B] bg-white dark:bg-[#0E1522] shadow-xl p-4 z-50">
+                    <div className="absolute right-0 mt-2 w-80 rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] shadow-xl p-4 z-50">
                       <div className="flex items-center justify-between mb-3">
                         <span className="text-xs font-semibold text-slate-900 dark:text-white">
                           Team Activity
@@ -732,7 +870,7 @@ export default function App() {
                       {notifications.length === 0 ? (
                         <p className="text-xs text-slate-500 py-4 text-center">No recent activity.</p>
                       ) : (
-                        <div className="divide-y divide-slate-100 dark:divide-slate-800/80 max-h-72 overflow-y-auto">
+                        <div className="divide-y divide-slate-100 dark:divide-[#202023]/80 max-h-72 overflow-y-auto">
                           {notifications.map((n) => (
                             <button
                               key={n.id}
@@ -744,7 +882,7 @@ export default function App() {
                                 }
                                 setNotifOpen(false);
                               }}
-                              className="w-full text-left py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+                              className="w-full text-left py-2.5 hover:bg-slate-50 dark:hover:bg-[#1c1c1f]/40 transition-colors cursor-pointer"
                             >
                               <p className="text-xs font-medium text-slate-900 dark:text-slate-100">
                                 {n.actorName}
@@ -760,14 +898,16 @@ export default function App() {
                   )}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setProposalModalState({ open: true, element: null })}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Proposal</span>
-                </button>
+                {activeMode === 'student' && myTeamRole !== 'instructor' && (
+                  <button
+                    type="button"
+                    onClick={() => setProposalModalState({ open: true, element: null })}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-full text-[#0a0a0b] bg-emerald-500 hover:bg-emerald-400 transition-all cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Proposal</span>
+                  </button>
+                )}
               </>
             )}
           </div>
@@ -790,10 +930,10 @@ export default function App() {
 
           {loadingWorkspaces ? (
             <div className="space-y-4">
-              <div className="h-24 rounded-xl bg-slate-200/70 dark:bg-[#0E1522] animate-pulse" />
+              <div className="h-24 rounded-xl bg-slate-200/70 dark:bg-[#141416] animate-pulse" />
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 {[1, 2, 3, 4].map((i) => (
-                  <div key={i} className="h-28 rounded-xl bg-slate-200/70 dark:bg-[#0E1522] animate-pulse" />
+                  <div key={i} className="h-28 rounded-xl bg-slate-200/70 dark:bg-[#141416] animate-pulse" />
                 ))}
               </div>
             </div>
@@ -804,6 +944,8 @@ export default function App() {
               avatarUrl={user.photoURL || ''}
               isGlobalAdmin={isGlobalAdmin}
               isInstructorAccount={isInstructorAccount}
+              activeMode={activeMode}
+              onSwitchToInstructor={() => handleModeSwitch('instructor')}
               classes={classes}
               selectedClassId={selectedClassId}
               onSelectClass={setSelectedClassId}
@@ -816,54 +958,59 @@ export default function App() {
             <div className="max-w-2xl mx-auto py-12 text-center">
               <Users className="w-8 h-8 text-sky-500 mx-auto mb-4" />
               <h1 className="font-display text-3xl font-semibold tracking-tight text-slate-900 dark:text-white mb-3 [text-wrap:balance]">
-                Launch your first governed workspace
+                {activeMode === 'instructor'
+                  ? 'Launch your first governed course or workspace'
+                  : 'Join a class or project workspace'}
               </h1>
               <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed mb-8 max-w-lg mx-auto">
-                Start fresh with a new team project, open your classes and teams, join with any invite code (TCH-, CLS-, GRP-, GW-), or load a sample capstone workspace.
+                {activeMode === 'instructor'
+                  ? 'Create a class with shareable student codes or open a governed project workspace.'
+                  : 'Enter a class, team, or workspace invite code (CLS-, GRP-, GW-), open your enrolled classes, or start a new team workspace.'}
               </p>
 
               <div className="flex flex-wrap items-center justify-center gap-3">
                 <button
                   type="button"
                   onClick={() => setActiveView('classes')}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 transition-colors cursor-pointer"
+                  className={`inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium rounded-lg text-slate-950 transition-colors cursor-pointer ${
+                    activeMode === 'instructor'
+                      ? 'bg-sky-500 hover:bg-sky-400'
+                      : 'bg-emerald-500 hover:bg-emerald-400'
+                  }`}
                 >
                   <GraduationCap className="w-4 h-4" />
-                  Open Classes &amp; Teams
-                </button>
-                <button
-                  type="button"
-                  disabled={seedingDemo}
-                  onClick={() => void handleSeedDemo()}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium rounded-lg border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/60 disabled:opacity-60 transition-colors cursor-pointer"
-                >
-                  <Layers className="w-4 h-4" />
-                  {seedingDemo ? 'Preparing Demo...' : 'Launch Demo'}
+                  {activeMode === 'instructor' ? 'Open My Classes' : 'Open Enrolled Classes'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setWorkspaceModalOpen('create')}
-                  className="px-5 py-2.5 text-sm font-medium rounded-lg border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition-colors cursor-pointer"
+                  className="px-5 py-2.5 text-sm font-medium rounded-lg border border-slate-300 dark:border-[#2a2a2d] text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c1c1f]/60 transition-colors cursor-pointer"
                 >
                   Create Workspace
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setWorkspaceModalOpen('join')}
-                  className="px-5 py-2.5 text-sm font-medium rounded-lg border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition-colors cursor-pointer"
-                >
-                  Join by Code
-                </button>
+                {activeMode === 'student' && (
+                  <button
+                    type="button"
+                    onClick={() => setWorkspaceModalOpen('join')}
+                    className="px-5 py-2.5 text-sm font-medium rounded-lg border border-slate-300 dark:border-[#2a2a2d] text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c1c1f]/60 transition-colors cursor-pointer"
+                  >
+                    Join by Code
+                  </button>
+                )}
               </div>
             </div>
           ) : activeView === 'overview' ? (
             <OverviewView
               workspace={activeWorkspace}
+              classes={classes}
               report={liveReport}
               proposals={proposals}
               elements={elements}
               auditLogs={auditLogs}
               darkMode={darkMode}
+              activeMode={activeMode}
+              myTeamRole={myTeamRole}
+              currentUid={user.uid}
               onSelectProposal={(id) => {
                 setSelectedProposalId(id);
                 setActiveView('proposals');
@@ -875,29 +1022,37 @@ export default function App() {
             <ProposalsView
               workspaceId={activeWorkspace.id}
               currentUid={user.uid}
+              isInstructor={effectiveIsInstructor || activeMode === 'instructor' || myTeamRole === 'instructor'}
               proposals={proposals}
               elements={elements}
               selectedProposalId={selectedProposalId}
               onSelectProposal={setSelectedProposalId}
               onVote={handleVote}
-              onOpenNewProposal={(el) => setProposalModalState({ open: true, element: el || null })}
+              onOpenNewProposal={(el) => {
+                if (activeMode !== 'instructor' && myTeamRole !== 'instructor') {
+                  setProposalModalState({ open: true, element: el || null });
+                }
+              }}
             />
           ) : activeView === 'assessment' ? (
             <AssessmentView
               workspace={activeWorkspace}
+              currentUid={user.uid}
+              currentUserName={profile?.displayName || user.displayName || 'Instructor'}
               memberInputs={memberInputs}
-              isInstructor={isInstructor}
+              isInstructor={effectiveIsInstructor}
               onSaveRubric={handleSaveRubric}
             />
           ) : activeView === 'leaderboard' ? (
             <LeaderboardView
               report={liveReport}
-              isInstructor={isInstructor}
+              currentUid={user.uid}
+              isInstructor={effectiveIsInstructor}
               darkMode={darkMode}
               onChangeRole={handleRoleChange}
             />
           ) : (
-            <AuditTrailView logs={auditLogs} />
+            <AuditTrailView logs={auditLogs} isInstructor={effectiveIsInstructor} />
           )}
         </main>
       </div>
@@ -905,17 +1060,19 @@ export default function App() {
       {/* Modals */}
       {workspaceModalOpen && (
         <WorkspaceModal
-          initialTab={workspaceModalOpen}
+          initialTab={activeMode === 'instructor' ? 'create' : workspaceModalOpen}
+          allowJoin={activeMode === 'student'}
           onClose={() => setWorkspaceModalOpen(false)}
           onCreate={handleCreateWorkspace}
           onJoin={handleJoinWorkspace}
         />
       )}
 
-      {proposalModalState.open && activeWorkspace && (
+      {proposalModalState.open && activeWorkspace && activeMode === 'student' && myTeamRole !== 'instructor' && (
         <ProposalModal
           elements={elements}
           defaultElement={proposalModalState.element}
+          subjectDomain={activeWorkspace.subjectDomain}
           requiredApprovals={computeRequiredApprovals(activeWorkspace.memberCount, activeWorkspace.quorumMode)}
           onClose={() => setProposalModalState({ open: false, element: null })}
           onSubmit={handleSubmitProposal}

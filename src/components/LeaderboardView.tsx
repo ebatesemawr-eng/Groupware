@@ -11,15 +11,17 @@ import { Avatar } from './Avatar.tsx';
 
 interface LeaderboardViewProps {
   report: AssessmentReport;
+  currentUid: string;
   isInstructor: boolean;
   darkMode: boolean;
   onChangeRole: (memberUid: string, role: TeamRole) => Promise<void>;
 }
 
-const RADAR_COLORS = ['#10B981', '#38BDF8', '#F59E0B'];
+const RADAR_COLORS = ['#71d167', '#6ec9d4', '#f5b366'];
 
 export function LeaderboardView({
   report,
+  currentUid,
   isInstructor,
   darkMode,
   onChangeRole,
@@ -50,11 +52,41 @@ export function LeaderboardView({
     <div className="space-y-6">
       <div>
         <h1 className="font-display text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
-          Live Team Leaderboard
+          {isInstructor ? 'Class Rankings' : 'Team Standings'}
         </h1>
         <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-          Rankings refresh automatically as proposals, peer approvals, and master commits synchronize from Firestore.
+          {isInstructor
+            ? 'Teacher Role (non-competing): monitor student team balance, fairness indices, and assign team leads.'
+            : 'Student Role (read-only): track live group rankings and your personal standing.'}
         </p>
+      </div>
+
+      {/* Live Fairness & Pool Summary Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 border border-slate-200 dark:border-[#2a2a2d] rounded-xl bg-white dark:bg-[#141416] divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-[#2a2a2d]">
+        <div className="p-4">
+          <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400">Equal Baseline</p>
+          <p className="font-mono text-xl font-semibold tabular-nums text-slate-900 dark:text-white mt-1">
+            {report.equalBaselinePercent.toFixed(1)}%
+          </p>
+        </div>
+        <div className="p-4">
+          <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400">Gini Equity Index</p>
+          <p className="font-mono text-xl font-semibold tabular-nums text-slate-900 dark:text-white mt-1">
+            {report.giniCoefficient.toFixed(2)}
+          </p>
+        </div>
+        <div className="p-4">
+          <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400">Reconciled Pool</p>
+          <p className="font-mono text-xl font-semibold tabular-nums text-emerald-600 dark:text-emerald-400 mt-1">
+            {report.distributedTotal.toFixed(1)} / {report.maxMarks}
+          </p>
+        </div>
+        <div className="p-4">
+          <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400">Below Baseline</p>
+          <p className={`font-mono text-xl font-semibold tabular-nums mt-1 ${report.freeRiderCount > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-900 dark:text-white'}`}>
+            {report.freeRiderCount}
+          </p>
+        </div>
       </div>
 
       {/* Top 3 Contributors Strip */}
@@ -63,7 +95,7 @@ export function LeaderboardView({
           {topThree.map((m) => (
             <div
               key={m.uid}
-              className="rounded-xl border border-slate-200 dark:border-[#1E293B] bg-white dark:bg-[#0E1522] p-5"
+              className="rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-5"
             >
               <div className="flex items-center justify-between mb-4">
                 <span className="font-mono text-xs text-slate-500 dark:text-slate-400 tabular-nums">
@@ -84,7 +116,7 @@ export function LeaderboardView({
                   </p>
                 </div>
               </div>
-              <div className="grid grid-cols-3 gap-2 pt-3 border-t border-slate-100 dark:border-slate-800/80 text-center font-mono tabular-nums">
+              <div className="grid grid-cols-3 gap-2 pt-3 border-t border-slate-100 dark:border-[#202023]/80 text-center font-mono tabular-nums">
                 <div>
                   <p className="text-sm font-semibold text-slate-900 dark:text-white">
                     {m.proposalsCreated}
@@ -111,8 +143,8 @@ export function LeaderboardView({
 
       <div className="grid lg:grid-cols-12 gap-6 items-stretch">
         {/* Ranked Standings Table */}
-        <div className="lg:col-span-8 min-w-0 rounded-xl border border-slate-200 dark:border-[#1E293B] bg-white dark:bg-[#0E1522] overflow-hidden">
-          <div className="p-5 border-b border-slate-100 dark:border-slate-800/80">
+        <div className="lg:col-span-8 min-w-0 rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] overflow-hidden">
+          <div className="p-5 border-b border-slate-100 dark:border-[#202023]/80">
             <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
               Complete Team Standings
             </h2>
@@ -121,7 +153,7 @@ export function LeaderboardView({
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-100 dark:border-slate-800/80 text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                <tr className="border-b border-slate-100 dark:border-[#202023]/80 text-[11px] font-mono text-slate-500 dark:text-slate-400">
                   <th className="py-3 pl-5 pr-2 font-medium">#</th>
                   <th className="py-3 px-3 font-medium">Member</th>
                   <th className="py-3 px-3 font-medium">Role</th>
@@ -129,9 +161,25 @@ export function LeaderboardView({
                   <th className="py-3 pl-3 pr-5 font-medium text-right">Projected Mark</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                {report.members.map((m) => (
-                  <tr key={m.uid} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors">
+              <tbody className="divide-y divide-slate-100 dark:divide-[#202023]/70">
+                {report.members.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="py-10 px-5 text-center text-xs text-slate-500 dark:text-slate-400">
+                      No students enrolled in this workspace yet. Teachers supervise and grade without competing in rankings.
+                    </td>
+                  </tr>
+                )}
+                {report.members.map((m) => {
+                  const isMe = m.uid === currentUid;
+                  return (
+                  <tr
+                    key={m.uid}
+                    className={`transition-colors ${
+                      isMe
+                        ? 'bg-emerald-500/8 hover:bg-emerald-500/12'
+                        : 'hover:bg-slate-50/70 dark:hover:bg-[#1c1c1f]/30'
+                    }`}
+                  >
                     <td className="py-3.5 pl-5 pr-2 font-mono text-xs tabular-nums text-slate-400">
                       {m.rank}
                     </td>
@@ -140,6 +188,11 @@ export function LeaderboardView({
                         <Avatar name={m.displayName} src={m.avatarUrl} size="sm" />
                         <span className="text-sm font-medium text-slate-900 dark:text-white truncate">
                           {m.displayName}
+                          {isMe && (
+                            <span className="ml-1.5 text-[11px] font-mono text-emerald-600 dark:text-emerald-400">
+                              (You)
+                            </span>
+                          )}
                         </span>
                       </div>
                     </td>
@@ -148,14 +201,26 @@ export function LeaderboardView({
                         <select
                           value={m.teamRole}
                           onChange={(e) => void onChangeRole(m.uid, e.target.value as TeamRole)}
-                          className="text-xs rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#070B12] text-slate-700 dark:text-slate-300 px-2 py-1 focus:outline-none focus:border-sky-500"
+                          className="text-xs rounded-md border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-700 dark:text-slate-300 px-2 py-1 focus:outline-none focus:border-sky-500"
                         >
-                          <option value="lead">Lead</option>
-                          <option value="member">Member</option>
+                          <option value="lead">Team Lead</option>
+                          <option value="member">Contributor</option>
                         </select>
                       ) : (
-                        <span className="text-xs capitalize text-slate-500 dark:text-slate-400">
-                          {m.teamRole}
+                        <span
+                          className={`text-xs font-medium ${
+                            m.teamRole === 'instructor'
+                              ? 'text-sky-600 dark:text-sky-400'
+                              : m.teamRole === 'lead'
+                                ? 'text-amber-600 dark:text-amber-400'
+                                : 'text-slate-500 dark:text-slate-400'
+                          }`}
+                        >
+                          {m.teamRole === 'instructor'
+                            ? 'Instructor'
+                            : m.teamRole === 'lead'
+                              ? 'Team Lead'
+                              : 'Contributor'}
                         </span>
                       )}
                     </td>
@@ -172,7 +237,7 @@ export function LeaderboardView({
                               : 'On Track'}
                         </span>
                       </div>
-                      <div className="h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                      <div className="h-1.5 rounded-full bg-slate-200 dark:bg-[#1c1c1f] overflow-hidden">
                         <div
                           className={`h-full rounded-full ${
                             m.standing === 'leading'
@@ -186,20 +251,26 @@ export function LeaderboardView({
                       </div>
                     </td>
                     <td className="py-3.5 pl-3 pr-5 text-right font-mono tabular-nums whitespace-nowrap">
-                      <span className="text-sm font-semibold text-slate-900 dark:text-white">
-                        {m.roundedMark.toFixed(1)}
-                      </span>
-                      <span className="text-xs text-slate-400 ml-1">/ {report.maxMarks}</span>
+                      <div>
+                        <span className="text-sm font-semibold text-slate-900 dark:text-white">
+                          {m.roundedMark.toFixed(1)}
+                        </span>
+                        <span className="text-xs text-slate-400 ml-1">/ {report.maxMarks}</span>
+                      </div>
+                      <p className="text-[10px] text-slate-400 mt-0.5">
+                        {m.contributionPercent.toFixed(1)}% × {report.maxMarks}
+                      </p>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
         </div>
 
         {/* Radar Comparison */}
-        <div className="lg:col-span-4 min-w-0 rounded-xl border border-slate-200 dark:border-[#1E293B] bg-white dark:bg-[#0E1522] p-5 flex flex-col">
+        <div className="lg:col-span-4 min-w-0 rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-5 flex flex-col">
           <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white mb-1">
             Pillar Balance
           </h2>
@@ -211,15 +282,15 @@ export function LeaderboardView({
             {topThree.length > 0 ? (
               <ResponsiveContainer width="100%" height="100%">
                 <RadarChart data={radarData}>
-                  <PolarGrid stroke={darkMode ? '#1E293B' : '#CBD5E1'} />
+                  <PolarGrid stroke={darkMode ? '#2a2a2d' : '#CBD5E1'} />
                   <PolarAngleAxis
                     dataKey="metric"
                     tick={{ fill: darkMode ? '#94A3B8' : '#475569', fontSize: 11 }}
                   />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: darkMode ? '#0E1522' : '#FFFFFF',
-                      borderColor: darkMode ? '#334155' : '#CBD5E1',
+                      backgroundColor: darkMode ? '#141416' : '#FFFFFF',
+                      borderColor: darkMode ? '#3a3a3f' : '#CBD5E1',
                       borderRadius: 8,
                       fontSize: 12,
                     }}
@@ -244,7 +315,7 @@ export function LeaderboardView({
             )}
           </div>
 
-          <div className="flex flex-wrap gap-3 pt-3 mt-2 border-t border-slate-100 dark:border-slate-800/80 text-xs text-slate-600 dark:text-slate-400">
+          <div className="flex flex-wrap gap-3 pt-3 mt-2 border-t border-slate-100 dark:border-[#202023]/80 text-xs text-slate-600 dark:text-slate-400">
             {topThree.map((m, idx) => (
               <span key={m.uid} className="inline-flex items-center gap-1.5">
                 <span

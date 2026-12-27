@@ -21,6 +21,8 @@ interface AuthContextValue {
   authReady: boolean;
   isGlobalAdmin: boolean;
   isInstructorAccount: boolean;
+  activeMode: 'student' | 'instructor';
+  setUserRoleMode: (mode: 'student' | 'instructor', options?: { markSelected?: boolean; elevateRole?: boolean }) => Promise<void>;
   authError: string | null;
   clearAuthError: () => void;
   refreshProfile: () => Promise<void>;
@@ -74,6 +76,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [activeMode, setActiveMode] = useState<'student' | 'instructor'>('student');
 
   const syncUserProfile = async (nextUser: User) => {
     if (!nextUser.emailVerified) {
@@ -105,6 +108,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           newProfile.photoURL = nextUser.photoURL.slice(0, 500);
         }
         await setDoc(ref, newProfile);
+        const savedMode = localStorage.getItem(`gw_active_mode_${nextUser.uid}`);
+        const intended = localStorage.getItem(`gw_intended_role_${nextUser.uid}`);
+        const resolvedMode: 'student' | 'instructor' =
+          savedMode === 'instructor' || savedMode === 'student'
+            ? savedMode
+            : intended === 'instructor'
+              ? 'instructor'
+              : 'student';
+        setActiveMode(resolvedMode);
         setProfile({
           uid: nextUser.uid,
           displayName: String(newProfile.displayName),
@@ -115,6 +127,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } else {
         const data = snap.data() as UserProfile;
         setProfile(data);
+        const savedMode = localStorage.getItem(`gw_active_mode_${nextUser.uid}`);
+        const resolvedMode: 'student' | 'instructor' =
+          savedMode === 'instructor' || savedMode === 'student'
+            ? savedMode
+            : data.activeRoleMode === 'instructor' || data.activeRoleMode === 'student'
+              ? data.activeRoleMode
+              : data.globalRole === 'instructor'
+                ? 'instructor'
+                : 'student';
+        setActiveMode(resolvedMode);
         const cleanName = (nextUser.displayName || data.displayName || 'Student').slice(0, 80);
         const cleanPhoto = nextUser.photoURL?.slice(0, 500) || '';
         if (cleanName !== data.displayName || (cleanPhoto && cleanPhoto !== (data.photoURL || ''))) {
@@ -136,6 +158,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setAuthError(null);
       if (!nextUser) {
         setProfile(null);
+        setActiveMode('student');
         setAuthReady(true);
         return;
       }
@@ -240,6 +263,56 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const isInstructorAccount = Boolean(isGlobalAdmin || profile?.globalRole === 'instructor');
 
+  const setUserRoleMode = async (
+    mode: 'student' | 'instructor',
+    options?: { markSelected?: boolean; elevateRole?: boolean },
+  ) => {
+    const activeUser = auth.currentUser;
+    if (!activeUser || !activeUser.emailVerified) return;
+
+    const markSelected = options?.markSelected ?? true;
+    const shouldElevate = options?.elevateRole ?? mode === 'instructor';
+
+    setActiveMode(mode);
+    localStorage.setItem(`gw_active_mode_${activeUser.uid}`, mode);
+    if (markSelected) {
+      localStorage.setItem(`gw_role_chosen_${activeUser.uid}`, 'true');
+    }
+
+    const nextGlobalRole =
+      shouldElevate && mode === 'instructor'
+        ? 'instructor'
+        : profile?.globalRole === 'instructor'
+          ? 'instructor'
+          : 'student';
+
+    setProfile((prev) =>
+      prev
+        ? {
+            ...prev,
+            globalRole: nextGlobalRole,
+            activeRoleMode: mode,
+            roleSelected: markSelected ? true : prev.roleSelected,
+          }
+        : prev,
+    );
+
+    const userPath = `users/${activeUser.uid}`;
+    try {
+      const payload: Record<string, unknown> = {
+        activeRoleMode: mode,
+        ...(markSelected ? { roleSelected: true } : {}),
+        ...(shouldElevate && mode === 'instructor' && profile?.globalRole !== 'instructor'
+          ? { globalRole: 'instructor' }
+          : {}),
+        updatedAt: serverTimestamp(),
+      };
+      await updateDoc(doc(db, userPath), payload);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, userPath);
+    }
+  };
+
   const refreshProfile = async () => {
     if (!auth.currentUser || !auth.currentUser.emailVerified) return;
     await syncUserProfile(auth.currentUser);
@@ -253,6 +326,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         authReady,
         isGlobalAdmin,
         isInstructorAccount,
+        activeMode,
+        setUserRoleMode,
         authError,
         clearAuthError,
         refreshProfile,

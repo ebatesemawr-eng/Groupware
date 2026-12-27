@@ -26,7 +26,6 @@ import type {
   ClassTeam,
   CodeResolutionResult,
   RemainderMode,
-  TeacherInviteCode,
   UserClassEnrollment,
 } from './types.ts';
 
@@ -38,63 +37,7 @@ function cleanStr(val: string, maxLen: number): string {
   return val.trim().slice(0, maxLen);
 }
 
-// --- A. Admin Teacher Invite Codes ---
-
-export async function createTeacherInviteCode(input: {
-  adminUid: string;
-  label: string;
-  maxUses: number;
-  customCode?: string;
-}): Promise<TeacherInviteCode> {
-  const code = input.customCode ? normalizeCode(input.customCode) : generateShortCode('TCH', 5);
-  if (code.length < 4 || code.length > 32) {
-    throw new Error('Teacher code must be 4–32 uppercase letters, digits, or hyphens.');
-  }
-  const ref = doc(db, 'teacherInviteCodes', code);
-  const existing = await getDoc(ref);
-  if (existing.exists()) {
-    throw new Error(`Code ${code} already exists. Pick a different code.`);
-  }
-  const maxUses = Math.max(0, Math.min(1000, Math.floor(input.maxUses || 0)));
-  const record = {
-    code,
-    role: 'instructor' as const,
-    label: cleanStr(input.label || 'Faculty Invite', 120),
-    maxUses,
-    usedCount: 0,
-    isActive: true,
-    createdBy: input.adminUid,
-    createdAt: serverTimestamp(),
-  };
-  try {
-    await setDoc(ref, record);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, ref.path);
-  }
-  return { ...record, createdAt: new Date().toISOString() };
-}
-
-export async function fetchTeacherInviteCodes(): Promise<TeacherInviteCode[]> {
-  const path = 'teacherInviteCodes';
-  try {
-    const q = query(collection(db, path), orderBy('createdAt', 'desc'), limit(50));
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => d.data() as TeacherInviteCode);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, path);
-  }
-}
-
-export async function toggleTeacherInviteCode(code: string, isActive: boolean): Promise<void> {
-  const ref = doc(db, 'teacherInviteCodes', normalizeCode(code));
-  try {
-    await updateDoc(ref, { isActive });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, ref.path);
-  }
-}
-
-// --- B. Class Creation & Management ---
+// --- A. Class Creation & Management ---
 
 export async function createClass(input: {
   instructorUid: string;
@@ -227,67 +170,116 @@ export async function fetchUserClasses(uid: string): Promise<ClassRecord[]> {
   return loaded.filter((c): c is ClassRecord => c !== null);
 }
 
-// --- C. Enroll Student in Class (Idempotent) ---
+// --- C. Enroll Student in Class (Google Classroom Model, Idempotent) ---
 
 export async function enrollStudentInClass(input: {
   classId: string;
   userId: string;
   displayName: string;
   avatarUrl: string;
-}): Promise<{ alreadyEnrolled: boolean; className: string; classCode: string }> {
+  knownClassName?: string;
+  knownClassCode?: string;
+  knownInstructorId?: string;
+}): Promise<{ alreadyEnrolled: boolean; isOwner?: boolean; className: string; classCode: string }> {
   const classRef = doc(db, 'classes', input.classId);
   const enrollmentRef = doc(db, 'classes', input.classId, 'enrollments', input.userId);
   const userIdxRef = doc(db, 'users', input.userId, 'classEnrollments', input.classId);
 
-  let result = { alreadyEnrolled: false, className: '', classCode: '' };
-  try {
-    result = await runTransaction(db, async (tx) => {
-      const classSnap = await tx.get(classRef);
-      if (!classSnap.exists()) {
-        throw new Error('Class not found.');
-      }
-      const cData = classSnap.data() as ClassRecord;
-      const enrollSnap = await tx.get(enrollmentRef);
-      if (enrollSnap.exists()) {
-        return {
-          alreadyEnrolled: true,
-          className: cData.className,
-          classCode: cData.classCode,
-        };
-      }
+  // If the signed-in user owns this class, open it directly without adding them as a student
+  if (input.knownInstructorId && input.knownInstructorId === input.userId) {
+    return {
+      alreadyEnrolled: true,
+      isOwner: true,
+      className: input.knownClassName || 'Your Class',
+      classCode: input.knownClassCode || '',
+    };
+  }
 
-      tx.set(enrollmentRef, {
-        userId: input.userId,
-        classId: input.classId,
-        displayName: cleanStr(input.displayName || 'Student', 80),
-        avatarUrl: cleanStr(input.avatarUrl || '', 500),
-        teamId: '',
-        teamName: '',
-        joinedAt: serverTimestamp(),
-      });
-      tx.set(userIdxRef, {
-        classId: input.classId,
-        className: cData.className,
-        classCode: cData.classCode,
-        role: cData.instructorId === input.userId ? 'instructor' : 'student',
-        joinedAt: serverTimestamp(),
-      });
-      tx.update(classRef, {
-        studentCount: cData.studentCount + 1,
-        updatedAt: serverTimestamp(),
-      });
+  // Idempotency check (safe when user is already enrolled)
+  const existingEnrollment = await getDoc(enrollmentRef).catch(() => null);
+  if (existingEnrollment && existingEnrollment.exists()) {
+    const classSnap = await getDoc(classRef).catch(() => null);
+    const cData = classSnap && classSnap.exists() ? (classSnap.data() as ClassRecord) : null;
+    return {
+      alreadyEnrolled: true,
+      isOwner: Boolean(cData && cData.instructorId === input.userId),
+      className: cData?.className || input.knownClassName || 'Class',
+      classCode: cData?.classCode || input.knownClassCode || '',
+    };
+  }
 
+  // Resolve metadata safely: try reading class doc (succeeds for owner/admin), else use lookup metadata
+  let className = input.knownClassName || 'Class';
+  let classCode = input.knownClassCode || 'CLS';
+  const classSnap = await getDoc(classRef).catch(() => null);
+  if (classSnap && classSnap.exists()) {
+    const cData = classSnap.data() as ClassRecord;
+    className = cData.className;
+    classCode = cData.classCode;
+    if (cData.instructorId === input.userId) {
       return {
-        alreadyEnrolled: false,
-        className: cData.className,
-        classCode: cData.classCode,
+        alreadyEnrolled: true,
+        isOwner: true,
+        className,
+        classCode,
       };
+    }
+  }
+
+  try {
+    const batch = writeBatch(db);
+    batch.set(enrollmentRef, {
+      userId: input.userId,
+      classId: input.classId,
+      displayName: cleanStr(input.displayName || 'Student', 80),
+      avatarUrl: cleanStr(input.avatarUrl || '', 500),
+      teamId: '',
+      teamName: '',
+      joinedAt: serverTimestamp(),
     });
+    batch.set(userIdxRef, {
+      classId: input.classId,
+      className: cleanStr(className, 150),
+      classCode: cleanStr(classCode, 24),
+      role: 'student',
+      joinedAt: serverTimestamp(),
+    });
+    batch.update(classRef, {
+      studentCount: increment(1),
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
   } catch (error) {
-    if (error instanceof Error && error.message === 'Class not found.') throw error;
     handleFirestoreError(error, OperationType.WRITE, `classes/${input.classId}/enrollments/${input.userId}`);
   }
-  return result;
+
+  return {
+    alreadyEnrolled: false,
+    className,
+    classCode,
+  };
+}
+
+export async function leaveClass(classId: string, userId: string): Promise<void> {
+  const classRef = doc(db, 'classes', classId);
+  const enrollmentRef = doc(db, 'classes', classId, 'enrollments', userId);
+  const userIdxRef = doc(db, 'users', userId, 'classEnrollments', classId);
+  try {
+    const enrSnap = await getDoc(enrollmentRef).catch(() => null);
+    const hasEnrollment = Boolean(enrSnap && enrSnap.exists());
+    const batch = writeBatch(db);
+    if (hasEnrollment) {
+      batch.delete(enrollmentRef);
+      batch.update(classRef, {
+        studentCount: increment(-1),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    batch.delete(userIdxRef);
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `classes/${classId}/enrollments/${userId}`);
+  }
 }
 
 // --- D. Team Creation & Atomic Transactional Join ---
@@ -406,12 +398,14 @@ export async function ensureTeamWorkspaceAccess(input: {
   avatarUrl: string;
   title: string;
   courseCode: string;
+  asInstructor?: boolean;
 }): Promise<void> {
   if (!input.workspaceId) return;
   const userMemRef = doc(db, 'users', input.userId, 'memberships', input.workspaceId);
   const existingMem = await getDoc(userMemRef).catch(() => null);
   if (existingMem && existingMem.exists()) return;
 
+  const targetRole = input.asInstructor ? 'instructor' : 'member';
   const wsMemberRef = doc(db, 'workspaces', input.workspaceId, 'members', input.userId);
   const wsRef = doc(db, 'workspaces', input.workspaceId);
 
@@ -424,9 +418,9 @@ export async function ensureTeamWorkspaceAccess(input: {
       batch.set(wsMemberRef, {
         uid: input.userId,
         workspaceId: input.workspaceId,
-        displayName: cleanStr(input.displayName || 'Student', 80),
+        displayName: cleanStr(input.displayName || (input.asInstructor ? 'Instructor' : 'Student'), 80),
         avatarUrl: cleanStr(input.avatarUrl || '', 500),
-        teamRole: 'member',
+        teamRole: targetRole,
         isDemoRoster: false,
         proposalsCreated: 0,
         proposalsCommitted: 0,
@@ -441,12 +435,12 @@ export async function ensureTeamWorkspaceAccess(input: {
       workspaceId: input.workspaceId,
       title: cleanStr(input.title || 'Team Workspace', 100),
       courseCode: cleanStr(input.courseCode || 'TEAM', 40),
-      teamRole: 'member',
+      teamRole: targetRole,
       joinedAt: serverTimestamp(),
     });
     await batch.commit();
 
-    if (createdNewMember) {
+    if (createdNewMember && !input.asInstructor) {
       await updateDoc(wsRef, {
         memberCount: increment(1),
         updatedAt: serverTimestamp(),
@@ -672,40 +666,7 @@ export async function resolveAndApplyCode(input: {
     return { kind: 'none', code, label: 'Enter a valid invite code.' };
   }
 
-  // 1. Check teacher_invite_codes (atomic instructor promotion)
-  const tchRef = doc(db, 'teacherInviteCodes', code);
-  const tchSnap = await getDoc(tchRef).catch(() => null);
-  if (tchSnap && tchSnap.exists()) {
-    await runTransaction(db, async (tx) => {
-      const freshCode = await tx.get(tchRef);
-      if (!freshCode.exists()) throw new Error('Teacher invite code not found.');
-      const tData = freshCode.data() as TeacherInviteCode;
-      if (!tData.isActive) throw new Error('This teacher invite code is no longer active.');
-      if (tData.maxUses > 0 && tData.usedCount >= tData.maxUses) {
-        throw new Error('This teacher invite code has reached its maximum uses.');
-      }
-      const userRef = doc(db, 'users', input.userId);
-      const userSnap = await tx.get(userRef);
-      if (userSnap.exists() && userSnap.data().globalRole === 'instructor') {
-        return; // Already instructor, don't waste a code use
-      }
-      tx.update(tchRef, { usedCount: tData.usedCount + 1 });
-      tx.update(userRef, {
-        globalRole: 'instructor',
-        redeemedTeacherCode: code,
-        updatedAt: serverTimestamp(),
-      });
-    });
-
-    return {
-      kind: 'teacher_invite',
-      code,
-      label: 'Instructor access activated via teacher invite code.',
-      roleApplied: 'instructor',
-    };
-  }
-
-  // 2. Check classCodes (student enrollment)
+  // 1. Check classCodes (Google Classroom student enrollment)
   const clsLookupSnap = await getDoc(doc(db, 'classCodes', code)).catch(() => null);
   if (clsLookupSnap && clsLookupSnap.exists()) {
     const data = clsLookupSnap.data();
@@ -715,14 +676,19 @@ export async function resolveAndApplyCode(input: {
       userId: input.userId,
       displayName: input.displayName,
       avatarUrl: input.avatarUrl,
+      knownClassName: String(data.className || 'Class'),
+      knownClassCode: String(data.code || code),
+      knownInstructorId: String(data.instructorId || ''),
     });
     return {
       kind: 'class_code',
       code,
-      label: enrolled.alreadyEnrolled
-        ? `Already enrolled in ${enrolled.className}.`
-        : `Enrolled in class ${enrolled.className}.`,
-      roleApplied: 'student',
+      label: enrolled.isOwner
+        ? `Opened your class ${enrolled.className}.`
+        : enrolled.alreadyEnrolled
+          ? `Already enrolled in ${enrolled.className}.`
+          : `Joined class ${enrolled.className}.`,
+      roleApplied: enrolled.isOwner ? 'instructor' : 'student',
       classId,
     };
   }

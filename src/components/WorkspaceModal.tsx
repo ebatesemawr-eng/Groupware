@@ -1,9 +1,19 @@
 import { X } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
-import type { EquityCurve, QuorumMode } from '../lib/types.ts';
+import { useEffect, useState, type FormEvent } from 'react';
+import { SUBJECT_DOMAINS } from '../lib/categories.ts';
+import type { EquityCurve, QuorumMode, SubjectDomain } from '../lib/types.ts';
+
+function friendlyModalError(err: unknown, fallback: string): string {
+  const raw = err instanceof Error ? err.message : fallback;
+  if (raw.startsWith('{') && raw.includes('Missing or insufficient permissions')) {
+    return 'Permission denied for this code or action. Make sure your email is verified, the code is spelled correctly, and try again.';
+  }
+  return raw;
+}
 
 interface WorkspaceModalProps {
   initialTab?: 'create' | 'join';
+  allowJoin?: boolean;
   onClose: () => void;
   onCreate: (payload: {
     title: string;
@@ -12,19 +22,22 @@ interface WorkspaceModalProps {
     maxMarks: number;
     equityCurve: EquityCurve;
     quorumMode: QuorumMode;
+    subjectDomain: SubjectDomain;
   }) => Promise<void>;
   onJoin: (code: string) => Promise<void>;
 }
 
 export function WorkspaceModal({
   initialTab = 'create',
+  allowJoin = true,
   onClose,
   onCreate,
   onJoin,
 }: WorkspaceModalProps) {
-  const [tab, setTab] = useState<'create' | 'join'>(initialTab);
+  const [tab, setTab] = useState<'create' | 'join'>(allowJoin ? initialTab : 'create');
   const [title, setTitle] = useState('');
-  const [courseCode, setCourseCode] = useState('CS-401');
+  const [courseCode, setCourseCode] = useState('');
+  const [subjectDomain, setSubjectDomain] = useState<SubjectDomain>('general');
   const [description, setDescription] = useState('');
   const [maxMarks, setMaxMarks] = useState(50);
   const [equityCurve, setEquityCurve] = useState<EquityCurve>('linear');
@@ -32,6 +45,16 @@ export function WorkspaceModal({
   const [inviteCode, setInviteCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const selectedDomain = SUBJECT_DOMAINS.find((d) => d.value === subjectDomain) || SUBJECT_DOMAINS[0];
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !busy) onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [busy, onClose]);
 
   const handleCreateSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -53,10 +76,11 @@ export function WorkspaceModal({
         maxMarks,
         equityCurve,
         quorumMode,
+        subjectDomain,
       });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to create workspace.');
+      setError(friendlyModalError(err, 'Unable to create workspace.'));
     } finally {
       setBusy(false);
     }
@@ -66,7 +90,7 @@ export function WorkspaceModal({
     e.preventDefault();
     setError(null);
     if (!inviteCode.trim()) {
-      setError('Enter the workspace invite code.');
+      setError('Enter the invite or join code.');
       return;
     }
     setBusy(true);
@@ -74,62 +98,92 @@ export function WorkspaceModal({
       await onJoin(inviteCode.trim());
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to join workspace.');
+      setError(friendlyModalError(err, 'Unable to apply invite code.'));
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm">
-      <div className="w-full max-w-lg rounded-xl border border-slate-200 dark:border-[#1E293B] bg-white dark:bg-[#0E1522] p-6">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
+      onClick={() => {
+        if (!busy) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="ws-modal-title"
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-lg rounded-2xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-6"
+      >
         <div className="flex items-center justify-between mb-5">
-          <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
-            Team Workspace
+          <h2 id="ws-modal-title" className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
+            {allowJoin ? 'Class & Team Workspace' : 'New Team Workspace'}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            className="p-1.5 rounded-full text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1c1c1f] transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-[#070B12] mb-5">
-          <button
-            type="button"
-            onClick={() => {
-              setTab('create');
-              setError(null);
-            }}
-            className={`flex-1 px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-              tab === 'create'
-                ? 'bg-white dark:bg-[#162033] text-slate-900 dark:text-white shadow-sm'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            Create Workspace
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setTab('join');
-              setError(null);
-            }}
-            className={`flex-1 px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-              tab === 'join'
-                ? 'bg-white dark:bg-[#162033] text-slate-900 dark:text-white shadow-sm'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            Join by Code
-          </button>
-        </div>
+        {allowJoin && (
+          <div className="flex items-center gap-1 p-1 rounded-full bg-slate-100 dark:bg-[#0a0a0b] border border-slate-200/70 dark:border-[#2a2a2d] mb-5">
+            <button
+              type="button"
+              onClick={() => {
+                setTab('create');
+                setError(null);
+              }}
+              className={`flex-1 px-3 py-1.5 text-xs font-semibold rounded-full transition-colors cursor-pointer whitespace-nowrap ${
+                tab === 'create'
+                  ? 'bg-white dark:bg-[#1c1c1f] text-slate-900 dark:text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              Create Workspace
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTab('join');
+                setError(null);
+              }}
+              className={`flex-1 px-3 py-1.5 text-xs font-semibold rounded-full transition-colors cursor-pointer whitespace-nowrap ${
+                tab === 'join'
+                  ? 'bg-white dark:bg-[#1c1c1f] text-slate-900 dark:text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              Join by Code
+            </button>
+          </div>
+        )}
 
         {tab === 'create' ? (
           <form onSubmit={handleCreateSubmit} className="space-y-4">
+            <div>
+              <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
+                Subject Area
+              </label>
+              <select
+                value={subjectDomain}
+                onChange={(e) => setSubjectDomain(e.target.value as SubjectDomain)}
+                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
+              >
+                {SUBJECT_DOMAINS.map((d) => (
+                  <option key={d.value} value={d.value}>
+                    {d.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <div className="grid sm:grid-cols-3 gap-3">
               <div className="sm:col-span-2">
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
@@ -141,8 +195,8 @@ export function WorkspaceModal({
                   maxLength={100}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Distributed Task Scheduler"
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#070B12] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
+                  placeholder={selectedDomain.examplePlaceholder}
+                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
                 />
               </div>
               <div>
@@ -155,8 +209,8 @@ export function WorkspaceModal({
                   maxLength={40}
                   value={courseCode}
                   onChange={(e) => setCourseCode(e.target.value)}
-                  placeholder="CS-401"
-                  className="w-full px-3 py-2 text-sm font-mono uppercase rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#070B12] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
+                  placeholder="BIO-201 / CS-401"
+                  className="w-full px-3 py-2 text-sm font-mono uppercase rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
                 />
               </div>
             </div>
@@ -171,7 +225,7 @@ export function WorkspaceModal({
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Scope, key deliverables, and assessment goals."
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#070B12] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500 resize-none"
+                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500 resize-none"
               />
             </div>
 
@@ -186,7 +240,7 @@ export function WorkspaceModal({
                   max={1000}
                   value={maxMarks}
                   onChange={(e) => setMaxMarks(Math.max(1, Number(e.target.value) || 50))}
-                  className="w-full px-3 py-2 text-sm font-mono tabular-nums rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#070B12] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
+                  className="w-full px-3 py-2 text-sm font-mono tabular-nums rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
                 />
               </div>
               <div>
@@ -196,7 +250,7 @@ export function WorkspaceModal({
                 <select
                   value={equityCurve}
                   onChange={(e) => setEquityCurve(e.target.value as EquityCurve)}
-                  className="w-full px-2.5 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#070B12] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
+                  className="w-full px-2.5 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
                 >
                   <option value="linear">Linear</option>
                   <option value="dampened">Dampened</option>
@@ -210,7 +264,7 @@ export function WorkspaceModal({
                 <select
                   value={quorumMode}
                   onChange={(e) => setQuorumMode(e.target.value as QuorumMode)}
-                  className="w-full px-2.5 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#070B12] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
+                  className="w-full px-2.5 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
                 >
                   <option value="strict_majority">Majority</option>
                   <option value="two_thirds">Two-Thirds</option>
@@ -227,7 +281,7 @@ export function WorkspaceModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                className="px-4 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#2a2a2d] text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#1c1c1f] transition-colors cursor-pointer"
               >
                 Cancel
               </button>
@@ -243,11 +297,11 @@ export function WorkspaceModal({
         ) : (
           <form onSubmit={handleJoinSubmit} className="space-y-4">
             <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-              Enter any code: a Teacher Invite (<span className="font-mono">TCH-</span>), Class Code (<span className="font-mono">CLS-</span>), Team Join Code (<span className="font-mono">GRP-</span>), or Workspace Code (<span className="font-mono">GW-</span>).
+              Enter a Class Code (<span className="font-mono">CLS-</span>), Team Join Code (<span className="font-mono">GRP-</span>), or Workspace Code (<span className="font-mono">GW-</span>).
             </p>
             <div>
               <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
-                Invite or Join Code
+                Class or Team Code
               </label>
               <input
                 type="text"
@@ -255,8 +309,8 @@ export function WorkspaceModal({
                 maxLength={32}
                 value={inviteCode}
                 onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
-                placeholder="CLS-4F9A, GRP-7A2F, TCH-9X2K, or GW-ABC-123"
-                className="w-full px-3 py-2.5 text-sm font-mono uppercase tracking-wider rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#070B12] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
+                placeholder="CLS-4F9A, GRP-7A2F, or GW-ABC-123"
+                className="w-full px-3 py-2.5 text-sm font-mono uppercase tracking-wider rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
               />
             </div>
 
@@ -268,7 +322,7 @@ export function WorkspaceModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                className="px-4 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#2a2a2d] text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#1c1c1f] transition-colors cursor-pointer"
               >
                 Cancel
               </button>

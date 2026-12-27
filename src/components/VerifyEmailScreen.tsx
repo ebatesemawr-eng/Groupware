@@ -35,24 +35,24 @@ export function VerifyEmailScreen() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-6 bg-[#070B12] text-slate-100">
-      <div className="max-w-md w-full rounded-xl border border-slate-800 bg-[#0E1522] p-8 text-center">
+    <div className="min-h-screen flex items-center justify-center p-6 bg-[#0a0a0b] text-[#ededee]">
+      <div className="max-w-md w-full rounded-2xl border border-[#2a2a2d] bg-[#141416] p-8 text-center">
         <div className="flex justify-center mb-6">
           <GroupwareLogo size="sm" />
         </div>
-        <div className="w-12 h-12 rounded-full bg-sky-500/15 border border-sky-500/25 flex items-center justify-center mx-auto mb-4">
-          <MailCheck className="w-6 h-6 text-sky-400" />
+        <div className="w-12 h-12 rounded-full bg-[#71d167]/12 border border-[#71d167]/25 flex items-center justify-center mx-auto mb-4">
+          <MailCheck className="w-6 h-6 text-[#71d167]" />
         </div>
-        <h1 className="font-display text-2xl font-semibold text-white mb-2">
+        <h1 className="font-display text-2xl font-semibold text-white mb-2 [text-wrap:balance]">
           Verify your email address
         </h1>
-        <p className="text-sm text-slate-400 leading-relaxed mb-6">
+        <p className="text-sm text-[#9a9a9d] leading-relaxed mb-6">
           We sent a verification link to <span className="text-white font-medium">{user?.email}</span>.
-          Verify your email to unlock peer-review voting and workspace access.
+          Verify your email to unlock classes, peer-review voting, and workspace access.
         </p>
 
         {message && (
-          <div className="mb-5 p-3 rounded-lg border border-sky-500/30 bg-sky-500/10 text-xs text-sky-300 text-left">
+          <div className="mb-5 p-3 rounded-xl border border-[#6ec9d4]/30 bg-[#6ec9d4]/10 text-xs text-[#9be0e8] text-left">
             {message}
           </div>
         )}
@@ -62,7 +62,7 @@ export function VerifyEmailScreen() {
             type="button"
             disabled={busy}
             onClick={() => void handleCheckVerified()}
-            className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-lg bg-sky-400 text-slate-950 font-semibold text-sm hover:bg-sky-300 disabled:opacity-60 transition-colors cursor-pointer"
+            className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-full bg-[#71d167] text-[#0a0a0b] font-bold text-sm hover:bg-[#80da77] disabled:opacity-60 transition-colors cursor-pointer"
           >
             <RefreshCw className={`w-4 h-4 ${busy ? 'animate-spin' : ''}`} />
             I&apos;ve Verified — Continue
@@ -71,14 +71,14 @@ export function VerifyEmailScreen() {
             type="button"
             disabled={busy}
             onClick={() => void handleResend()}
-            className="w-full py-2.5 rounded-lg border border-slate-700 text-slate-200 text-sm font-medium hover:bg-slate-800/70 disabled:opacity-60 transition-colors cursor-pointer"
+            className="w-full py-2.5 rounded-full border border-[#2a2a2d] bg-[#1c1c1f] text-[#ededee] text-sm font-medium hover:border-[#3a3a3f] disabled:opacity-60 transition-colors cursor-pointer"
           >
             Resend Verification Email
           </button>
           <button
             type="button"
             onClick={() => void logOut()}
-            className="w-full py-2 text-xs text-slate-400 hover:text-white transition-colors cursor-pointer"
+            className="w-full py-2 text-xs text-[#9a9a9d] hover:text-white transition-colors cursor-pointer"
           >
             Sign out and use another account
           </button>

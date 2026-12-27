@@ -37,7 +37,10 @@ export function calculateAssessment(
         }
       : { proposals: 40, commits: 25, reviews: 25, consistency: 10 };
 
-  if (members.length === 0) {
+  // Teachers supervise and grade — they never compete with students or take a share of the grade pool.
+  const studentMembers = members.filter((m) => m.teamRole !== 'instructor');
+
+  if (studentMembers.length === 0) {
     return {
       maxMarks: safeMaxMarks,
       equityCurve,
@@ -53,19 +56,19 @@ export function calculateAssessment(
     };
   }
 
-  const totalProposals = members.reduce((sum, m) => sum + Math.max(0, m.proposalsCreated), 0);
-  const totalWeightedCommits = members.reduce(
+  const totalProposals = studentMembers.reduce((sum, m) => sum + Math.max(0, m.proposalsCreated), 0);
+  const totalWeightedCommits = studentMembers.reduce(
     (sum, m) => sum + Math.max(0, m.proposalsCommitted * 1.5 + m.weightedImpact),
     0,
   );
-  const totalReviews = members.reduce((sum, m) => sum + Math.max(0, m.reviewsCast), 0);
-  const totalActivityEvents = members.reduce(
+  const totalReviews = studentMembers.reduce((sum, m) => sum + Math.max(0, m.reviewsCast), 0);
+  const totalActivityEvents = studentMembers.reduce(
     (sum, m) => sum + Math.max(0, m.proposalsCreated) + Math.max(0, m.reviewsCast),
     0,
   );
 
   // Per-member raw consistency (approval quality × active participation dampening)
-  const rawConsistencies = members.map((m) => {
+  const rawConsistencies = studentMembers.map((m) => {
     const resolved = Math.max(0, m.proposalsCommitted) + Math.max(0, m.proposalsRejected);
     const activeEvents = Math.max(0, m.proposalsCreated) + Math.max(0, m.reviewsCast);
     if (activeEvents === 0) return 0;
@@ -76,9 +79,9 @@ export function calculateAssessment(
   });
   const totalConsistency = rawConsistencies.reduce((sum, v) => sum + v, 0);
 
-  const equalShare = 100 / members.length;
+  const equalShare = 100 / studentMembers.length;
 
-  const rawComposites = members.map((m, i) => {
+  const rawComposites = studentMembers.map((m, i) => {
     const pShare = totalProposals > 0 ? (Math.max(0, m.proposalsCreated) / totalProposals) * 100 : equalShare;
     const cVal = Math.max(0, m.proposalsCommitted * 1.5 + m.weightedImpact);
     const cShare = totalWeightedCommits > 0 ? (cVal / totalWeightedCommits) * 100 : equalShare;
@@ -134,7 +137,7 @@ export function calculateAssessment(
     remainderTenths -= 1;
   }
 
-  const unsortedResults: Omit<AssessedMemberResult, 'rank'>[] = members.map((m, i) => {
+  const unsortedResults: Omit<AssessedMemberResult, 'rank'>[] = studentMembers.map((m, i) => {
     const pct = exactPercents[i];
     const deviation = pct - equalShare;
     const resolved = Math.max(0, m.proposalsCommitted) + Math.max(0, m.proposalsRejected);
