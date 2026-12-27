@@ -1074,6 +1074,7 @@ export default function App() {
               currentUid={user.uid}
               isInstructor={effectiveIsInstructor}
               darkMode={darkMode}
+              workspace={activeWorkspace}
               onChangeRole={handleRoleChange}
             />
           ) : (
