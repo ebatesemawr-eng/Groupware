@@ -1,4 +1,4 @@
-import { AlertTriangle, Award, Download, Printer, RotateCcw, Save, X } from 'lucide-react';
+import { AlertTriangle, Award, CheckCircle2, Download, Printer, RotateCcw, Save, Sparkles, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { calculateAssessment } from '../lib/assessmentMath.ts';
 import { getSubjectLabel } from '../lib/categories.ts';
@@ -8,7 +8,6 @@ import type {
   AssessmentReport,
   EquityCurve,
   EvaluationPanel,
-  EvaluationPanelId,
   QuorumMode,
   RubricWeights,
   Workspace,
@@ -27,13 +26,10 @@ interface AssessmentViewProps {
     equityCurve: EquityCurve;
     quorumMode: QuorumMode;
   }) => Promise<void>;
+  onSaveFinalMarks: (
+    grades: Array<{ uid: string; displayName: string; finalMark: number; feedback?: string }>,
+  ) => Promise<void>;
 }
-
-const DEFAULT_PANELS: Array<{ id: EvaluationPanelId; title: string; maxScore: number; subtitle: string }> = [
-  { id: 'instructor', title: 'Panel I — Course Instructor', maxScore: 40, subtitle: 'Execution, quality & methodology' },
-  { id: 'staff', title: 'Panel II — Department Staff', maxScore: 30, subtitle: 'Academic & peer technical review' },
-  { id: 'dean', title: 'Panel III — Dean / External', maxScore: 30, subtitle: 'Institutional review & presentation' },
-];
 
 export function AssessmentView({
   workspace,
@@ -42,6 +38,7 @@ export function AssessmentView({
   memberInputs,
   isInstructor,
   onSaveRubric,
+  onSaveFinalMarks,
 }: AssessmentViewProps) {
   const [maxMarks, setMaxMarks] = useState(workspace.maxMarks);
   const [weights, setWeights] = useState<RubricWeights>({
@@ -58,20 +55,29 @@ export function AssessmentView({
   );
   const [calculating, setCalculating] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [savingGrades, setSavingGrades] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [gradeStatusMessage, setGradeStatusMessage] = useState<string | null>(null);
   const [showPrintModal, setShowPrintModal] = useState(false);
 
-  // 3-Panel Multi-Tiered Rubric state
-  const [panelDrafts, setPanelDrafts] = useState<
-    Record<EvaluationPanelId, { evaluatorName: string; score: number; remarks: string }>
-  >({
-    instructor: { evaluatorName: currentUserName, score: 0, remarks: '' },
-    staff: { evaluatorName: '', score: 0, remarks: '' },
-    dean: { evaluatorName: '', score: 0, remarks: '' },
+  // Teacher-only per-student final mark drafts
+  const [gradeDrafts, setGradeDrafts] = useState<
+    Record<string, { finalMark: string; feedback: string }>
+  >({});
+
+  // Single Teacher Final Evaluation state (Staff & Dean removed)
+  const [instructorEval, setInstructorEval] = useState<{
+    evaluatorName: string;
+    score: number;
+    remarks: string;
+  }>({
+    evaluatorName: currentUserName,
+    score: 0,
+    remarks: '',
   });
-  const [savingPanel, setSavingPanel] = useState<EvaluationPanelId | null>(null);
-  const [panelFeedback, setPanelFeedback] = useState<string | null>(null);
+  const [savingEval, setSavingEval] = useState(false);
+  const [evalFeedback, setEvalFeedback] = useState<string | null>(null);
 
   useEffect(() => {
     setMaxMarks(workspace.maxMarks);
@@ -94,28 +100,53 @@ export function AssessmentView({
     workspace.quorumMode,
   ]);
 
+  // Sync grade drafts from memberInputs whenever workspace members update
+  useEffect(() => {
+    setGradeDrafts((prev) => {
+      const next: Record<string, { finalMark: string; feedback: string }> = {};
+      for (const m of memberInputs) {
+        const existingDraft = prev[m.uid];
+        if (m.instructorFinalMark !== undefined) {
+          next[m.uid] = {
+            finalMark: String(m.instructorFinalMark),
+            feedback: m.instructorFeedback ?? '',
+          };
+        } else if (existingDraft) {
+          next[m.uid] = existingDraft;
+        } else {
+          next[m.uid] = {
+            finalMark: '',
+            feedback: m.instructorFeedback ?? '',
+          };
+        }
+      }
+      return next;
+    });
+  }, [workspace.id, memberInputs]);
+
   useEffect(() => {
     let cancelled = false;
     fetchWorkspaceEvaluations(workspace.id).then((rows: EvaluationPanel[]) => {
-      if (cancelled || rows.length === 0) return;
-      setPanelDrafts((prev) => {
-        const next = { ...prev };
-        for (const r of rows) {
-          if (r.panelId in next) {
-            next[r.panelId] = {
-              evaluatorName: r.evaluatorName,
-              score: r.score,
-              remarks: r.remarks,
-            };
-          }
-        }
-        return next;
-      });
+      if (cancelled) return;
+      const teacherRow = rows.find((r) => r.panelId === 'instructor');
+      if (teacherRow) {
+        setInstructorEval({
+          evaluatorName: teacherRow.evaluatorName,
+          score: teacherRow.score,
+          remarks: teacherRow.remarks,
+        });
+      } else {
+        setInstructorEval({
+          evaluatorName: currentUserName,
+          score: 0,
+          remarks: '',
+        });
+      }
     });
     return () => {
       cancelled = true;
     };
-  }, [workspace.id]);
+  }, [workspace.id, currentUserName]);
 
   // Call Express backend assessment engine asynchronously whenever inputs change
   useEffect(() => {
@@ -155,10 +186,12 @@ export function AssessmentView({
     report.totalActivityEvents > 0
       ? report.members.filter((m) => m.contributionPercent < freeRiderThreshold).length
       : 0;
-  const totalPanelScore =
-    Number(panelDrafts.instructor.score || 0) +
-    Number(panelDrafts.staff.score || 0) +
-    Number(panelDrafts.dean.score || 0);
+
+  const gradedTotal = report.members.reduce(
+    (sum, m) => sum + (m.instructorFinalMark !== undefined ? m.instructorFinalMark : 0),
+    0,
+  );
+  const gradedCount = report.members.filter((m) => m.instructorFinalMark !== undefined).length;
 
   const updateWeight = (key: keyof RubricWeights, val: number) => {
     setStatusMessage(null);
@@ -209,26 +242,74 @@ export function AssessmentView({
     }
   };
 
-  const handleSavePanel = async (panel: (typeof DEFAULT_PANELS)[number]) => {
-    setSavingPanel(panel.id);
-    setPanelFeedback(null);
+  const handleApplySuggestedMarks = () => {
+    setGradeStatusMessage(null);
+    setGradeDrafts((prev) => {
+      const next = { ...prev };
+      for (const m of report.members) {
+        next[m.uid] = {
+          finalMark: m.roundedMark.toFixed(1),
+          feedback: prev[m.uid]?.feedback || '',
+        };
+      }
+      return next;
+    });
+    setGradeStatusMessage('Suggested activity marks pre-filled. Review and click Publish Final Marks to award grades.');
+  };
+
+  const handlePublishFinalMarks = async () => {
+    if (!isInstructor) return;
+    const gradesToSave: Array<{ uid: string; displayName: string; finalMark: number; feedback?: string }> = [];
+    for (const m of report.members) {
+      const draft = gradeDrafts[m.uid];
+      if (!draft || draft.finalMark.trim() === '') continue;
+      const numeric = Number(draft.finalMark);
+      if (Number.isNaN(numeric)) continue;
+      gradesToSave.push({
+        uid: m.uid,
+        displayName: m.displayName,
+        finalMark: Math.max(0, Math.min(maxMarks, numeric)),
+        feedback: draft.feedback.trim(),
+      });
+    }
+
+    if (gradesToSave.length === 0) {
+      setGradeStatusMessage('Enter at least one student final mark before publishing.');
+      return;
+    }
+
+    setSavingGrades(true);
+    setGradeStatusMessage(null);
     try {
-      const draft = panelDrafts[panel.id];
+      await onSaveFinalMarks(gradesToSave);
+      setGradeStatusMessage(`Published official final marks for ${gradesToSave.length} student${gradesToSave.length === 1 ? '' : 's'}.`);
+    } catch (err) {
+      setGradeStatusMessage(err instanceof Error ? err.message : 'Unable to publish final marks.');
+    } finally {
+      setSavingGrades(false);
+    }
+  };
+
+  const handleSaveInstructorEval = async () => {
+    if (!isInstructor) return;
+    setSavingEval(true);
+    setEvalFeedback(null);
+    try {
       await saveEvaluationPanel({
         workspaceId: workspace.id,
-        panelId: panel.id,
-        panelTitle: panel.title,
-        evaluatorName: draft.evaluatorName || currentUserName || 'Evaluator',
-        score: draft.score,
-        maxScore: panel.maxScore,
-        remarks: draft.remarks,
+        panelId: 'instructor',
+        panelTitle: 'Course Instructor Final Evaluation',
+        evaluatorName: instructorEval.evaluatorName || currentUserName || 'Instructor',
+        score: instructorEval.score,
+        maxScore: maxMarks,
+        remarks: instructorEval.remarks,
         updatedBy: currentUid,
       });
-      setPanelFeedback(`Saved ${panel.title} evaluation score.`);
+      setEvalFeedback('Saved instructor final evaluation.');
     } catch (err) {
-      setPanelFeedback(err instanceof Error ? err.message : 'Unable to save panel score.');
+      setEvalFeedback(err instanceof Error ? err.message : 'Unable to save instructor evaluation.');
     } finally {
-      setSavingPanel(null);
+      setSavingEval(false);
     }
   };
 
@@ -291,8 +372,9 @@ export function AssessmentView({
           'Contribution Share (%)',
           'Equal Baseline (%)',
           'Standing',
-          `Exact Mark (/ ${report.maxMarks})`,
-          `Final Mark (/ ${report.maxMarks})`,
+          `Suggested Mark (/ ${report.maxMarks})`,
+          `Instructor Final Mark (/ ${report.maxMarks})`,
+          'Instructor Feedback',
         ].map(escapeCell).join(','),
         ...report.members.map((m) =>
           [
@@ -307,8 +389,9 @@ export function AssessmentView({
             m.contributionPercent,
             m.equalBaselinePercent,
             m.standing === 'below_baseline' ? 'Below Baseline' : m.standing === 'leading' ? 'Leading' : 'On Track',
-            m.finalMark,
             m.roundedMark,
+            m.instructorFinalMark !== undefined ? m.instructorFinalMark : 'Pending Teacher',
+            m.instructorFeedback || '',
           ].map(escapeCell).join(','),
         ),
       ];
@@ -333,12 +416,12 @@ export function AssessmentView({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
-            {isInstructor ? 'Grading Engine & Rubric' : 'My Grades & Assessment'}
+            {isInstructor ? 'Grading Engine & Final Marks' : 'My Grades & Assessment'}
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
             {isInstructor
-              ? 'Teacher Role: tune weighting formulas, flag free-rider risk, record 3-panel evaluation scores, and export official transcripts.'
-              : 'Student Role (read-only): view your exact calculated mark, contribution share, and instructor evaluation feedback.'}
+              ? 'Teacher Role: review activity metrics, assign official student final marks, record instructor evaluation feedback, and export transcripts.'
+              : 'Student Role (read-only): view your contribution metrics and your official teacher-assigned final mark once graded.'}
           </p>
         </div>
 
@@ -378,34 +461,48 @@ export function AssessmentView({
       {!isInstructor && (() => {
         const me = report.members.find((m) => m.uid === currentUid);
         if (!me) return null;
+        const hasTeacherGrade = me.instructorFinalMark !== undefined;
         return (
-          <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/8 p-5 grid grid-cols-2 sm:grid-cols-4 gap-4">
-            <div>
-              <p className="text-[11px] font-mono text-emerald-700 dark:text-emerald-300">Your Final Mark</p>
-              <p className="font-mono text-2xl font-semibold tabular-nums text-slate-900 dark:text-white mt-1">
-                {me.roundedMark.toFixed(1)}
-                <span className="text-xs font-normal text-slate-500 ml-1">/ {report.maxMarks}</span>
-              </p>
+          <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/8 p-5 space-y-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+              <div>
+                <p className="text-[11px] font-mono text-emerald-700 dark:text-emerald-300">Official Final Mark</p>
+                <p className="font-mono text-2xl font-semibold tabular-nums text-slate-900 dark:text-white mt-1">
+                  {hasTeacherGrade ? (
+                    <>
+                      {me.instructorFinalMark!.toFixed(1)}
+                      <span className="text-xs font-normal text-slate-500 ml-1">/ {report.maxMarks}</span>
+                    </>
+                  ) : (
+                    <span className="text-base text-amber-600 dark:text-amber-400">Pending Teacher</span>
+                  )}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] font-mono text-emerald-700 dark:text-emerald-300">Suggested Activity Share</p>
+                <p className="font-mono text-2xl font-semibold tabular-nums text-slate-900 dark:text-white mt-1">
+                  {me.contributionPercent.toFixed(1)}%
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] font-mono text-emerald-700 dark:text-emerald-300">Team Rank</p>
+                <p className="font-mono text-2xl font-semibold tabular-nums text-slate-900 dark:text-white mt-1">
+                  #{me.rank}
+                  <span className="text-xs font-normal text-slate-500 ml-1">of {report.members.length}</span>
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] font-mono text-emerald-700 dark:text-emerald-300">Approval Rate</p>
+                <p className="font-mono text-2xl font-semibold tabular-nums text-slate-900 dark:text-white mt-1">
+                  {me.approvalRate.toFixed(0)}%
+                </p>
+              </div>
             </div>
-            <div>
-              <p className="text-[11px] font-mono text-emerald-700 dark:text-emerald-300">Contribution Share</p>
-              <p className="font-mono text-2xl font-semibold tabular-nums text-slate-900 dark:text-white mt-1">
-                {me.contributionPercent.toFixed(1)}%
+            {me.instructorFeedback && (
+              <p className="text-xs text-slate-700 dark:text-slate-200 pt-3 border-t border-emerald-500/20">
+                <span className="font-semibold">Teacher Feedback:</span> {me.instructorFeedback}
               </p>
-            </div>
-            <div>
-              <p className="text-[11px] font-mono text-emerald-700 dark:text-emerald-300">Team Rank</p>
-              <p className="font-mono text-2xl font-semibold tabular-nums text-slate-900 dark:text-white mt-1">
-                #{me.rank}
-                <span className="text-xs font-normal text-slate-500 ml-1">of {report.members.length}</span>
-              </p>
-            </div>
-            <div>
-              <p className="text-[11px] font-mono text-emerald-700 dark:text-emerald-300">Approval Rate</p>
-              <p className="font-mono text-2xl font-semibold tabular-nums text-slate-900 dark:text-white mt-1">
-                {me.approvalRate.toFixed(0)}%
-              </p>
-            </div>
+            )}
           </div>
         );
       })()}
@@ -520,7 +617,7 @@ export function AssessmentView({
                 }`}
               >
                 Total: {Math.round(weightSum)}%
-                {Math.round(weightSum) !== 100 && (
+                {Math.round(weightSum) !== 100 && isInstructor && (
                   <button
                     type="button"
                     onClick={handleNormalizeWeights}
@@ -567,48 +664,76 @@ export function AssessmentView({
           )}
           {!isInstructor && (
             <p className="text-xs text-slate-500 dark:text-slate-400 pt-2 border-t border-slate-100 dark:border-[#202023]/80">
-              Student View (read-only): rubric weights, max marks, and 3-panel evaluation scores are controlled by the instructor.
+              Student View (read-only): only the course teacher can award official final marks and configure rubric weights.
             </p>
           )}
         </div>
 
-        {/* Calculated Grade Distribution Table */}
+        {/* Individual Mark Distribution & Teacher Grading Table */}
         <div className="lg:col-span-7 min-w-0 rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] flex flex-col">
           <div className="p-6 pb-4 border-b border-slate-100 dark:border-[#202023]/80 flex flex-wrap items-center justify-between gap-4">
             <div>
               <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
-                Individual Mark Distribution
+                {isInstructor ? 'Teacher Final Grading & Activity Breakdown' : 'Individual Activity & Official Final Marks'}
               </h2>
               <p className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 mt-1">
-                {calculating ? 'Recalculating...' : `Distributed ${report.distributedTotal.toFixed(1)} / ${report.maxMarks} marks`}
-                <span className="mx-1.5" aria-hidden="true">·</span>
-                <span>{report.reconciled ? 'Reconciled' : 'Pending normalization'}</span>
+                {calculating
+                  ? 'Recalculating...'
+                  : `${gradedCount}/${report.members.length} graded (${gradedTotal.toFixed(1)} awarded)`}
                 <span className="mx-1.5" aria-hidden="true">·</span>
                 <span>Gini {report.giniCoefficient.toFixed(2)}</span>
               </p>
             </div>
-            <div className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
+            <div className="flex flex-wrap items-center gap-2">
               {flaggedCount > 0 ? (
-                <span className="inline-flex items-center gap-1 text-rose-600 dark:text-rose-400 font-medium">
+                <span className="inline-flex items-center gap-1 text-xs font-mono text-rose-600 dark:text-rose-400 font-medium">
                   <AlertTriangle className="w-3.5 h-3.5" />
                   {flaggedCount} Free-Rider Flag{flaggedCount === 1 ? '' : 's'}
                 </span>
               ) : (
-                `Equal Baseline: ${report.equalBaselinePercent.toFixed(1)}%`
+                <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                  Equal Baseline: {report.equalBaselinePercent.toFixed(1)}%
+                </span>
               )}
             </div>
           </div>
+
+          {isInstructor && report.members.length > 0 && (
+            <div className="px-6 py-3 bg-sky-500/5 border-b border-slate-100 dark:border-[#202023]/80 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs text-slate-600 dark:text-slate-300">
+                Only you (the teacher) can assign official final marks after inspecting submissions and AI checks.
+              </p>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleApplySuggestedMarks}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-700 dark:text-slate-200 hover:border-sky-500/50 cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-sky-500" />
+                  Apply Suggested Marks
+                </button>
+                <button
+                  type="button"
+                  disabled={savingGrades}
+                  onClick={() => void handlePublishFinalMarks()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 disabled:opacity-60 cursor-pointer"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  {savingGrades ? 'Publishing...' : 'Publish Final Marks'}
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-100 dark:border-[#202023]/80 text-[11px] font-mono text-slate-500 dark:text-slate-400">
-                  <th className="py-3 pl-6 pr-3 font-medium">Member</th>
+                  <th className="py-3 pl-6 pr-3 font-medium">Student</th>
                   <th className="py-3 px-3 font-medium text-right">P / C / R</th>
-                  <th className="py-3 px-3 font-medium text-right">Approval</th>
                   <th className="py-3 px-3 font-medium text-right">Share</th>
-                  <th className="py-3 px-3 font-medium text-right">Delta</th>
-                  <th className="py-3 pl-3 pr-6 font-medium text-right">Final Mark</th>
+                  <th className="py-3 px-3 font-medium text-right">Suggested</th>
+                  <th className="py-3 pl-3 pr-6 font-medium text-right">Teacher Final Mark</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-[#202023]/70">
@@ -616,6 +741,8 @@ export function AssessmentView({
                   const isFreeRider =
                     report.totalActivityEvents > 0 && m.contributionPercent < freeRiderThreshold;
                   const isMe = m.uid === currentUid;
+                  const draft = gradeDrafts[m.uid] || { finalMark: '', feedback: '' };
+                  const hasOfficialGrade = m.instructorFinalMark !== undefined;
                   return (
                     <tr
                       key={m.uid}
@@ -653,33 +780,71 @@ export function AssessmentView({
                                   ? 'Leading'
                                   : 'On Track'}
                             </p>
+                            {isInstructor && (
+                              <input
+                                type="text"
+                                maxLength={200}
+                                value={draft.feedback}
+                                onChange={(e) =>
+                                  setGradeDrafts((prev) => ({
+                                    ...prev,
+                                    [m.uid]: {
+                                      finalMark: prev[m.uid]?.finalMark ?? '',
+                                      feedback: e.target.value,
+                                    },
+                                  }))
+                                }
+                                placeholder="Optional grade remark..."
+                                className="mt-1.5 w-full px-2 py-1 text-[11px] rounded border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-700 dark:text-slate-200 focus:outline-none focus:border-sky-500"
+                              />
+                            )}
                           </div>
                         </div>
                       </td>
                       <td className="py-3.5 px-3 text-right font-mono text-xs tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
                         {m.proposalsCreated} / {m.proposalsCommitted} / {m.reviewsCast}
                       </td>
-                      <td className="py-3.5 px-3 text-right font-mono text-xs tabular-nums text-slate-600 dark:text-slate-300">
-                        {m.approvalRate.toFixed(0)}%
-                      </td>
                       <td className="py-3.5 px-3 text-right font-mono text-xs tabular-nums text-slate-900 dark:text-white font-medium">
                         {m.contributionPercent.toFixed(1)}%
                       </td>
-                      <td
-                        className={`py-3.5 px-3 text-right font-mono text-xs tabular-nums whitespace-nowrap ${
-                          m.deviationPercent >= 0
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : 'text-amber-600 dark:text-amber-400'
-                        }`}
-                      >
-                        {m.deviationPercent >= 0 ? '+' : ''}
-                        {m.deviationPercent.toFixed(1)}%
+                      <td className="py-3.5 px-3 text-right font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                        {m.roundedMark.toFixed(1)}
                       </td>
                       <td className="py-3.5 pl-3 pr-6 text-right font-mono tabular-nums whitespace-nowrap">
-                        <span className="text-sm font-semibold text-slate-900 dark:text-white">
-                          {m.roundedMark.toFixed(1)}
-                        </span>
-                        <span className="text-xs text-slate-400 ml-1">/ {report.maxMarks}</span>
+                        {isInstructor ? (
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <input
+                              type="number"
+                              min={0}
+                              max={maxMarks}
+                              step={0.5}
+                              value={draft.finalMark}
+                              placeholder="—"
+                              onChange={(e) =>
+                                setGradeDrafts((prev) => ({
+                                  ...prev,
+                                  [m.uid]: {
+                                    finalMark: e.target.value,
+                                    feedback: prev[m.uid]?.feedback ?? '',
+                                  },
+                                }))
+                              }
+                              className="w-20 px-2.5 py-1 text-right text-sm font-semibold rounded-md border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
+                            />
+                            <span className="text-xs text-slate-400">/ {maxMarks}</span>
+                          </div>
+                        ) : hasOfficialGrade ? (
+                          <div>
+                            <span className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">
+                              {m.instructorFinalMark!.toFixed(1)}
+                            </span>
+                            <span className="text-xs text-slate-400 ml-1">/ {report.maxMarks}</span>
+                          </div>
+                        ) : (
+                          <span className="text-xs font-medium text-amber-600 dark:text-amber-400">
+                            Pending Teacher
+                          </span>
+                        )}
                       </td>
                     </tr>
                   );
@@ -688,134 +853,113 @@ export function AssessmentView({
             </table>
           </div>
 
+          {gradeStatusMessage && (
+            <div className="px-6 py-3 border-t border-slate-100 dark:border-[#202023]/80 text-xs font-medium text-sky-600 dark:text-sky-400">
+              {gradeStatusMessage}
+            </div>
+          )}
+
           <div className="mt-auto p-5 border-t border-slate-100 dark:border-[#202023]/80 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-            Marks use largest-remainder rounding to 0.1 precision so individual grades sum exactly to {report.maxMarks} marks.
-            Rejected proposals never earn committed impact weight.
+            Suggested marks use largest-remainder rounding to 0.1 precision for guidance only. Official Final Marks are issued exclusively by the course teacher.
           </div>
         </div>
       </div>
 
-      {/* Multi-Tiered 3-Panel Evaluation Rubric */}
+      {/* Instructor-Only Overall Evaluation (Dean & Department Staff removed) */}
       <div className="rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white inline-flex items-center gap-2">
               <Award className="w-4 h-4 text-sky-500" />
-              Multi-Tiered Evaluation Rubric (3 Panels)
+              Course Instructor Final Evaluation
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Record structured institutional marks across instructor, department staff, and dean or external reviewer panels.
+              Official overall team assessment and remarks recorded exclusively by the course teacher.
             </p>
           </div>
           <div className="text-right font-mono tabular-nums">
             <span className="text-2xl font-semibold text-slate-900 dark:text-white">
-              {totalPanelScore.toFixed(1)}
+              {Number(instructorEval.score || 0).toFixed(1)}
             </span>
-            <span className="text-xs text-slate-400 ml-1">/ 100</span>
+            <span className="text-xs text-slate-400 ml-1">/ {maxMarks}</span>
           </div>
         </div>
 
         <div className="grid md:grid-cols-3 gap-4">
-          {DEFAULT_PANELS.map((panel) => {
-            const draft = panelDrafts[panel.id];
-            return (
-              <div
-                key={panel.id}
-                className="rounded-lg border border-slate-200 dark:border-[#202023] bg-slate-50/70 dark:bg-[#0a0a0b] p-4 space-y-3 flex flex-col"
-              >
-                <div>
-                  <div className="flex items-center justify-between text-xs font-mono text-sky-600 dark:text-sky-400 mb-1">
-                    <span>Max {panel.maxScore}</span>
-                    <span>{((Number(draft.score || 0) / panel.maxScore) * 100).toFixed(0)}%</span>
-                  </div>
-                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-                    {panel.title}
-                  </h3>
-                  <p className="text-[11px] text-slate-500 mt-0.5">{panel.subtitle}</p>
-                </div>
+          <div>
+            <label className="block text-[11px] font-medium text-slate-500 mb-1">
+              Instructor Name
+            </label>
+            <input
+              type="text"
+              maxLength={80}
+              disabled={!isInstructor}
+              value={instructorEval.evaluatorName}
+              onChange={(e) =>
+                setInstructorEval((prev) => ({ ...prev, evaluatorName: e.target.value }))
+              }
+              placeholder="Prof. / Instructor"
+              className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] disabled:opacity-60"
+            />
+          </div>
 
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                    Evaluator Name
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={80}
-                    disabled={!isInstructor}
-                    value={draft.evaluatorName}
-                    onChange={(e) =>
-                      setPanelDrafts((prev) => ({
-                        ...prev,
-                        [panel.id]: { ...prev[panel.id], evaluatorName: e.target.value },
-                      }))
-                    }
-                    placeholder="Dr. / Prof. Evaluator"
-                    className="w-full px-2.5 py-1.5 text-xs rounded-md border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] disabled:opacity-60"
-                  />
-                </div>
+          <div>
+            <label className="block text-[11px] font-medium text-slate-500 mb-1">
+              Team Evaluation Score (0 – {maxMarks})
+            </label>
+            <input
+              type="number"
+              min={0}
+              max={maxMarks}
+              step={0.5}
+              disabled={!isInstructor}
+              value={instructorEval.score}
+              onChange={(e) =>
+                setInstructorEval((prev) => ({
+                  ...prev,
+                  score: Math.max(0, Math.min(maxMarks, Number(e.target.value) || 0)),
+                }))
+              }
+              className="w-full px-3 py-2 text-sm font-mono tabular-nums rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] disabled:opacity-60"
+            />
+          </div>
 
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                    Score (0 – {panel.maxScore})
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={panel.maxScore}
-                    step={0.5}
-                    disabled={!isInstructor}
-                    value={draft.score}
-                    onChange={(e) =>
-                      setPanelDrafts((prev) => ({
-                        ...prev,
-                        [panel.id]: {
-                          ...prev[panel.id],
-                          score: Math.max(0, Math.min(panel.maxScore, Number(e.target.value) || 0)),
-                        },
-                      }))
-                    }
-                    className="w-full px-2.5 py-1.5 text-sm font-mono tabular-nums rounded-md border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] disabled:opacity-60"
-                  />
-                </div>
-
-                <div className="flex-1">
-                  <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                    Remarks
-                  </label>
-                  <textarea
-                    rows={2}
-                    maxLength={1200}
-                    disabled={!isInstructor}
-                    value={draft.remarks}
-                    onChange={(e) =>
-                      setPanelDrafts((prev) => ({
-                        ...prev,
-                        [panel.id]: { ...prev[panel.id], remarks: e.target.value },
-                      }))
-                    }
-                    placeholder="Strengths, evidence, and recommendations."
-                    className="w-full px-2.5 py-1.5 text-xs rounded-md border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] resize-none disabled:opacity-60"
-                  />
-                </div>
-
-                {isInstructor && (
-                  <button
-                    type="button"
-                    disabled={savingPanel === panel.id}
-                    onClick={() => void handleSavePanel(panel)}
-                    className="w-full py-1.5 text-xs font-medium rounded-md bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 disabled:opacity-60 cursor-pointer"
-                  >
-                    {savingPanel === panel.id ? 'Saving...' : 'Save Panel Score'}
-                  </button>
-                )}
-              </div>
-            );
-          })}
+          <div>
+            <label className="block text-[11px] font-medium text-slate-500 mb-1">
+              Instructor Evaluation Remarks
+            </label>
+            <input
+              type="text"
+              maxLength={1200}
+              disabled={!isInstructor}
+              value={instructorEval.remarks}
+              onChange={(e) =>
+                setInstructorEval((prev) => ({ ...prev, remarks: e.target.value }))
+              }
+              placeholder="Quality, concept accuracy, and final justification."
+              className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] disabled:opacity-60"
+            />
+          </div>
         </div>
-        {panelFeedback && (
-          <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
-            {panelFeedback}
-          </p>
+
+        {isInstructor && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {evalFeedback ? (
+              <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                {evalFeedback}
+              </p>
+            ) : (
+              <span />
+            )}
+            <button
+              type="button"
+              disabled={savingEval}
+              onClick={() => void handleSaveInstructorEval()}
+              className="px-4 py-2 text-xs font-semibold rounded-lg bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 disabled:opacity-60 cursor-pointer"
+            >
+              {savingEval ? 'Saving...' : 'Save Instructor Evaluation'}
+            </button>
+          </div>
         )}
       </div>
 
@@ -857,7 +1001,7 @@ export function AssessmentView({
 
             <div className="mb-6">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">
-                Individual Contribution &amp; Mark Distribution
+                Individual Contribution &amp; Teacher Final Marks
               </h3>
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
@@ -866,57 +1010,58 @@ export function AssessmentView({
                     <th className="py-2 px-2">Student</th>
                     <th className="py-2 px-2 text-right">P / C / R</th>
                     <th className="py-2 px-2 text-right">Share</th>
-                    <th className="py-2 px-2">Standing</th>
-                    <th className="py-2 pl-2 text-right">Mark</th>
+                    <th className="py-2 px-2 text-right">Suggested</th>
+                    <th className="py-2 pl-2 text-right">Final Mark</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
-                  {report.members.map((m) => {
-                    const isFreeRider =
-                      report.totalActivityEvents > 0 && m.contributionPercent < freeRiderThreshold;
-                    return (
-                      <tr key={m.uid}>
-                        <td className="py-2 pr-2 font-mono">#{m.rank}</td>
-                        <td className="py-2 px-2 font-medium">{m.displayName}</td>
-                        <td className="py-2 px-2 text-right font-mono">
-                          {m.proposalsCreated} / {m.proposalsCommitted} / {m.reviewsCast}
-                        </td>
-                        <td className="py-2 px-2 text-right font-mono">
-                          {m.contributionPercent.toFixed(1)}%
-                        </td>
-                        <td className="py-2 px-2">
-                          {isFreeRider ? 'Below Threshold Flag' : m.standing === 'leading' ? 'Leading' : 'On Track'}
-                        </td>
-                        <td className="py-2 pl-2 text-right font-mono font-semibold">
-                          {m.roundedMark.toFixed(1)} / {report.maxMarks}
-                        </td>
-                      </tr>
-                    );
-                  })}
+                  {report.members.map((m) => (
+                    <tr key={m.uid}>
+                      <td className="py-2 pr-2 font-mono">#{m.rank}</td>
+                      <td className="py-2 px-2 font-medium">
+                        {m.displayName}
+                        {m.instructorFeedback && (
+                          <span className="block text-[11px] font-normal text-slate-500">
+                            {m.instructorFeedback}
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2 px-2 text-right font-mono">
+                        {m.proposalsCreated} / {m.proposalsCommitted} / {m.reviewsCast}
+                      </td>
+                      <td className="py-2 px-2 text-right font-mono">
+                        {m.contributionPercent.toFixed(1)}%
+                      </td>
+                      <td className="py-2 px-2 text-right font-mono text-slate-500">
+                        {m.roundedMark.toFixed(1)}
+                      </td>
+                      <td className="py-2 pl-2 text-right font-mono font-semibold">
+                        {m.instructorFinalMark !== undefined
+                          ? `${m.instructorFinalMark.toFixed(1)} / ${report.maxMarks}`
+                          : 'Pending Teacher'}
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
 
             <div className="mb-6">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">
-                Multi-Tiered Panel Evaluation Summary ({totalPanelScore.toFixed(1)} / 100)
+                Course Instructor Evaluation
               </h3>
-              <div className="divide-y divide-slate-200 border border-slate-200 rounded-lg">
-                {DEFAULT_PANELS.map((panel) => {
-                  const d = panelDrafts[panel.id];
-                  return (
-                    <div key={panel.id} className="p-3 flex items-start justify-between gap-4 text-xs">
-                      <div>
-                        <p className="font-semibold text-slate-900">{panel.title}</p>
-                        <p className="text-slate-500">Evaluator: {d.evaluatorName || 'Pending'}</p>
-                        {d.remarks && <p className="text-slate-700 mt-1">{d.remarks}</p>}
-                      </div>
-                      <span className="font-mono font-semibold whitespace-nowrap">
-                        {Number(d.score || 0).toFixed(1)} / {panel.maxScore}
-                      </span>
-                    </div>
-                  );
-                })}
+              <div className="border border-slate-200 rounded-lg p-3 flex items-start justify-between gap-4 text-xs">
+                <div>
+                  <p className="font-semibold text-slate-900">
+                    Instructor: {instructorEval.evaluatorName || workspace.instructorName}
+                  </p>
+                  {instructorEval.remarks && (
+                    <p className="text-slate-700 mt-1">{instructorEval.remarks}</p>
+                  )}
+                </div>
+                <span className="font-mono font-semibold whitespace-nowrap">
+                  {Number(instructorEval.score || 0).toFixed(1)} / {maxMarks}
+                </span>
               </div>
             </div>
 

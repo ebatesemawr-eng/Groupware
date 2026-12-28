@@ -283,6 +283,66 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidClassJoinRequest(data, classId, userId) {
+      return data.keys().hasAll([
+          'userId', 'classId', 'className', 'classCode', 'displayName',
+          'email', 'avatarUrl', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'classId', 'className', 'classCode', 'displayName',
+          'email', 'avatarUrl', 'status', 'approvedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.userId == userId && isValidId(data.userId) &&
+        data.classId == classId && isValidId(data.classId) &&
+        data.className is string && data.className.size() >= 2 && data.className.size() <= 150 &&
+        isValidCode(data.classCode) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.avatarUrl is string && data.avatarUrl.size() <= 500 &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        (!('approvedBy' in data) || data.approvedBy in ['instructor', 'ai_auto']) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserClassJoinRequest(data, classId) {
+      return data.keys().hasAll(['classId', 'className', 'classCode', 'instructorName', 'status', 'requestedAt', 'updatedAt']) &&
+        data.keys().hasOnly(['classId', 'className', 'classCode', 'instructorName', 'status', 'requestedAt', 'updatedAt']) &&
+        data.classId == classId && isValidId(data.classId) &&
+        data.className is string && data.className.size() >= 2 && data.className.size() <= 150 &&
+        isValidCode(data.classCode) &&
+        data.instructorName is string && data.instructorName.size() >= 1 && data.instructorName.size() <= 80 &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        data.requestedAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserNotification(data, userId, notificationId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'targetMode', 'type', 'title', 'message', 'actorName', 'read', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'targetMode', 'type', 'title', 'message', 'actorName',
+          'classId', 'workspaceId', 'proposalId', 'read', 'createdAt'
+        ]) &&
+        data.id == notificationId && isValidId(data.id) &&
+        data.userId == userId && isValidId(data.userId) &&
+        data.targetMode in ['student', 'instructor'] &&
+        data.type in [
+          'join_request', 'class_approved', 'class_rejected',
+          'proposal_submitted', 'final_submitted', 'proposal_approved', 'proposal_rejected',
+          'grade_published', 'task_assigned', 'deadline_reminder'
+        ] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 280 &&
+        data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 80 &&
+        (!('classId' in data) || (data.classId is string && data.classId.size() <= 128)) &&
+        (!('workspaceId' in data) || (data.workspaceId is string && data.workspaceId.size() <= 128)) &&
+        (!('proposalId' in data) || (data.proposalId is string && data.proposalId.size() <= 128)) &&
+        data.read is bool &&
+        data.createdAt is timestamp;
+    }
+
     function isValidWorkspace(data, workspaceId) {
       return data.keys().hasAll([
           'id', 'title', 'courseCode', 'description', 'instructorId', 'instructorName',
@@ -328,6 +388,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'uid', 'workspaceId', 'displayName', 'avatarUrl', 'teamRole', 'isDemoRoster',
           'proposalsCreated', 'proposalsCommitted', 'proposalsRejected', 'reviewsCast', 'weightedImpact',
+          'instructorFinalMark', 'instructorFeedback', 'gradedBy', 'gradedAt',
           'joinedAt', 'updatedAt'
         ]) &&
         data.uid == memberId && isValidId(data.uid) &&
@@ -341,6 +402,10 @@ service cloud.firestore {
         data.proposalsRejected is number && data.proposalsRejected >= 0 &&
         data.reviewsCast is number && data.reviewsCast >= 0 &&
         data.weightedImpact is number && data.weightedImpact >= 0 &&
+        (!('instructorFinalMark' in data) || (data.instructorFinalMark is number && data.instructorFinalMark >= 0 && data.instructorFinalMark <= 1000)) &&
+        (!('instructorFeedback' in data) || (data.instructorFeedback is string && data.instructorFeedback.size() <= 600)) &&
+        (!('gradedBy' in data) || isValidId(data.gradedBy)) &&
+        (!('gradedAt' in data) || data.gradedAt is timestamp) &&
         data.joinedAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -378,7 +443,7 @@ service cloud.firestore {
           'id', 'workspaceId', 'elementId', 'elementTitle', 'changeType', 'category',
           'title', 'rationale', 'previousContent', 'proposedContent', 'complexityWeight',
           'proposerId', 'proposerName', 'status', 'approvalCount', 'rejectionCount',
-          'requiredApprovals', 'memberCountSnapshot', 'attachmentCount', 'createdAt', 'updatedAt', 'resolvedAt'
+          'requiredApprovals', 'memberCountSnapshot', 'attachmentCount', 'isFinalSubmission', 'createdAt', 'updatedAt', 'resolvedAt'
         ]) &&
         data.id == proposalId && isValidId(data.id) &&
         data.workspaceId == workspaceId && isValidId(data.workspaceId) &&
@@ -399,6 +464,7 @@ service cloud.firestore {
         data.requiredApprovals is number && data.requiredApprovals >= 1 && data.requiredApprovals <= 50 &&
         data.memberCountSnapshot is number && data.memberCountSnapshot >= 1 && data.memberCountSnapshot <= 50 &&
         (!('attachmentCount' in data) || (data.attachmentCount is number && data.attachmentCount >= 0 && data.attachmentCount <= 5)) &&
+        (!('isFinalSubmission' in data) || data.isFinalSubmission is bool) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp &&
         (!('resolvedAt' in data) || data.resolvedAt is timestamp);
@@ -434,12 +500,12 @@ service cloud.firestore {
           'panelId', 'workspaceId', 'panelTitle', 'evaluatorName',
           'score', 'maxScore', 'remarks', 'updatedBy', 'updatedAt'
         ]) &&
-        data.panelId == panelId && panelId in ['instructor', 'staff', 'dean'] &&
+        data.panelId == panelId && panelId == 'instructor' &&
         data.workspaceId == workspaceId && isValidId(data.workspaceId) &&
         data.panelTitle is string && data.panelTitle.size() >= 2 && data.panelTitle.size() <= 120 &&
         data.evaluatorName is string && data.evaluatorName.size() >= 1 && data.evaluatorName.size() <= 80 &&
         data.score is number && data.score >= 0 && data.score <= data.maxScore &&
-        data.maxScore is number && data.maxScore >= 1 && data.maxScore <= 100 &&
+        data.maxScore is number && data.maxScore >= 1 && data.maxScore <= 1000 &&
         data.remarks is string && data.remarks.size() <= 1200 &&
         isValidId(data.updatedBy) &&
         data.updatedAt is timestamp;
@@ -600,24 +666,87 @@ service cloud.firestore {
       }
 
       match /classEnrollments/{classId} {
-        allow get: if isValidId(userId) && isValidId(classId) && (isOwner(userId) || isAdmin());
+        allow get: if isValidId(userId) && isValidId(classId) && (isOwner(userId) || isClassOwner(classId) || isAdmin());
         allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
         allow create: if isVerified() &&
           isValidId(userId) &&
           isValidId(classId) &&
-          isOwner(userId) &&
           isValidUserClassEnrollment(incoming(), classId) &&
-          incoming().joinedAt == request.time;
+          incoming().joinedAt == request.time &&
+          (isOwner(userId) || isClassOwner(classId) || isAdmin());
         allow update: if isVerified() &&
           isValidId(userId) &&
           isValidId(classId) &&
           isValidUserClassEnrollment(incoming(), classId) &&
-          (isAdmin() || (
+          (isAdmin() || isClassOwner(classId) || (
             isOwner(userId) &&
             incoming().classId == existing().classId &&
             incoming().joinedAt == existing().joinedAt &&
             incoming().diff(existing()).affectedKeys().hasOnly(['className', 'classCode'])
           ));
+        allow delete: if isOwner(userId) || isClassOwner(classId) || isAdmin();
+      }
+
+      match /classJoinRequests/{classId} {
+        allow get: if isValidId(userId) && isValidId(classId) && (isOwner(userId) || isClassOwner(classId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(classId) &&
+          isOwner(userId) &&
+          isValidUserClassJoinRequest(incoming(), classId) &&
+          incoming().status == 'pending' &&
+          incoming().requestedAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(classPath(classId));
+        allow update: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(classId) &&
+          isValidUserClassJoinRequest(incoming(), classId) &&
+          incoming().classId == existing().classId &&
+          incoming().requestedAt == existing().requestedAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            isClassOwner(classId) ||
+            (isOwner(userId) &&
+              existing().status == 'rejected' &&
+              incoming().status == 'pending' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'className', 'classCode', 'instructorName', 'updatedAt']))
+          );
+        allow delete: if isOwner(userId) || isClassOwner(classId) || isAdmin();
+      }
+
+      match /notifications/{notificationId} {
+        allow get: if isValidId(userId) && isValidId(notificationId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(notificationId) &&
+          isValidUserNotification(incoming(), userId, notificationId) &&
+          incoming().read == false &&
+          incoming().createdAt == request.time &&
+          (
+            isOwner(userId) ||
+            isAdmin() ||
+            ('classId' in incoming() &&
+              incoming().classId.size() > 0 &&
+              (isClassOwner(incoming().classId) ||
+                (incoming().type == 'join_request' &&
+                  exists(classPath(incoming().classId)) &&
+                  get(classPath(incoming().classId)).data.instructorId == userId))) ||
+            ('workspaceId' in incoming() &&
+              incoming().workspaceId.size() > 0 &&
+              isWorkspaceMember(incoming().workspaceId))
+          );
+        allow update: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(notificationId) &&
+          isValidUserNotification(incoming(), userId, notificationId) &&
+          (isOwner(userId) || isAdmin()) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['read']);
         allow delete: if isOwner(userId) || isAdmin();
       }
     }
@@ -726,6 +855,41 @@ service cloud.firestore {
           );
         allow delete: if isVerified() && isValidId(classId) && isValidId(userId) &&
           (isClassOwner(classId) || isOwner(userId) || isAdmin());
+      }
+
+      // Pending/Approved/Rejected Class Join Requests (Email PII strictly isolated to requester & class instructor)
+      match /joinRequests/{userId} {
+        allow get: if isValidId(classId) && isValidId(userId) && (isOwner(userId) || isClassOwner(classId) || isAdmin());
+        allow list: if isClassOwner(classId) || isAdmin();
+        allow create: if isVerified() &&
+          isValidId(classId) &&
+          isValidId(userId) &&
+          isOwner(userId) &&
+          isValidClassJoinRequest(incoming(), classId, userId) &&
+          incoming().status == 'pending' &&
+          !('approvedBy' in incoming()) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(classPath(classId));
+        allow update: if isVerified() &&
+          isValidId(classId) &&
+          isValidId(userId) &&
+          isValidClassJoinRequest(incoming(), classId, userId) &&
+          incoming().userId == existing().userId &&
+          incoming().classId == existing().classId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            isClassOwner(classId) ||
+            (isOwner(userId) &&
+              existing().status == 'rejected' &&
+              incoming().status == 'pending' &&
+              !('approvedBy' in incoming()) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'displayName', 'avatarUrl', 'updatedAt']))
+          );
+        allow delete: if isVerified() && isValidId(classId) && isValidId(userId) &&
+          (isOwner(userId) || isClassOwner(classId) || isAdmin());
       }
 
       // Class Teams / Groups
@@ -861,6 +1025,10 @@ service cloud.firestore {
           isValidMember(incoming(), workspaceId, memberId) &&
           incoming().joinedAt == request.time &&
           incoming().updatedAt == request.time &&
+          !('instructorFinalMark' in incoming()) &&
+          !('instructorFeedback' in incoming()) &&
+          !('gradedBy' in incoming()) &&
+          !('gradedAt' in incoming()) &&
           (
             isAdmin() ||
             (memberId == request.auth.uid &&
@@ -888,9 +1056,12 @@ service cloud.firestore {
           (
             isAdmin() ||
             (isWorkspaceOwner(workspaceId) &&
+              (!('gradedAt' in incoming().diff(existing()).affectedKeys()) || incoming().gradedAt == request.time) &&
+              (!('gradedBy' in incoming().diff(existing()).affectedKeys()) || incoming().gradedBy == request.auth.uid) &&
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'displayName', 'avatarUrl', 'teamRole',
-                'proposalsCreated', 'proposalsCommitted', 'proposalsRejected', 'reviewsCast', 'weightedImpact', 'updatedAt'
+                'proposalsCreated', 'proposalsCommitted', 'proposalsRejected', 'reviewsCast', 'weightedImpact',
+                'instructorFinalMark', 'instructorFeedback', 'gradedBy', 'gradedAt', 'updatedAt'
               ])) ||
             (isWorkspaceMember(workspaceId) &&
               incoming().diff(existing()).affectedKeys().hasOnly([

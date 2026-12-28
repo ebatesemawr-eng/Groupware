@@ -17,6 +17,7 @@ import { computeRequiredApprovals } from './assessmentMath.ts';
 import { computeAuditDigestClient, generateInviteCode, generateSafeId, GENESIS_HASH } from './crypto.ts';
 import { db } from './firebase.ts';
 import { handleFirestoreError, OperationType } from './firestoreErrors.ts';
+import { sendUserNotification } from './notificationService.ts';
 import type {
   AuditAction,
   ChangeType,
@@ -299,6 +300,7 @@ export async function createProposal(input: {
   rationale: string;
   proposedContent: string;
   complexityWeight: number;
+  isFinalSubmission?: boolean;
   attachments?: PendingAttachmentInput[];
 }): Promise<string> {
   const { workspace } = input;
@@ -358,6 +360,7 @@ export async function createProposal(input: {
       requiredApprovals,
       memberCountSnapshot: workspace.memberCount,
       attachmentCount: validAttachments.length,
+      ...(input.isFinalSubmission ? { isFinalSubmission: true } : {}),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -453,6 +456,45 @@ export async function createProposal(input: {
       }),
     );
   }
+
+  // Notify instructor and teammates via persistent per-user notifications
+  const isFinal = Boolean(input.isFinalSubmission);
+  if (workspace.instructorId && workspace.instructorId !== input.proposerUid) {
+    void sendUserNotification({
+      userId: workspace.instructorId,
+      targetMode: 'instructor',
+      type: isFinal ? 'final_submitted' : 'proposal_submitted',
+      title: isFinal
+        ? `Final submission · ${workspace.courseCode}`
+        : `New student submission · ${workspace.courseCode}`,
+      message: `${cleanProposerName} submitted "${cleanTitle}" (${cleanElementTitle}).`,
+      actorName: cleanProposerName,
+      workspaceId: workspace.id,
+      proposalId,
+    });
+  }
+
+  void getDocs(query(collection(db, 'workspaces', workspace.id, 'members'), limit(30)))
+    .then((snap) => {
+      snap.docs.forEach((d) => {
+        const m = d.data() as WorkspaceMember;
+        if (!m.isDemoRoster && m.teamRole !== 'instructor' && m.uid !== input.proposerUid) {
+          void sendUserNotification({
+            userId: m.uid,
+            targetMode: 'student',
+            type: isFinal ? 'final_submitted' : 'proposal_submitted',
+            title: isFinal
+              ? `Final submission posted · ${workspace.courseCode}`
+              : `Teammate submitted work · ${workspace.courseCode}`,
+            message: `${cleanProposerName} submitted "${cleanTitle}" for peer review.`,
+            actorName: cleanProposerName,
+            workspaceId: workspace.id,
+            proposalId,
+          });
+        }
+      });
+    })
+    .catch(() => undefined);
 
   return proposalId;
 }
@@ -696,6 +738,25 @@ export async function castVoteOnProposal(input: {
     handleFirestoreError(error, OperationType.WRITE, `workspaces/${workspace.id}/proposals/${proposal.id}`);
   }
 
+  if (newStatus === 'committed' || newStatus === 'rejected') {
+    void sendUserNotification({
+      userId: proposal.proposerId,
+      targetMode: 'student',
+      type: newStatus === 'committed' ? 'proposal_approved' : 'proposal_rejected',
+      title:
+        newStatus === 'committed'
+          ? `Proposal approved · ${workspace.courseCode}`
+          : `Proposal declined · ${workspace.courseCode}`,
+      message:
+        newStatus === 'committed'
+          ? `"${proposal.title}" reached peer quorum and committed to master.`
+          : `"${proposal.title}" was declined during peer review.`,
+      actorName: voterName,
+      workspaceId: workspace.id,
+      proposalId: proposal.id,
+    });
+  }
+
   return { newStatus };
 }
 
@@ -889,14 +950,14 @@ export async function saveEvaluationPanel(input: {
   updatedBy: string;
 }): Promise<void> {
   const path = `workspaces/${input.workspaceId}/evaluations/${input.panelId}`;
-  const maxScore = Math.max(1, Math.min(100, Math.round(input.maxScore)));
+  const maxScore = Math.max(1, Math.min(1000, Math.round(input.maxScore)));
   const score = Math.max(0, Math.min(maxScore, Number(input.score.toFixed(1))));
   try {
     await setDoc(doc(db, path), {
       panelId: input.panelId,
       workspaceId: input.workspaceId,
       panelTitle: sanitizeStr(input.panelTitle, 120),
-      evaluatorName: sanitizeStr(input.evaluatorName || 'Evaluator', 80),
+      evaluatorName: sanitizeStr(input.evaluatorName || 'Instructor', 80),
       score,
       maxScore,
       remarks: sanitizeStr(input.remarks, 1200),
@@ -905,6 +966,87 @@ export async function saveEvaluationPanel(input: {
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function saveInstructorStudentGrades(input: {
+  workspaceId: string;
+  maxMarks: number;
+  instructorUid: string;
+  instructorName: string;
+  grades: Array<{
+    uid: string;
+    displayName: string;
+    finalMark: number;
+    feedback?: string;
+  }>;
+}): Promise<void> {
+  const { workspaceId, maxMarks, instructorUid } = input;
+  if (input.grades.length === 0) return;
+
+  const instructorName = sanitizeStr(input.instructorName || 'Instructor', 80);
+  const prevHash = await getLatestAuditHash(workspaceId);
+  const logId = generateSafeId('log');
+  const summary = sanitizeStr(
+    `Instructor ${instructorName} published final marks for ${input.grades.length} student${input.grades.length === 1 ? '' : 's'} (out of ${maxMarks})`,
+    300,
+  );
+  const digest = await computeAuditDigestClient({
+    id: logId,
+    workspaceId,
+    actorId: instructorUid,
+    action: 'rubric_updated',
+    targetId: workspaceId,
+    summary,
+    weightPoints: 0,
+    prevHash,
+  });
+
+  const batch = writeBatch(db);
+  for (const entry of input.grades) {
+    const safeMark = Math.max(0, Math.min(maxMarks, Number(entry.finalMark.toFixed(1))));
+    const memberRef = doc(db, 'workspaces', workspaceId, 'members', entry.uid);
+    batch.update(memberRef, {
+      instructorFinalMark: safeMark,
+      instructorFeedback: sanitizeStr(entry.feedback || '', 600),
+      gradedBy: instructorUid,
+      gradedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  batch.set(doc(db, 'workspaces', workspaceId, 'auditLogs', logId), {
+    id: logId,
+    workspaceId,
+    actorId: instructorUid,
+    actorName: instructorName,
+    action: 'rubric_updated' as AuditAction,
+    targetType: 'workspace',
+    targetId: workspaceId,
+    summary,
+    weightPoints: 0,
+    prevHash,
+    digest,
+    createdAt: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `workspaces/${workspaceId}/members`);
+  }
+
+  for (const entry of input.grades) {
+    const safeMark = Math.max(0, Math.min(maxMarks, Number(entry.finalMark.toFixed(1))));
+    void sendUserNotification({
+      userId: entry.uid,
+      targetMode: 'student',
+      type: 'grade_published',
+      title: 'Official mark published',
+      message: `${instructorName} assigned your mark: ${safeMark.toFixed(1)} / ${maxMarks}.`,
+      actorName: instructorName,
+      workspaceId,
+    });
   }
 }
 
@@ -998,5 +1140,22 @@ export async function instructorResolveProposal(input: {
   }
 
   await batch.commit();
+
+  void sendUserNotification({
+    userId: proposal.proposerId,
+    targetMode: 'student',
+    type: newStatus === 'committed' ? 'proposal_approved' : 'proposal_rejected',
+    title:
+      newStatus === 'committed'
+        ? `Submission approved · ${workspace.courseCode}`
+        : `Submission rejected · ${workspace.courseCode}`,
+    message:
+      newStatus === 'committed'
+        ? `${instructorName} approved "${proposal.title}".`
+        : `${instructorName} rejected "${proposal.title}".`,
+    actorName: instructorName,
+    workspaceId: workspace.id,
+    proposalId: proposal.id,
+  });
 }
 

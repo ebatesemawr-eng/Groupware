@@ -24,6 +24,7 @@ interface ProposalModalProps {
     rationale: string;
     proposedContent: string;
     complexityWeight: number;
+    isFinalSubmission: boolean;
     attachments: PendingAttachmentInput[];
   }) => Promise<void>;
 }
@@ -80,6 +81,7 @@ export function ProposalModal({
   const [rationale, setRationale] = useState('');
   const [proposedContent, setProposedContent] = useState(activeElement?.content || '');
   const [complexityWeight, setComplexityWeight] = useState(activeElement?.complexityWeight || 3);
+  const [isFinalSubmission, setIsFinalSubmission] = useState(false);
   const [attachments, setAttachments] = useState<PendingAttachmentInput[]>([]);
   const [textPreviewByIdx, setTextPreviewByIdx] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState(false);
@@ -210,6 +212,7 @@ export function ProposalModal({
         rationale: rationale.trim(),
         proposedContent: contentFallback,
         complexityWeight,
+        isFinalSubmission,
         attachments,
       });
       onClose();
@@ -451,6 +454,23 @@ export function ProposalModal({
               </div>
             )}
           </div>
+
+          <label className="flex items-start gap-3 p-3 rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50/70 dark:bg-[#0a0a0b] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={isFinalSubmission}
+              onChange={(e) => setIsFinalSubmission(e.target.checked)}
+              className="mt-0.5 rounded border-slate-300 dark:border-slate-600 text-sky-500 focus:ring-sky-500"
+            />
+            <div>
+              <span className="block text-xs font-semibold text-slate-800 dark:text-slate-100">
+                Mark as Final Submission
+              </span>
+              <span className="block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                Alerts your instructor immediately that this deliverable is a final project submission ready for evaluation.
+              </span>
+            </div>
+          </label>
 
           {error && <p className="text-xs text-rose-600 dark:text-rose-400">{error}</p>}
 

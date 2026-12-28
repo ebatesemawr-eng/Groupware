@@ -109,6 +109,10 @@
         "proposalsRejected": { "type": "number" },
         "reviewsCast": { "type": "number" },
         "weightedImpact": { "type": "number" },
+        "instructorFinalMark": { "type": "number" },
+        "instructorFeedback": { "type": "string", "maxLength": 600 },
+        "gradedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gradedAt": { "type": "string", "format": "date-time" },
         "joinedAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -183,6 +187,7 @@
         "requiredApprovals": { "type": "number" },
         "memberCountSnapshot": { "type": "number" },
         "attachmentCount": { "type": "number" },
+        "isFinalSubmission": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" },
         "resolvedAt": { "type": "string", "format": "date-time" }
@@ -245,10 +250,10 @@
     },
     "EvaluationPanel": {
       "title": "EvaluationPanel",
-      "description": "Multi-tiered evaluation rubric panel score (Instructor 40, Staff 30, Dean 30).",
+      "description": "Instructor-only final evaluation score and remarks.",
       "type": "object",
       "properties": {
-        "panelId": { "type": "string", "enum": ["instructor", "staff", "dean"] },
+        "panelId": { "type": "string", "enum": ["instructor"] },
         "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "panelTitle": { "type": "string", "minLength": 2, "maxLength": 120 },
         "evaluatorName": { "type": "string", "minLength": 1, "maxLength": 80 },
@@ -472,6 +477,60 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "classId", "title", "description", "maxMarks", "dueDate", "createdBy", "createdAt"]
+    },
+    "ClassJoinRequest": {
+      "title": "ClassJoinRequest",
+      "description": "Pending, approved, or rejected student request to join a class via class code (PII isolated to owner & class instructor).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "className": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "classCode": { "type": "string", "minLength": 3, "maxLength": 24, "pattern": "^[A-Z0-9\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "approvedBy": { "type": "string", "enum": ["instructor", "ai_auto"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "classId", "className", "classCode", "displayName", "email", "avatarUrl", "status", "createdAt", "updatedAt"]
+    },
+    "UserClassJoinRequest": {
+      "title": "UserClassJoinRequest",
+      "description": "Per-student index tracking pending, approved, and rejected class join requests.",
+      "type": "object",
+      "properties": {
+        "classId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "className": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "classCode": { "type": "string", "minLength": 3, "maxLength": 24, "pattern": "^[A-Z0-9\\-]+$" },
+        "instructorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "requestedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["classId", "className", "classCode", "instructorName", "status", "requestedAt", "updatedAt"]
+    },
+    "UserNotification": {
+      "title": "UserNotification",
+      "description": "Per-user role-scoped notifications for join requests, approvals, submissions, tasks, grades, and deadline reminders.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetMode": { "type": "string", "enum": ["student", "instructor"] },
+        "type": { "type": "string", "enum": ["join_request", "class_approved", "class_rejected", "proposal_submitted", "final_submitted", "proposal_approved", "proposal_rejected", "grade_published", "task_assigned", "deadline_reminder"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 280 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "classId": { "type": "string", "maxLength": 128 },
+        "workspaceId": { "type": "string", "maxLength": 128 },
+        "proposalId": { "type": "string", "maxLength": 128 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "targetMode", "type", "title", "message", "actorName", "read", "createdAt"]
     }
   },
   "firestore": {
@@ -486,6 +545,14 @@
     "/users/{userId}/classEnrollments/{classId}": {
       "schema": { "$ref": "#/entities/UserClassEnrollment" },
       "description": "Per-user class enrollment index documents."
+    },
+    "/users/{userId}/classJoinRequests/{classId}": {
+      "schema": { "$ref": "#/entities/UserClassJoinRequest" },
+      "description": "Per-student class join request status tracker."
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/UserNotification" },
+      "description": "Per-user role-scoped notifications."
     },
     "/inviteCodes/{code}": {
       "schema": { "$ref": "#/entities/InviteCode" },
@@ -510,6 +577,10 @@
     "/classes/{classId}/enrollments/{userId}": {
       "schema": { "$ref": "#/entities/ClassEnrollment" },
       "description": "Many-to-many class enrollments keyed by userId."
+    },
+    "/classes/{classId}/joinRequests/{userId}": {
+      "schema": { "$ref": "#/entities/ClassJoinRequest" },
+      "description": "Student join requests awaiting teacher or AI roster approval."
     },
     "/classes/{classId}/teams/{teamId}": {
       "schema": { "$ref": "#/entities/ClassTeam" },
@@ -549,7 +620,7 @@
     },
     "/workspaces/{workspaceId}/evaluations/{panelId}": {
       "schema": { "$ref": "#/entities/EvaluationPanel" },
-      "description": "Multi-tiered 3-panel evaluation rubric scores."
+      "description": "Instructor-only final evaluation score and remarks."
     },
     "/workspaces/{workspaceId}/auditLogs/{logId}": {
       "schema": { "$ref": "#/entities/AuditLog" },

@@ -9,6 +9,8 @@ import {
 import {
   Bell,
   Calculator,
+  CheckCheck,
+  Clock,
   GitPullRequest,
   GraduationCap,
   LayoutDashboard,
@@ -19,6 +21,7 @@ import {
   ScrollText,
   Sun,
   Trophy,
+  UserCheck,
   Users,
   X,
 } from 'lucide-react';
@@ -45,6 +48,11 @@ import {
 import { db } from './lib/firebase.ts';
 import { handleFirestoreError, OperationType } from './lib/firestoreErrors.ts';
 import {
+  formatDeadlineCountdown,
+  markAllUserNotificationsRead,
+  markSingleNotificationRead,
+} from './lib/notificationService.ts';
+import {
   castVoteOnProposal,
   createProposal,
   createWorkspace,
@@ -52,6 +60,7 @@ import {
   fetchUserWorkspaces,
   instructorResolveProposal,
   isLegacyDemoWorkspaceId,
+  saveInstructorStudentGrades,
   updateMemberRole,
   updateWorkspaceRubric,
   type PendingAttachmentInput,
@@ -60,7 +69,9 @@ import type {
   AssessmentMemberInput,
   AuditLog,
   ChangeType,
+  ClassJoinRequest,
   ClassRecord,
+  ClassTask,
   ElementCategory,
   EquityCurve,
   ProjectElement,
@@ -70,6 +81,9 @@ import type {
   SubjectDomain,
   TeamNotification,
   TeamRole,
+  UserClassJoinRequest,
+  UserMembership,
+  UserNotification,
   VoteDecision,
   Workspace,
   WorkspaceMember,
@@ -117,8 +131,17 @@ export default function App() {
 
   const [classes, setClasses] = useState<ClassRecord[]>([]);
   const [selectedClassId, setSelectedClassId] = useState<string | null>(null);
+  const [initialClassDetailTab, setInitialClassDetailTab] = useState<'teams' | 'students' | 'tasks'>('teams');
   const autoRedeemedRef = useRef(false);
+  const syncedApprovedClassesRef = useRef<Set<string>>(new Set());
 
+  const [userNotifications, setUserNotifications] = useState<UserNotification[]>([]);
+  const [studentJoinRequests, setStudentJoinRequests] = useState<UserClassJoinRequest[]>([]);
+  const [pendingRequestsByClassId, setPendingRequestsByClassId] = useState<Record<string, ClassJoinRequest[]>>({});
+  const [studentTasks, setStudentTasks] = useState<Array<ClassTask & { className: string }>>([]);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const [memberships, setMemberships] = useState<UserMembership[]>([]);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
   const [loadingWorkspaces, setLoadingWorkspaces] = useState(true);
@@ -138,6 +161,11 @@ export default function App() {
   });
   const [notifOpen, setNotifOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -161,6 +189,7 @@ export default function App() {
   useEffect(() => {
     if (!authReady) return;
     if (!user || !user.emailVerified) {
+      setMemberships([]);
       setWorkspaces([]);
       setClasses([]);
       setSelectedClassId(null);
@@ -173,22 +202,36 @@ export default function App() {
     let cancelled = false;
     setLoadingWorkspaces(true);
     Promise.all([
-      fetchUserWorkspaces(user.uid).catch(() => ({ workspaces: [] as Workspace[] })),
+      fetchUserWorkspaces(user.uid).catch(() => ({
+        memberships: [] as UserMembership[],
+        workspaces: [] as Workspace[],
+      })),
       fetchUserClasses(user.uid).catch(() => [] as ClassRecord[]),
     ])
-      .then(([{ workspaces: list }, classList]) => {
+      .then(([{ memberships: memList, workspaces: list }, classList]) => {
         if (cancelled) return;
+        setMemberships(memList);
         setWorkspaces(list);
         setClasses(classList);
-        const savedId = localStorage.getItem(`gw_active_ws_${user.uid}`);
-        if (savedId && !isLegacyDemoWorkspaceId(savedId) && list.some((w) => w.id === savedId)) {
+        const roleMap = new Map(memList.map((m) => [m.workspaceId, m.teamRole]));
+        const modeFiltered = list.filter((w) => {
+          const role = roleMap.get(w.id);
+          return activeMode === 'instructor'
+            ? role
+              ? role === 'instructor'
+              : w.instructorId === user.uid
+            : role !== 'instructor';
+        });
+        const savedId = localStorage.getItem(`gw_active_ws_${user.uid}_${activeMode}`) ||
+          localStorage.getItem(`gw_active_ws_${user.uid}`);
+        if (savedId && !isLegacyDemoWorkspaceId(savedId) && modeFiltered.some((w) => w.id === savedId)) {
           setActiveWorkspaceId(savedId);
         } else {
           if (savedId && isLegacyDemoWorkspaceId(savedId)) {
             localStorage.removeItem(`gw_active_ws_${user.uid}`);
           }
-          if (list[0]) {
-            setActiveWorkspaceId(list[0].id);
+          if (modeFiltered[0]) {
+            setActiveWorkspaceId(modeFiltered[0].id);
           } else {
             setActiveWorkspaceId(null);
             setActiveView('classes');
@@ -204,31 +247,26 @@ export default function App() {
     };
   }, [authReady, user?.uid, user?.emailVerified]);
 
-  // Auto-redeem pending signup code or ?class_code= / ?invite= URL params once authenticated
+  // Clear any legacy pending signup code and auto-apply explicit ?class_code= or ?invite= share links once authenticated
   useEffect(() => {
     if (!authReady || !user || !user.emailVerified || !profile || autoRedeemedRef.current) return;
 
+    localStorage.removeItem('gw_pending_code');
     const params = new URLSearchParams(window.location.search);
     const urlClassCode = params.get('class_code')?.trim() || '';
     const urlInvite = params.get('invite')?.trim() || '';
-    const urlCode = params.get('code')?.trim() || '';
-    const storedPending = localStorage.getItem('gw_pending_code')?.trim() || '';
 
-    const codeToApply = storedPending || urlClassCode || urlInvite || urlCode;
+    const codeToApply = urlClassCode || urlInvite;
     if (!codeToApply) return;
 
     autoRedeemedRef.current = true;
-    if (storedPending) {
-      localStorage.removeItem('gw_pending_code');
-    }
-    if (urlClassCode || urlInvite || urlCode) {
-      window.history.replaceState({}, '', window.location.pathname);
-    }
+    window.history.replaceState({}, '', window.location.pathname);
 
     void resolveAndApplyCode({
       rawCode: codeToApply,
       userId: user.uid,
       displayName: profile.displayName || user.displayName || 'Student',
+      email: user.email || profile.email || '',
       avatarUrl: user.photoURL || '',
     })
       .then(async (res) => {
@@ -238,13 +276,20 @@ export default function App() {
         } else {
           await setUserRoleMode('student', { markSelected: true, elevateRole: false }).catch(() => undefined);
         }
-        const [{ workspaces: nextWs }, nextClasses] = await Promise.all([
-          fetchUserWorkspaces(user.uid).catch(() => ({ workspaces: [] as Workspace[] })),
+        const [{ memberships: nextMem, workspaces: nextWs }, nextClasses] = await Promise.all([
+          fetchUserWorkspaces(user.uid).catch(() => ({
+            memberships: [] as UserMembership[],
+            workspaces: [] as Workspace[],
+          })),
           fetchUserClasses(user.uid).catch(() => [] as ClassRecord[]),
         ]);
+        setMemberships(nextMem);
         setWorkspaces(nextWs);
         setClasses(nextClasses);
-        if (res.classId) {
+        if (res.kind === 'join_request') {
+          setSelectedClassId(null);
+          setActiveView('classes');
+        } else if (res.classId) {
           setSelectedClassId(res.classId);
           setActiveView('classes');
         } else if (res.workspaceId) {
@@ -260,6 +305,132 @@ export default function App() {
       });
   }, [authReady, user?.uid, user?.emailVerified, Boolean(profile)]);
 
+  // Real-time user notifications & student class join requests
+  useEffect(() => {
+    if (!authReady || !user || !user.emailVerified) {
+      setUserNotifications([]);
+      setStudentJoinRequests([]);
+      syncedApprovedClassesRef.current.clear();
+      return;
+    }
+
+    const notifPath = `users/${user.uid}/notifications`;
+    const unsubUserNotifs = onSnapshot(
+      query(collection(db, notifPath), orderBy('createdAt', 'desc'), limit(40)),
+      (snap) => setUserNotifications(snap.docs.map((d) => d.data() as UserNotification)),
+      (err) => handleFirestoreError(err, OperationType.LIST, notifPath),
+    );
+
+    const joinReqPath = `users/${user.uid}/classJoinRequests`;
+    const unsubJoinReqs = onSnapshot(
+      query(collection(db, joinReqPath), orderBy('updatedAt', 'desc'), limit(40)),
+      (snap) => setStudentJoinRequests(snap.docs.map((d) => d.data() as UserClassJoinRequest)),
+      (err) => handleFirestoreError(err, OperationType.LIST, joinReqPath),
+    );
+
+    return () => {
+      unsubUserNotifs();
+      unsubJoinReqs();
+    };
+  }, [authReady, user?.uid, user?.emailVerified]);
+
+  // Automatically refresh enrolled classes when an instructor approves a pending join request
+  useEffect(() => {
+    if (!user || !user.emailVerified) return;
+    const newlyApproved = studentJoinRequests.filter(
+      (req) =>
+        req.status === 'approved' &&
+        !classes.some((c) => c.id === req.classId) &&
+        !syncedApprovedClassesRef.current.has(req.classId),
+    );
+    if (newlyApproved.length === 0) return;
+
+    newlyApproved.forEach((r) => syncedApprovedClassesRef.current.add(r.classId));
+    void fetchUserClasses(user.uid)
+      .then((nextClasses) => setClasses(nextClasses))
+      .catch(() => undefined);
+  }, [user?.uid, user?.emailVerified, studentJoinRequests, classes]);
+
+  // Live pending join-request listeners across all taught classes (Teacher Mode)
+  const taughtClassIdsKey = useMemo(
+    () =>
+      classes
+        .filter((c) => user && c.instructorId === user.uid)
+        .map((c) => c.id)
+        .sort()
+        .join(','),
+    [classes, user?.uid],
+  );
+
+  useEffect(() => {
+    if (!authReady || !user || !user.emailVerified || activeMode !== 'instructor' || !taughtClassIdsKey) {
+      setPendingRequestsByClassId({});
+      return;
+    }
+
+    const classIds = taughtClassIdsKey.split(',').filter(Boolean);
+    const unsubs = classIds.map((classId) => {
+      const path = `classes/${classId}/joinRequests`;
+      return onSnapshot(
+        query(collection(db, path), orderBy('createdAt', 'desc'), limit(120)),
+        (snap) => {
+          const pending = snap.docs
+            .map((d) => d.data() as ClassJoinRequest)
+            .filter((r) => r.status === 'pending');
+          setPendingRequestsByClassId((prev) => ({
+            ...prev,
+            [classId]: pending,
+          }));
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, path),
+      );
+    });
+
+    return () => {
+      unsubs.forEach((u) => u());
+    };
+  }, [authReady, user?.uid, user?.emailVerified, activeMode, taughtClassIdsKey]);
+
+  // Live class tasks listeners for enrolled student classes (Deadline Countdowns & Reminders)
+  const enrolledStudentClasses = useMemo(
+    () => (user ? classes.filter((c) => c.instructorId !== user.uid) : []),
+    [classes, user?.uid],
+  );
+  const enrolledClassIdsKey = useMemo(
+    () => enrolledStudentClasses.map((c) => c.id).sort().join(','),
+    [enrolledStudentClasses],
+  );
+
+  useEffect(() => {
+    if (!authReady || !user || !user.emailVerified || !enrolledClassIdsKey) {
+      setStudentTasks([]);
+      return;
+    }
+
+    const classMap = new Map(enrolledStudentClasses.map((c) => [c.id, c.className]));
+    const tasksByClass: Record<string, Array<ClassTask & { className: string }>> = {};
+
+    const unsubs = Array.from(classMap.entries()).map(([classId, className]) => {
+      const path = `classes/${classId}/tasks`;
+      return onSnapshot(
+        query(collection(db, path), orderBy('createdAt', 'desc'), limit(20)),
+        (snap) => {
+          tasksByClass[classId] = snap.docs.map((d) => ({
+            ...(d.data() as ClassTask),
+            className,
+          }));
+          const flattened = Object.values(tasksByClass).flat();
+          setStudentTasks(flattened);
+        },
+        (err) => handleFirestoreError(err, OperationType.LIST, path),
+      );
+    });
+
+    return () => {
+      unsubs.forEach((u) => u());
+    };
+  }, [authReady, user?.uid, user?.emailVerified, enrolledClassIdsKey]);
+
   // Real-time Firestore subscriptions for active workspace
   useEffect(() => {
     if (!authReady || !user || !user.emailVerified || !activeWorkspaceId) {
@@ -272,6 +443,7 @@ export default function App() {
       return;
     }
 
+    localStorage.setItem(`gw_active_ws_${user.uid}_${activeMode}`, activeWorkspaceId);
     localStorage.setItem(`gw_active_ws_${user.uid}`, activeWorkspaceId);
 
     const wsPath = `workspaces/${activeWorkspaceId}`;
@@ -359,6 +531,10 @@ export default function App() {
           proposalsRejected: m.proposalsRejected,
           reviewsCast: m.reviewsCast,
           weightedImpact: m.weightedImpact,
+          instructorFinalMark: m.instructorFinalMark,
+          instructorFeedback: m.instructorFeedback,
+          gradedBy: m.gradedBy,
+          gradedAt: m.gradedAt,
         })),
     [members],
   );
@@ -380,9 +556,47 @@ export default function App() {
     );
   }, [activeWorkspace, memberInputs]);
 
+  // Isolate workspaces strictly by active role mode (never mix enrolled student workspaces into Teacher mode or vice versa)
+  const visibleWorkspaces = useMemo(() => {
+    if (!user) return [];
+    const roleMap = new Map(memberships.map((m) => [m.workspaceId, m.teamRole]));
+    return workspaces.filter((ws) => {
+      const role = roleMap.get(ws.id);
+      if (activeMode === 'instructor') {
+        return role ? role === 'instructor' : ws.instructorId === user.uid;
+      }
+      return role !== 'instructor';
+    });
+  }, [workspaces, memberships, activeMode, user]);
+
+  useEffect(() => {
+    if (loadingWorkspaces || !user) return;
+    if (visibleWorkspaces.length === 0) {
+      if (activeWorkspaceId !== null) setActiveWorkspaceId(null);
+      return;
+    }
+    if (!activeWorkspaceId || !visibleWorkspaces.some((w) => w.id === activeWorkspaceId)) {
+      const savedModeId = localStorage.getItem(`gw_active_ws_${user.uid}_${activeMode}`);
+      const next =
+        savedModeId && visibleWorkspaces.some((w) => w.id === savedModeId)
+          ? savedModeId
+          : visibleWorkspaces[0].id;
+      setActiveWorkspaceId(next);
+    }
+  }, [loadingWorkspaces, user?.uid, activeMode, visibleWorkspaces, activeWorkspaceId]);
+
   const pendingCount = proposals.filter((p) => p.status === 'pending').length;
+  const activeMembershipRole = activeWorkspace
+    ? memberships.find((m) => m.workspaceId === activeWorkspace.id)?.teamRole
+    : undefined;
   const isInstructor = Boolean(
-    activeWorkspace && user && (activeWorkspace.instructorId === user.uid || isGlobalAdmin),
+    activeWorkspace &&
+      user &&
+      (activeMembershipRole === 'instructor' ||
+        (activeMembershipRole !== 'member' &&
+          activeMembershipRole !== 'lead' &&
+          activeWorkspace.instructorId === user.uid) ||
+        isGlobalAdmin),
   );
   // In Student Mode, instructors experience the authentic learner/team-member view
   const effectiveIsInstructor = activeMode === 'instructor' && isInstructor;
@@ -398,7 +612,8 @@ export default function App() {
 
   const refreshWorkspacesAndSelect = async (newId: string) => {
     if (!user) return;
-    const { workspaces: list } = await fetchUserWorkspaces(user.uid);
+    const { memberships: memList, workspaces: list } = await fetchUserWorkspaces(user.uid);
+    setMemberships(memList);
     setWorkspaces(list);
     setActiveWorkspaceId(newId);
     setActiveView('overview');
@@ -455,19 +670,27 @@ export default function App() {
       rawCode,
       userId: user.uid,
       displayName: profile?.displayName || user.displayName || 'Student',
+      email: user.email || profile?.email || '',
       avatarUrl: user.photoURL || '',
     });
     if (res.roleApplied === 'instructor') {
       await refreshProfile();
       await setUserRoleMode('instructor', { markSelected: true, elevateRole: false }).catch(() => undefined);
     }
-    const [{ workspaces: nextWs }, nextClasses] = await Promise.all([
-      fetchUserWorkspaces(user.uid).catch(() => ({ workspaces: [] as Workspace[] })),
+    const [{ memberships: nextMem, workspaces: nextWs }, nextClasses] = await Promise.all([
+      fetchUserWorkspaces(user.uid).catch(() => ({
+        memberships: [] as UserMembership[],
+        workspaces: [] as Workspace[],
+      })),
       fetchUserClasses(user.uid).catch(() => [] as ClassRecord[]),
     ]);
+    setMemberships(nextMem);
     setWorkspaces(nextWs);
     setClasses(nextClasses);
-    if (res.classId) {
+    if (res.kind === 'join_request') {
+      setSelectedClassId(null);
+      setActiveView('classes');
+    } else if (res.classId) {
       setSelectedClassId(res.classId);
       setActiveView('classes');
     } else if (res.workspaceId) {
@@ -488,6 +711,7 @@ export default function App() {
     rationale: string;
     proposedContent: string;
     complexityWeight: number;
+    isFinalSubmission: boolean;
     attachments: PendingAttachmentInput[];
   }) => {
     if (!user || !activeWorkspace) return;
@@ -510,7 +734,11 @@ export default function App() {
       payload.attachments.length > 0
         ? ` with ${payload.attachments.length} document${payload.attachments.length === 1 ? '' : 's'}`
         : '';
-    showToast(`Proposal submitted${docNote} and team notified for peer review.`);
+    showToast(
+      payload.isFinalSubmission
+        ? `Final submission sent${docNote}. Teammates and your instructor were notified.`
+        : `Proposal submitted${docNote} and team notified for peer review.`,
+    );
   };
 
   const handleVote = async (proposal: Proposal, decision: VoteDecision, comment: string) => {
@@ -583,6 +811,44 @@ export default function App() {
     );
   };
 
+  const handleSaveFinalMarks = async (
+    grades: Array<{ uid: string; displayName: string; finalMark: number; feedback?: string }>,
+  ) => {
+    if (!user || !activeWorkspace || !effectiveIsInstructor) return;
+    await saveInstructorStudentGrades({
+      workspaceId: activeWorkspace.id,
+      maxMarks: activeWorkspace.maxMarks,
+      instructorUid: user.uid,
+      instructorName: profile?.displayName || user.displayName || 'Instructor',
+      grades,
+    });
+    showToast('Official student final marks published by teacher.');
+  };
+
+  const handleGradeSingleStudent = async (
+    studentUid: string,
+    studentName: string,
+    finalMark: number,
+    feedback?: string,
+  ) => {
+    if (!user || !activeWorkspace || !effectiveIsInstructor) return;
+    await saveInstructorStudentGrades({
+      workspaceId: activeWorkspace.id,
+      maxMarks: activeWorkspace.maxMarks,
+      instructorUid: user.uid,
+      instructorName: profile?.displayName || user.displayName || 'Instructor',
+      grades: [
+        {
+          uid: studentUid,
+          displayName: studentName,
+          finalMark,
+          feedback,
+        },
+      ],
+    });
+    showToast(`Saved official mark (${finalMark.toFixed(1)} / ${activeWorkspace.maxMarks}) for ${studentName}.`);
+  };
+
   if (!authReady) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-[#0a0a0b] text-slate-500">
@@ -603,11 +869,13 @@ export default function App() {
     setProposalModalState({ open: false, element: null });
     setWorkspaceModalOpen(false);
     setNotifOpen(false);
+    setSelectedProposalId(null);
+    setSelectedClassId(null);
     await setUserRoleMode(mode, { markSelected: true, elevateRole: mode === 'instructor' });
     showToast(
       mode === 'instructor'
-        ? 'Instructor mode active — create classes, manage rubrics, and grade teams.'
-        : 'Student mode active — join classes, submit proposals, and review peers.',
+        ? 'Instructor mode active — showing only classes and teams you teach.'
+        : 'Student mode active — showing only classes and teams you joined.',
     );
   };
 
@@ -618,6 +886,61 @@ export default function App() {
   const navItems = activeMode === 'instructor' ? TEACHER_NAV_ITEMS : STUDENT_NAV_ITEMS;
   const activeNavLabel = navItems.find((n) => n.id === activeView)?.label || navItems[0].label;
   const needsMyVoteCount = proposals.filter((p) => p.status === 'pending' && p.proposerId !== user.uid).length;
+
+  const taughtClassesList = classes.filter((c) => c.instructorId === user.uid);
+  const pendingApprovalClasses = taughtClassesList
+    .map((cls) => ({
+      cls,
+      requests: pendingRequestsByClassId[cls.id] || [],
+    }))
+    .filter((entry) => entry.requests.length > 0);
+  const totalPendingApprovals = pendingApprovalClasses.reduce(
+    (sum, entry) => sum + entry.requests.length,
+    0,
+  );
+  const modeUserNotifications = userNotifications.filter((n) => n.targetMode === activeMode);
+  const unreadModeNotifCount = modeUserNotifications.filter((n) => !n.read).length;
+
+  const approachingDeadlines =
+    activeMode === 'student'
+      ? [
+          ...enrolledStudentClasses
+            .filter((c) => Boolean(c.formationDeadline))
+            .map((c) => {
+              const countdown = formatDeadlineCountdown(c.formationDeadline, nowMs);
+              return countdown && !countdown.isExpired && countdown.isUrgent
+                ? {
+                    id: `dl-cls-${c.id}`,
+                    title: `${c.className} final deadline`,
+                    dateStr: c.formationDeadline,
+                    countdown,
+                    classId: c.id,
+                  }
+                : null;
+            }),
+          ...studentTasks
+            .filter((t) => Boolean(t.dueDate))
+            .map((t) => {
+              const countdown = formatDeadlineCountdown(t.dueDate, nowMs);
+              return countdown && !countdown.isExpired && countdown.isUrgent
+                ? {
+                    id: `dl-task-${t.id}`,
+                    title: `${t.className}: ${t.title}`,
+                    dateStr: t.dueDate,
+                    countdown,
+                    classId: t.classId,
+                  }
+                : null;
+            }),
+        ]
+          .filter((x): x is NonNullable<typeof x> => x !== null)
+          .sort((a, b) => a.countdown.targetMs - b.countdown.targetMs)
+      : [];
+
+  const headerNotifBadgeCount =
+    activeMode === 'instructor'
+      ? totalPendingApprovals + unreadModeNotifCount
+      : unreadModeNotifCount + approachingDeadlines.length;
 
   return (
     <div className="min-h-screen flex bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-slate-100">
@@ -647,25 +970,30 @@ export default function App() {
           </button>
         </div>
 
-        {/* Workspace Switcher */}
+        {/* Workspace Switcher (isolated by active role mode) */}
         <div className="p-4 border-b border-slate-200 dark:border-[#2a2a2d] space-y-2">
           <label className="block text-[11px] font-mono text-slate-500 dark:text-slate-400">
-            Active Workspace
+            {activeMode === 'instructor' ? 'Teaching Workspace' : 'Enrolled Workspace'}
           </label>
-          {workspaces.length > 0 ? (
+          {visibleWorkspaces.length > 0 ? (
             <select
               value={activeWorkspaceId || ''}
-              onChange={(e) => setActiveWorkspaceId(e.target.value)}
+              onChange={(e) => {
+                setSelectedProposalId(null);
+                setActiveWorkspaceId(e.target.value);
+              }}
               className="w-full px-2.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
             >
-              {workspaces.map((ws) => (
+              {visibleWorkspaces.map((ws) => (
                 <option key={ws.id} value={ws.id}>
                   {ws.courseCode} · {ws.title}
                 </option>
               ))}
             </select>
           ) : (
-            <p className="text-xs text-slate-500">No workspace selected</p>
+            <p className="text-xs text-slate-500">
+              {activeMode === 'instructor' ? 'No teaching workspaces yet' : 'No joined workspaces yet'}
+            </p>
           )}
           <div className="pt-1">
             {activeMode === 'instructor' ? (
@@ -707,18 +1035,23 @@ export default function App() {
                   ? 'text-amber-500'
                   : 'text-emerald-500';
             const badgeCount =
-              item.id === 'proposals'
-                ? activeMode === 'instructor'
-                  ? pendingCount
-                  : myTeamRole === 'instructor'
-                    ? 0
-                    : needsMyVoteCount
-                : 0;
+              item.id === 'classes' && activeMode === 'instructor'
+                ? totalPendingApprovals
+                : item.id === 'proposals'
+                  ? activeMode === 'instructor'
+                    ? pendingCount
+                    : myTeamRole === 'instructor'
+                      ? 0
+                      : needsMyVoteCount
+                  : 0;
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => {
+                  if (item.id === 'classes') {
+                    setInitialClassDetailTab('teams');
+                  }
                   setActiveView(item.id);
                   setMobileMenuOpen(false);
                 }}
@@ -862,40 +1195,206 @@ export default function App() {
               </button>
             )}
 
-            {activeWorkspace && (
-              <>
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() => setNotifOpen((prev) => !prev)}
-                    aria-label="Team notifications"
-                    className="w-9 h-9 inline-flex items-center justify-center rounded-full border border-slate-200 dark:border-[#2a2a2d] dark:bg-[#141416] text-slate-600 dark:text-[#b8b8bb] hover:bg-slate-100 dark:hover:bg-[#1c1c1f] transition-colors cursor-pointer relative"
+            {/* Top-bar Notification Button (identically aligned across Teacher and Student modes) */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setNotifOpen((prev) => !prev)}
+                aria-label={activeMode === 'instructor' ? 'Instructor notifications' : 'Student notifications'}
+                className="w-9 h-9 inline-flex items-center justify-center rounded-full border border-slate-200 dark:border-[#2a2a2d] dark:bg-[#141416] text-slate-600 dark:text-[#b8b8bb] hover:bg-slate-100 dark:hover:bg-[#1c1c1f] transition-colors cursor-pointer relative"
+              >
+                <Bell className="w-4 h-4" />
+                {headerNotifBadgeCount > 0 && (
+                  <span
+                    className={`absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-mono font-bold flex items-center justify-center tabular-nums shadow-sm ${
+                      activeMode === 'instructor'
+                        ? 'bg-sky-500 text-slate-950'
+                        : 'bg-emerald-500 text-slate-950'
+                    }`}
                   >
-                    <Bell className="w-4 h-4" />
-                    {notifications.length > 0 && (
-                      <span className="sr-only">{notifications.length} notifications</span>
-                    )}
-                  </button>
+                    {headerNotifBadgeCount > 99 ? '99+' : headerNotifBadgeCount}
+                  </span>
+                )}
+              </button>
 
-                  {notifOpen && (
-                    <div className="absolute right-0 mt-2 w-80 rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] shadow-xl p-4 z-50">
-                      <div className="flex items-center justify-between mb-3">
-                        <span className="text-xs font-semibold text-slate-900 dark:text-white">
-                          Team Activity
-                        </span>
+              {notifOpen && (
+                <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] shadow-xl p-4 z-50">
+                  <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-[#222226]">
+                    <span className="text-xs font-semibold text-slate-900 dark:text-white">
+                      {activeMode === 'instructor' ? 'Instructor Notifications' : 'Student Notifications'}
+                    </span>
+                    <div className="flex items-center gap-3">
+                      {unreadModeNotifCount > 0 && (
                         <button
                           type="button"
-                          onClick={() => setNotifOpen(false)}
-                          className="text-xs text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                          onClick={() => void markAllUserNotificationsRead(user.uid, modeUserNotifications)}
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-600 dark:text-sky-400 hover:underline cursor-pointer"
                         >
-                          Close
+                          <CheckCheck className="w-3 h-3" />
+                          Mark all read
                         </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setNotifOpen(false)}
+                        className="text-xs text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
+                      >
+                        Close
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="max-h-96 overflow-y-auto divide-y divide-slate-100 dark:divide-[#202023]/80">
+                    {/* Instructor Pending Class Approvals Summary */}
+                    {activeMode === 'instructor' && pendingApprovalClasses.length > 0 && (
+                      <div className="py-2.5 space-y-1.5">
+                        <p className="text-[11px] font-mono uppercase tracking-wider text-sky-600 dark:text-sky-400 flex items-center gap-1.5">
+                          <UserCheck className="w-3.5 h-3.5" />
+                          {totalPendingApprovals} Student{totalPendingApprovals === 1 ? '' : 's'} Waiting Approval
+                        </p>
+                        {pendingApprovalClasses.map(({ cls, requests }) => (
+                          <button
+                            key={cls.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedClassId(cls.id);
+                              setInitialClassDetailTab('students');
+                              setActiveView('classes');
+                              setNotifOpen(false);
+                            }}
+                            className="w-full text-left px-2.5 py-2 rounded-lg bg-sky-500/8 hover:bg-sky-500/15 border border-sky-500/20 transition-colors cursor-pointer flex items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                                {cls.className}
+                              </p>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                {requests.slice(0, 2).map((r) => r.displayName).join(', ')}
+                                {requests.length > 2 ? ` +${requests.length - 2} more` : ''}
+                              </p>
+                            </div>
+                            <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300 shrink-0">
+                              {requests.length}
+                            </span>
+                          </button>
+                        ))}
                       </div>
-                      {notifications.length === 0 ? (
-                        <p className="text-xs text-slate-500 py-4 text-center">No recent activity.</p>
-                      ) : (
-                        <div className="divide-y divide-slate-100 dark:divide-[#202023]/80 max-h-72 overflow-y-auto">
-                          {notifications.map((n) => (
+                    )}
+
+                    {/* Student Approaching Deadline Reminders */}
+                    {activeMode === 'student' && approachingDeadlines.length > 0 && (
+                      <div className="py-2.5 space-y-1.5">
+                        <p className="text-[11px] font-mono uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
+                          <Clock className="w-3.5 h-3.5" />
+                          Deadline Reminders
+                        </p>
+                        {approachingDeadlines.map((dl) => (
+                          <button
+                            key={dl.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedClassId(dl.classId);
+                              setInitialClassDetailTab('tasks');
+                              setActiveView('classes');
+                              setNotifOpen(false);
+                            }}
+                            className="w-full text-left px-2.5 py-2 rounded-lg bg-amber-500/8 hover:bg-amber-500/15 border border-amber-500/20 transition-colors cursor-pointer flex items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-xs font-medium text-slate-900 dark:text-white truncate">
+                                {dl.title}
+                              </p>
+                              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                                Final date: {dl.dateStr}
+                              </p>
+                            </div>
+                            <span className="font-mono text-[11px] font-semibold text-amber-600 dark:text-amber-300 shrink-0">
+                              {dl.countdown.shortLabel}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Mode-isolated Direct Notifications */}
+                    {modeUserNotifications.length === 0 && notifications.length === 0 ? (
+                      <p className="text-xs text-slate-500 py-5 text-center">
+                        {activeMode === 'instructor' && totalPendingApprovals > 0
+                          ? 'No extra submission alerts yet.'
+                          : activeMode === 'student' && approachingDeadlines.length > 0
+                            ? 'No extra course notifications yet.'
+                            : 'No recent notifications.'}
+                      </p>
+                    ) : (
+                      <>
+                        {modeUserNotifications.map((n) => (
+                          <button
+                            key={n.id}
+                            type="button"
+                            onClick={() => {
+                              if (!n.read) {
+                                void markSingleNotificationRead(user.uid, n.id);
+                              }
+                              if (n.type === 'join_request' && n.classId) {
+                                setSelectedClassId(n.classId);
+                                setInitialClassDetailTab('students');
+                                setActiveView('classes');
+                              } else if (n.type === 'task_assigned' && n.classId) {
+                                setSelectedClassId(n.classId);
+                                setInitialClassDetailTab('tasks');
+                                setActiveView('classes');
+                              } else if ((n.type === 'class_approved' || n.type === 'class_rejected') && n.classId) {
+                                if (n.type === 'class_approved') {
+                                  void refreshClasses(n.classId);
+                                  setSelectedClassId(n.classId);
+                                } else {
+                                  setSelectedClassId(null);
+                                }
+                                setInitialClassDetailTab('teams');
+                                setActiveView('classes');
+                              } else if (n.type === 'grade_published') {
+                                if (n.workspaceId) setActiveWorkspaceId(n.workspaceId);
+                                setActiveView('assessment');
+                              } else if (n.proposalId) {
+                                if (n.workspaceId) setActiveWorkspaceId(n.workspaceId);
+                                setSelectedProposalId(n.proposalId);
+                                setActiveView('proposals');
+                              }
+                              setNotifOpen(false);
+                            }}
+                            className={`w-full text-left py-2.5 px-1.5 hover:bg-slate-50 dark:hover:bg-[#1c1c1f]/40 transition-colors cursor-pointer flex items-start gap-2 ${
+                              !n.read ? 'bg-slate-50/70 dark:bg-[#19191d]/50' : ''
+                            }`}
+                          >
+                            <span
+                              className={`mt-1.5 w-1.5 h-1.5 rounded-full shrink-0 ${
+                                n.read
+                                  ? 'bg-transparent'
+                                  : activeMode === 'instructor'
+                                    ? 'bg-sky-500'
+                                    : 'bg-emerald-500'
+                              }`}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                                  {n.title}
+                                </p>
+                                {n.type === 'final_submitted' && (
+                                  <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 text-[10px] font-mono font-semibold shrink-0">
+                                    FINAL
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-snug">
+                                {n.message}
+                              </p>
+                            </div>
+                          </button>
+                        ))}
+
+                        {activeWorkspace &&
+                          notifications.map((n) => (
                             <button
                               key={n.id}
                               type="button"
@@ -906,7 +1405,7 @@ export default function App() {
                                 }
                                 setNotifOpen(false);
                               }}
-                              className="w-full text-left py-2.5 hover:bg-slate-50 dark:hover:bg-[#1c1c1f]/40 transition-colors cursor-pointer"
+                              className="w-full text-left py-2.5 px-1.5 hover:bg-slate-50 dark:hover:bg-[#1c1c1f]/40 transition-colors cursor-pointer"
                             >
                               <p className="text-xs font-medium text-slate-900 dark:text-slate-100">
                                 {n.actorName}
@@ -916,23 +1415,22 @@ export default function App() {
                               </p>
                             </button>
                           ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
+                      </>
+                    )}
+                  </div>
                 </div>
+              )}
+            </div>
 
-                {activeMode === 'student' && myTeamRole !== 'instructor' && (
-                  <button
-                    type="button"
-                    onClick={() => setProposalModalState({ open: true, element: null })}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-full text-[#0a0a0b] bg-emerald-500 hover:bg-emerald-400 transition-all cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Proposal</span>
-                  </button>
-                )}
-              </>
+            {activeWorkspace && activeMode === 'student' && myTeamRole !== 'instructor' && (
+              <button
+                type="button"
+                onClick={() => setProposalModalState({ open: true, element: null })}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-full text-[#0a0a0b] bg-emerald-500 hover:bg-emerald-400 transition-all cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Proposal</span>
+              </button>
             )}
           </div>
         </header>
@@ -972,10 +1470,17 @@ export default function App() {
               onSwitchToInstructor={() => handleModeSwitch('instructor')}
               classes={classes}
               selectedClassId={selectedClassId}
-              onSelectClass={setSelectedClassId}
+              initialDetailTab={initialClassDetailTab}
+              pendingRequestsByClassId={pendingRequestsByClassId}
+              studentJoinRequests={studentJoinRequests}
+              onSelectClass={(id) => {
+                setInitialClassDetailTab('teams');
+                setSelectedClassId(id);
+              }}
               onRefreshClasses={refreshClasses}
               onOpenWorkspace={(wsId, meta) => void handleOpenTeamWorkspace(wsId, meta)}
               onOpenJoinCode={() => setWorkspaceModalOpen('join')}
+              onSubmitJoinCode={handleJoinWorkspace}
               onToast={showToast}
             />
           ) : !activeWorkspace ? (
@@ -1027,6 +1532,7 @@ export default function App() {
             <OverviewView
               workspace={activeWorkspace}
               classes={classes}
+              studentTasks={studentTasks}
               report={liveReport}
               proposals={proposals}
               elements={elements}
@@ -1045,6 +1551,9 @@ export default function App() {
           ) : activeView === 'proposals' ? (
             <ProposalsView
               workspaceId={activeWorkspace.id}
+              workspaceDescription={activeWorkspace.description}
+              maxMarks={activeWorkspace.maxMarks}
+              gradedMembers={liveReport.members}
               currentUid={user.uid}
               isInstructor={effectiveIsInstructor}
               proposals={proposals}
@@ -1053,6 +1562,7 @@ export default function App() {
               onSelectProposal={setSelectedProposalId}
               onVote={handleVote}
               onInstructorResolve={handleInstructorResolve}
+              onGradeStudent={handleGradeSingleStudent}
               onOpenNewProposal={(el) => {
                 if (activeMode !== 'instructor' && myTeamRole !== 'instructor') {
                   setProposalModalState({ open: true, element: el || null });
@@ -1067,6 +1577,7 @@ export default function App() {
               memberInputs={memberInputs}
               isInstructor={effectiveIsInstructor}
               onSaveRubric={handleSaveRubric}
+              onSaveFinalMarks={handleSaveFinalMarks}
             />
           ) : activeView === 'leaderboard' ? (
             <LeaderboardView

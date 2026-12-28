@@ -1,18 +1,26 @@
 import {
+  ArrowDownAZ,
   ArrowLeft,
   ArrowRight,
+  Check,
   CheckCircle2,
   ClipboardList,
+  Clock,
   Copy,
+  FileSpreadsheet,
   Link2,
   Lock,
   Plus,
   Settings2,
+  Shuffle,
+  Sparkles,
   Trash2,
   Unlock,
+  UploadCloud,
+  UserCheck,
   Users,
-  Wand2,
   X,
+  XCircle,
 } from 'lucide-react';
 import {
   collection,
@@ -21,9 +29,10 @@ import {
   orderBy,
   query,
 } from 'firebase/firestore';
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { computeAutoAssignPlan, type AutoAssignTeamOutput } from '../lib/autoAssign.ts';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { computeAutoAssignPlan, type AutoAssignTeamOutput, type GroupingMethod } from '../lib/autoAssign.ts';
 import {
+  approveClassJoinRequestsBatch,
   createClass,
   createClassTask,
   createClassTeam,
@@ -31,17 +40,21 @@ import {
   executeAutoAssign,
   joinClassTeamTransactional,
   leaveClass,
+  rejectClassJoinRequest,
   toggleTeamLock,
   updateClassRules,
 } from '../lib/classroomService.ts';
 import { db } from '../lib/firebase.ts';
 import { handleFirestoreError, OperationType } from '../lib/firestoreErrors.ts';
+import { formatDeadlineCountdown, parseDeadlineEndMs } from '../lib/notificationService.ts';
 import type {
   ClassEnrollment,
+  ClassJoinRequest,
   ClassRecord,
   ClassTask,
   ClassTeam,
   RemainderMode,
+  UserClassJoinRequest,
 } from '../lib/types.ts';
 import { Avatar } from './Avatar.tsx';
 
@@ -55,11 +68,78 @@ interface ClassesViewProps {
   onSwitchToInstructor: () => Promise<void>;
   classes: ClassRecord[];
   selectedClassId: string | null;
+  initialDetailTab?: 'teams' | 'students' | 'tasks';
+  pendingRequestsByClassId?: Record<string, ClassJoinRequest[]>;
+  studentJoinRequests?: UserClassJoinRequest[];
   onSelectClass: (classId: string | null) => void;
   onRefreshClasses: (selectId?: string) => Promise<void>;
   onOpenWorkspace: (workspaceId: string, meta?: { title: string; courseCode: string }) => void;
   onOpenJoinCode: () => void;
+  onSubmitJoinCode?: (code: string) => Promise<void>;
   onToast: (msg: string) => void;
+}
+
+interface RosterCsvEntry {
+  name: string;
+  email: string;
+}
+
+function splitCsvLine(line: string, delimiter: string): string[] {
+  const cells: string[] = [];
+  let current = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === delimiter && !inQuotes) {
+      cells.push(current.trim());
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  cells.push(current.trim());
+  return cells;
+}
+
+function parseRosterCsvText(rawText: string): RosterCsvEntry[] {
+  const lines = rawText
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (lines.length === 0) return [];
+
+  const entries: RosterCsvEntry[] = [];
+  const seenEmails = new Set<string>();
+
+  for (let idx = 0; idx < lines.length; idx += 1) {
+    const line = lines[idx];
+    const delimiter = line.includes('\t') ? '\t' : line.includes(';') ? ';' : ',';
+    const parts = splitCsvLine(line, delimiter).filter(Boolean);
+    if (parts.length < 2) continue;
+
+    // Detect email column automatically
+    const emailIdx = parts.findIndex((p) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p));
+    if (emailIdx === -1) {
+      // Skip header row gracefully
+      continue;
+    }
+    const email = parts[emailIdx].trim();
+    const nameParts = parts.filter((_, i) => i !== emailIdx);
+    const name = nameParts.join(' ').trim() || email.split('@')[0];
+    const normalizedEmail = email.toLowerCase();
+    if (!seenEmails.has(normalizedEmail)) {
+      seenEmails.add(normalizedEmail);
+      entries.push({ name: name.slice(0, 120), email: email.slice(0, 160) });
+    }
+  }
+  return entries.slice(0, 250);
 }
 
 const CLASS_BANNERS = [
@@ -89,13 +169,20 @@ export function ClassesView({
   onSwitchToInstructor,
   classes,
   selectedClassId,
+  initialDetailTab,
+  pendingRequestsByClassId = {},
+  studentJoinRequests = [],
   onSelectClass,
   onRefreshClasses,
   onOpenWorkspace,
   onOpenJoinCode,
+  onSubmitJoinCode,
   onToast,
 }: ClassesViewProps) {
-  const [detailTab, setDetailTab] = useState<'teams' | 'students' | 'tasks'>('teams');
+  const [detailTab, setDetailTab] = useState<'teams' | 'students' | 'tasks'>(initialDetailTab || 'teams');
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [inlineJoinCode, setInlineJoinCode] = useState('');
+  const [joiningInline, setJoiningInline] = useState(false);
 
   // Create Class Modal
   const [showCreateClass, setShowCreateClass] = useState(false);
@@ -121,6 +208,16 @@ export function ClassesView({
   const [enrollments, setEnrollments] = useState<ClassEnrollment[]>([]);
   const [teams, setTeams] = useState<ClassTeam[]>([]);
   const [tasks, setTasks] = useState<ClassTask[]>([]);
+  const [classJoinRequests, setClassJoinRequests] = useState<ClassJoinRequest[]>([]);
+
+  // AI Roster Verification & Auto-Approval state
+  const [rosterCsvText, setRosterCsvText] = useState('');
+  const [rosterFileName, setRosterFileName] = useState<string | null>(null);
+  const [aiAutoControl, setAiAutoControl] = useState(false);
+  const [aiVerifying, setAiVerifying] = useState(false);
+  const [aiVerifyReport, setAiVerifyReport] = useState<string | null>(null);
+  const rosterFileInputRef = useRef<HTMLInputElement | null>(null);
+  const autoCheckedKeyRef = useRef<string>('');
 
   // Modals inside Class Detail
   const [showCreateTeam, setShowCreateTeam] = useState(false);
@@ -140,9 +237,24 @@ export function ClassesView({
   const [taskMarks, setTaskMarks] = useState(50);
   const [taskDue, setTaskDue] = useState('');
 
-  const [autoAssignPlan, setAutoAssignPlan] = useState<AutoAssignTeamOutput[] | null>(null);
-  const [lockAfterAssign, setLockAfterAssign] = useState(true);
+  const [showAutoGroupModal, setShowAutoGroupModal] = useState(false);
+  const [autoGroupSize, setAutoGroupSize] = useState(3);
+  const [groupingMethod, setGroupingMethod] = useState<GroupingMethod>('random');
+  const [fillExistingOpenTeams, setFillExistingOpenTeams] = useState(true);
+  const [autoGroupShuffleSeed, setAutoGroupShuffleSeed] = useState(0);
+  const [lockAfterAssign, setLockAfterAssign] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (initialDetailTab) {
+      setDetailTab(initialDetailTab);
+    }
+  }, [initialDetailTab, selectedClassId]);
 
   const copyText = async (text: string, key: string, label = 'Copied to clipboard.') => {
     try {
@@ -160,6 +272,9 @@ export function ClassesView({
       setEnrollments([]);
       setTeams([]);
       setTasks([]);
+      setClassJoinRequests([]);
+      setAiVerifyReport(null);
+      setShowAutoGroupModal(false);
       return;
     }
 
@@ -179,12 +294,176 @@ export function ClassesView({
       (s) => setTasks(s.docs.map((d) => d.data() as ClassTask)),
       (e) => handleFirestoreError(e, OperationType.LIST, `${base}/tasks`),
     );
+    let u4: (() => void) | undefined;
+    if (isClassOwner) {
+      u4 = onSnapshot(
+        query(collection(db, `${base}/joinRequests`), orderBy('createdAt', 'desc'), limit(100)),
+        (s) => setClassJoinRequests(s.docs.map((d) => d.data() as ClassJoinRequest)),
+        (e) => handleFirestoreError(e, OperationType.LIST, `${base}/joinRequests`),
+      );
+    } else {
+      setClassJoinRequests([]);
+    }
     return () => {
       u1();
       u2();
       u3();
+      if (u4) u4();
     };
-  }, [activeClass?.id]);
+  }, [activeClass?.id, isClassOwner]);
+
+  const pendingJoinRequests = useMemo(
+    () => classJoinRequests.filter((r) => r.status === 'pending'),
+    [classJoinRequests],
+  );
+  const parsedRosterEntries = useMemo(() => parseRosterCsvText(rosterCsvText), [rosterCsvText]);
+
+  const handleRosterFileUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      setRosterCsvText(text);
+      setRosterFileName(file.name);
+      setAiVerifyReport(null);
+      autoCheckedKeyRef.current = '';
+    } catch {
+      onToast(`Unable to read ${file.name}.`);
+    }
+    e.target.value = '';
+  };
+
+  const handleApproveAllRequests = async () => {
+    if (!activeClass || pendingJoinRequests.length === 0) return;
+    setBusy(true);
+    try {
+      const count = await approveClassJoinRequestsBatch({
+        classId: activeClass.id,
+        className: activeClass.className,
+        classCode: activeClass.classCode,
+        instructorUid: currentUid,
+        instructorName: displayName,
+        requests: pendingJoinRequests,
+        approvedBy: 'instructor',
+      });
+      await onRefreshClasses(activeClass.id);
+      onToast(`Approved ${count} waiting student${count === 1 ? '' : 's'} into ${activeClass.className}.`);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Unable to approve all students.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleApproveOneRequest = async (req: ClassJoinRequest) => {
+    if (!activeClass) return;
+    setBusy(true);
+    try {
+      await approveClassJoinRequestsBatch({
+        classId: activeClass.id,
+        className: activeClass.className,
+        classCode: activeClass.classCode,
+        instructorUid: currentUid,
+        instructorName: displayName,
+        requests: [req],
+        approvedBy: 'instructor',
+      });
+      await onRefreshClasses(activeClass.id);
+      onToast(`Approved ${req.displayName} for ${activeClass.className}.`);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Unable to approve student.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRejectOneRequest = async (req: ClassJoinRequest) => {
+    if (!activeClass) return;
+    setBusy(true);
+    try {
+      await rejectClassJoinRequest({
+        classId: activeClass.id,
+        className: activeClass.className,
+        instructorName: displayName,
+        request: req,
+      });
+      onToast(`Declined join request from ${req.displayName}.`);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Unable to decline request.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRunAiRosterVerify = async () => {
+    if (!activeClass || parsedRosterEntries.length === 0 || pendingJoinRequests.length === 0) return;
+    setAiVerifying(true);
+    setAiVerifyReport(null);
+    try {
+      const res = await fetch('/api/ai/verify-roster', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          roster: parsedRosterEntries,
+          pendingRequests: pendingJoinRequests.map((r) => ({
+            userId: r.userId,
+            displayName: r.displayName,
+            email: r.email,
+          })),
+        }),
+      });
+      const payload = await res.json();
+      if (!res.ok) {
+        throw new Error(payload?.error || 'AI roster verification failed.');
+      }
+      const matchIds = new Set<string>((payload.matches || []).map((m: { userId: string }) => m.userId));
+      const matchedRequests = pendingJoinRequests.filter((r) => matchIds.has(r.userId));
+
+      if (matchedRequests.length > 0) {
+        await approveClassJoinRequestsBatch({
+          classId: activeClass.id,
+          className: activeClass.className,
+          classCode: activeClass.classCode,
+          instructorUid: currentUid,
+          instructorName: displayName,
+          requests: matchedRequests,
+          approvedBy: 'ai_auto',
+        });
+        await onRefreshClasses(activeClass.id);
+        const msg = `AI verified and auto-approved ${matchedRequests.length} student${matchedRequests.length === 1 ? '' : 's'} against the uploaded roster.`;
+        setAiVerifyReport(msg);
+        onToast(msg);
+      } else {
+        setAiVerifyReport(
+          payload.summary || 'AI found no pending join requests matching the uploaded roster CSV.',
+        );
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to run AI roster verification.';
+      setAiVerifyReport(msg);
+      onToast(msg);
+    } finally {
+      setAiVerifying(false);
+    }
+  };
+
+  // Automatic full-control AI mode when instructor enables AI Auto-Control with a loaded roster
+  useEffect(() => {
+    if (
+      !isClassInstructor ||
+      !activeClass ||
+      !aiAutoControl ||
+      aiVerifying ||
+      parsedRosterEntries.length === 0 ||
+      pendingJoinRequests.length === 0
+    ) {
+      return;
+    }
+    const batchKey = `${activeClass.id}:${pendingJoinRequests.map((r) => r.userId).join(',')}:${parsedRosterEntries.length}`;
+    if (autoCheckedKeyRef.current === batchKey) return;
+    autoCheckedKeyRef.current = batchKey;
+    void handleRunAiRosterVerify();
+  }, [isClassInstructor, activeClass?.id, aiAutoControl, aiVerifying, parsedRosterEntries.length, pendingJoinRequests]);
 
   const myEnrollment = useMemo(
     () => enrollments.find((e) => e.userId === currentUid) || null,
@@ -270,8 +549,8 @@ export function ClassesView({
     }
   };
 
-  const handleOpenAutoAssign = () => {
-    if (!activeClass) return;
+  const autoAssignPlan: AutoAssignTeamOutput[] = useMemo(() => {
+    if (!showAutoGroupModal || !activeClass || unassignedStudents.length === 0) return [];
     const membersByTeam = new Map<string, string[]>();
     for (const enr of enrollments) {
       if (enr.teamId) {
@@ -280,7 +559,9 @@ export function ClassesView({
         membersByTeam.set(enr.teamId, list);
       }
     }
-    const plan = computeAutoAssignPlan({
+    const cleanGroupSize = Math.max(2, Math.min(20, Math.floor(autoGroupSize || 2)));
+    const effectiveCap = Math.max(cleanGroupSize, activeClass.maxGroupSize);
+    return computeAutoAssignPlan({
       existingTeams: teams.map((t) => ({
         id: t.id,
         teamName: t.teamName,
@@ -293,19 +574,40 @@ export function ClassesView({
         displayName: s.displayName,
         avatarUrl: s.avatarUrl,
       })),
-      targetSize: activeClass.targetGroupSize,
-      maxSize: activeClass.maxGroupSize,
-      remainderMode: activeClass.remainderMode,
+      targetSize: cleanGroupSize,
+      maxSize: effectiveCap,
+      remainderMode: 'spread',
+      groupingMethod,
+      fillExistingOpenTeams,
     });
-    if (plan.length === 0) {
-      onToast('No unassigned students to place right now.');
+    // autoGroupShuffleSeed intentionally triggers fresh random shuffles on demand
+  }, [
+    showAutoGroupModal,
+    activeClass,
+    enrollments,
+    teams,
+    unassignedStudents,
+    autoGroupSize,
+    groupingMethod,
+    fillExistingOpenTeams,
+    autoGroupShuffleSeed,
+  ]);
+
+  const handleOpenAutoAssign = () => {
+    if (!activeClass) return;
+    if (unassignedStudents.length === 0) {
+      onToast('No unassigned students to group right now.');
       return;
     }
-    setAutoAssignPlan(plan);
+    setAutoGroupSize(Math.max(2, activeClass.targetGroupSize));
+    setGroupingMethod('random');
+    setFillExistingOpenTeams(true);
+    setAutoGroupShuffleSeed((n) => n + 1);
+    setShowAutoGroupModal(true);
   };
 
   const handleConfirmAutoAssign = async () => {
-    if (!activeClass || !autoAssignPlan) return;
+    if (!activeClass || autoAssignPlan.length === 0) return;
     setBusy(true);
     try {
       await executeAutoAssign({
@@ -316,10 +618,12 @@ export function ClassesView({
         lockAfterAssign,
         existingTeams: teams,
       });
-      setAutoAssignPlan(null);
-      onToast('Auto-assign completed and team rosters updated.');
+      setShowAutoGroupModal(false);
+      onToast(
+        `${groupingMethod === 'random' ? 'Random' : 'Alphabetical'} grouping completed and team rosters updated.`,
+      );
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Unable to auto-assign students.');
+      onToast(err instanceof Error ? err.message : 'Unable to group students.');
     } finally {
       setBusy(false);
     }
@@ -354,7 +658,9 @@ export function ClassesView({
     try {
       await createClassTask({
         classId: activeClass.id,
+        className: activeClass.className,
         instructorUid: currentUid,
+        instructorName: displayName,
         title: taskTitle,
         description: taskDesc,
         maxMarks: taskMarks,
@@ -364,7 +670,7 @@ export function ClassesView({
       setTaskTitle('');
       setTaskDesc('');
       setTaskDue('');
-      onToast('Task assigned to class.');
+      onToast('Task assigned and enrolled students notified.');
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Unable to create task.');
     } finally {
@@ -394,9 +700,13 @@ export function ClassesView({
   if (activeClass) {
     const signupUrl = `${origin}/?code=${activeClass.classCode}`;
     const autoJoinUrl = `${origin}/?class_code=${activeClass.classCode}`;
+    const deadlineEndMs = activeClass.formationDeadline
+      ? parseDeadlineEndMs(activeClass.formationDeadline)
+      : null;
+    const isDeadlinePassed = deadlineEndMs !== null && nowMs > deadlineEndMs;
     const canCreateTeam =
       isClassInstructor ||
-      (!isClassOwner && activeClass.allowStudentCreateGroup && !myEnrollment?.teamId);
+      (!isClassOwner && activeClass.allowStudentCreateGroup && !myEnrollment?.teamId && !isDeadlinePassed);
     const bannerClass = getClassBanner(activeClass.classCode);
 
     return (
@@ -522,25 +832,36 @@ export function ClassesView({
           </div>
         </div>
 
-        {/* 3 Core Tabs: Teams, Students, Tasks */}
+        {/* 3 Core Tabs: Teams, Students & Approvals, Tasks */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-[#141416]">
             {([
-              { id: 'teams', label: `Teams (${teams.length})` },
-              { id: 'students', label: `Students (${enrollments.length})` },
-              { id: 'tasks', label: `Tasks (${tasks.length})` },
+              { id: 'teams', label: `Teams (${teams.length})`, badge: 0 },
+              {
+                id: 'students',
+                label: isClassInstructor
+                  ? `Students & Approvals (${enrollments.length})`
+                  : `Students (${enrollments.length})`,
+                badge: isClassInstructor ? pendingJoinRequests.length : 0,
+              },
+              { id: 'tasks', label: `Tasks (${tasks.length})`, badge: 0 },
             ] as const).map((tab) => (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => setDetailTab(tab.id)}
-                className={`px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                   detailTab === tab.id
                     ? 'bg-white dark:bg-[#1c1c1f] text-slate-900 dark:text-white shadow-sm'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
-                {tab.label}
+                <span>{tab.label}</span>
+                {tab.badge > 0 && (
+                  <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold bg-amber-500 text-slate-950">
+                    {tab.badge}
+                  </span>
+                )}
               </button>
             ))}
           </div>
@@ -551,10 +872,10 @@ export function ClassesView({
                 <button
                   type="button"
                   onClick={handleOpenAutoAssign}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 cursor-pointer whitespace-nowrap"
                 >
-                  <Wand2 className="w-3.5 h-3.5" />
-                  Auto-Assign {unassignedStudents.length} Unassigned
+                  <Shuffle className="w-3.5 h-3.5" />
+                  Group {unassignedStudents.length} Students
                 </button>
               )}
               {canCreateTeam && (
@@ -584,6 +905,41 @@ export function ClassesView({
             </button>
           )}
         </div>
+
+        {/* Student Team-Formation Requirements Banner */}
+        {detailTab === 'teams' && !isClassInstructor && (
+          <div className="rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-600 dark:text-slate-300">
+              <span>
+                <span className="font-semibold text-slate-900 dark:text-white">Group Size:</span>{' '}
+                Target {activeClass.targetGroupSize} · Max {activeClass.maxGroupSize} members
+              </span>
+              <span>
+                <span className="font-semibold text-slate-900 dark:text-white">Self-Form Teams:</span>{' '}
+                {!activeClass.allowStudentCreateGroup
+                  ? 'Instructor-managed'
+                  : isDeadlinePassed
+                    ? 'Closed (deadline passed)'
+                    : 'Allowed (fulfills class cap & 1-team rule)'}
+              </span>
+              {activeClass.formationDeadline && (
+                <span>
+                  <span className="font-semibold text-slate-900 dark:text-white">Deadline:</span>{' '}
+                  <span className="font-mono">{activeClass.formationDeadline}</span>
+                </span>
+              )}
+            </div>
+            <span
+              className={`px-2.5 py-1 rounded-md font-semibold text-[11px] ${
+                myEnrollment?.teamId
+                  ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                  : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+              }`}
+            >
+              {myEnrollment?.teamId ? `Joined: ${myEnrollment.teamName}` : 'Action needed: Join or create a team'}
+            </span>
+          </div>
+        )}
 
         {/* TEAMS TAB */}
         {detailTab === 'teams' && (
@@ -696,58 +1052,223 @@ export function ClassesView({
           )
         )}
 
-        {/* STUDENTS TAB */}
+        {/* STUDENTS & APPROVALS TAB */}
         {detailTab === 'students' && (
-          <div className="rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-slate-100 dark:border-[#202023]/80 flex flex-wrap items-center gap-4 text-xs font-mono text-slate-500 dark:text-slate-400">
-              <span>Total: {enrollments.length}</span>
-              <span aria-hidden="true">·</span>
-              <span>Assigned: {enrollments.length - unassignedStudents.length}</span>
-              <span aria-hidden="true">·</span>
-              <span className={unassignedStudents.length > 0 ? 'text-amber-600 dark:text-amber-400' : ''}>
-                Unassigned: {unassignedStudents.length}
-              </span>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-100 dark:border-[#202023]/80 text-[11px] font-mono text-slate-500 dark:text-slate-400">
-                    <th className="py-3 pl-5 pr-3 font-medium">Student</th>
-                    <th className="py-3 px-3 font-medium">Assigned Team</th>
-                    <th className="py-3 pl-3 pr-5 font-medium text-right">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-[#202023]/70">
-                  {enrollments.length === 0 ? (
-                    <tr>
-                      <td colSpan={3} className="py-10 text-center text-sm text-slate-500">
-                        No students enrolled yet. Share the Signup or Auto-Join link above.
-                      </td>
-                    </tr>
+          <div className="space-y-6">
+            {isClassInstructor && (
+              <div className="grid lg:grid-cols-12 gap-5 items-start">
+                {/* Pending Join Requests Queue */}
+                <div className="lg:col-span-7 rounded-xl border border-amber-500/30 bg-white dark:bg-[#141416] overflow-hidden">
+                  <div className="px-5 py-3.5 border-b border-slate-100 dark:border-[#202023]/80 flex flex-wrap items-center justify-between gap-3 bg-amber-500/5">
+                    <div>
+                      <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                        <UserCheck className="w-4 h-4 text-amber-500" />
+                        Students Waiting for Approval ({pendingJoinRequests.length})
+                      </h3>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                        Cross-check student name and email below, approve individually, or approve all at once.
+                      </p>
+                    </div>
+                    {pendingJoinRequests.length > 0 && (
+                      <button
+                        type="button"
+                        disabled={busy || aiVerifying}
+                        onClick={() => void handleApproveAllRequests()}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 disabled:opacity-60 cursor-pointer whitespace-nowrap"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        Approve All ({pendingJoinRequests.length})
+                      </button>
+                    )}
+                  </div>
+
+                  {pendingJoinRequests.length === 0 ? (
+                    <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
+                      No students waiting for approval in {activeClass.className}. Share class code{' '}
+                      <span className="font-mono font-semibold text-slate-700 dark:text-slate-200">{activeClass.classCode}</span>{' '}
+                      for students to submit join requests.
+                    </div>
                   ) : (
-                    enrollments.map((s) => (
-                      <tr key={s.userId} className="hover:bg-slate-50/70 dark:hover:bg-[#1c1c1f]/30">
-                        <td className="py-3 pl-5 pr-3">
-                          <div className="flex items-center gap-3">
-                            <Avatar name={s.displayName} src={s.avatarUrl} size="sm" />
-                            <span className="text-sm font-medium text-slate-900 dark:text-white">
-                              {s.displayName}
-                            </span>
+                    <div className="divide-y divide-slate-100 dark:divide-[#202023]/70">
+                      {pendingJoinRequests.map((req) => (
+                        <div key={req.userId} className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <Avatar name={req.displayName} src={req.avatarUrl} size="sm" />
+                            <div className="min-w-0">
+                              <p className="text-sm font-medium text-slate-900 dark:text-white truncate">
+                                {req.displayName}
+                              </p>
+                              <p className="text-xs font-mono text-slate-500 dark:text-slate-400 truncate">
+                                {req.email}
+                              </p>
+                            </div>
                           </div>
-                        </td>
-                        <td className="py-3 px-3 text-xs text-slate-600 dark:text-slate-300">
-                          {s.teamName || '—'}
-                        </td>
-                        <td className="py-3 pl-3 pr-5 text-right text-xs font-medium">
-                          <span className={s.teamId ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}>
-                            {s.teamId ? 'Assigned' : 'Unassigned'}
-                          </span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              disabled={busy || aiVerifying}
+                              onClick={() => void handleApproveOneRequest(req)}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 disabled:opacity-60 cursor-pointer"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                              Approve
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy || aiVerifying}
+                              onClick={() => void handleRejectOneRequest(req)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 disabled:opacity-60 cursor-pointer"
+                            >
+                              <XCircle className="w-3.5 h-3.5" />
+                              Decline
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* AI Full-Control CSV Roster Auto-Approval Panel */}
+                <div className="lg:col-span-5 rounded-xl border border-sky-500/30 bg-white dark:bg-[#141416] p-5 space-y-3.5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-white">
+                        <Sparkles className="w-4 h-4 text-sky-500" />
+                        AI Roster Verification &amp; Auto-Approve
+                      </h3>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                        Import a CSV roster (name &amp; email). Gemini AI cross-checks waiting students and approves verified matches automatically.
+                      </p>
+                    </div>
+                  </div>
+
+                  <input
+                    ref={rosterFileInputRef}
+                    type="file"
+                    accept=".csv,.txt"
+                    onChange={(e) => void handleRosterFileUpload(e)}
+                    className="hidden"
+                  />
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => rosterFileInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-700 dark:text-slate-200 hover:border-sky-500/60 cursor-pointer"
+                    >
+                      <UploadCloud className="w-3.5 h-3.5 text-sky-500" />
+                      {rosterFileName ? `CSV: ${rosterFileName}` : 'Upload Roster CSV'}
+                    </button>
+                    {parsedRosterEntries.length > 0 && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-mono text-emerald-600 dark:text-emerald-400">
+                        <FileSpreadsheet className="w-3.5 h-3.5" />
+                        {parsedRosterEntries.length} student{parsedRosterEntries.length === 1 ? '' : 's'} parsed
+                      </span>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1">
+                      Or paste Student Name, Email list (CSV)
+                    </label>
+                    <textarea
+                      rows={4}
+                      value={rosterCsvText}
+                      onChange={(e) => {
+                        setRosterCsvText(e.target.value);
+                        setAiVerifyReport(null);
+                      }}
+                      placeholder={'Full Name, Email Address\nAda Lovelace, ada@university.edu\nAlan Turing, alan@university.edu'}
+                      className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500 resize-none"
+                    />
+                  </div>
+
+                  <label className="flex items-start gap-2.5 p-2.5 rounded-lg border border-sky-500/20 bg-sky-500/5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={aiAutoControl}
+                      onChange={(e) => setAiAutoControl(e.target.checked)}
+                      className="mt-0.5 rounded text-sky-500"
+                    />
+                    <span className="text-[11px] text-slate-700 dark:text-slate-300 leading-snug">
+                      <span className="font-semibold text-slate-900 dark:text-white block">AI Full Auto-Control Mode</span>
+                      Automatically verify and approve new join requests as they arrive using this CSV roster.
+                    </span>
+                  </label>
+
+                  <button
+                    type="button"
+                    disabled={aiVerifying || parsedRosterEntries.length === 0 || pendingJoinRequests.length === 0}
+                    onClick={() => void handleRunAiRosterVerify()}
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 disabled:opacity-50 transition-colors cursor-pointer"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    {aiVerifying
+                      ? 'AI Cross-Checking Roster...'
+                      : `Run AI Verify & Approve (${pendingJoinRequests.length} waiting)`}
+                  </button>
+
+                  {aiVerifyReport && (
+                    <p className="text-xs text-sky-700 dark:text-sky-300 bg-sky-500/10 border border-sky-500/25 rounded-lg p-2.5 leading-relaxed">
+                      {aiVerifyReport}
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <div className="rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-slate-100 dark:border-[#202023]/80 flex flex-wrap items-center gap-4 text-xs font-mono text-slate-500 dark:text-slate-400">
+                <span>Approved Enrolled: {enrollments.length}</span>
+                <span aria-hidden="true">·</span>
+                <span>Assigned: {enrollments.length - unassignedStudents.length}</span>
+                <span aria-hidden="true">·</span>
+                <span className={unassignedStudents.length > 0 ? 'text-amber-600 dark:text-amber-400' : ''}>
+                  Unassigned: {unassignedStudents.length}
+                </span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-100 dark:border-[#202023]/80 text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                      <th className="py-3 pl-5 pr-3 font-medium">Student</th>
+                      <th className="py-3 px-3 font-medium">Assigned Team</th>
+                      <th className="py-3 pl-3 pr-5 font-medium text-right">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-[#202023]/70">
+                    {enrollments.length === 0 ? (
+                      <tr>
+                        <td colSpan={3} className="py-10 text-center text-sm text-slate-500">
+                          No approved students enrolled yet. Approve waiting requests above or share the class code.
                         </td>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
+                    ) : (
+                      enrollments.map((s) => (
+                        <tr key={s.userId} className="hover:bg-slate-50/70 dark:hover:bg-[#1c1c1f]/30">
+                          <td className="py-3 pl-5 pr-3">
+                            <div className="flex items-center gap-3">
+                              <Avatar name={s.displayName} src={s.avatarUrl} size="sm" />
+                              <span className="text-sm font-medium text-slate-900 dark:text-white">
+                                {s.displayName}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="py-3 px-3 text-xs text-slate-600 dark:text-slate-300">
+                            {s.teamName || '—'}
+                          </td>
+                          <td className="py-3 pl-3 pr-5 text-right text-xs font-medium">
+                            <span className={s.teamId ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}>
+                              {s.teamId ? 'Assigned' : 'Approved · Unassigned'}
+                            </span>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         )}
@@ -839,9 +1360,18 @@ export function ClassesView({
                     />
                   </div>
                 ) : (
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Maximum size is automatically set to {activeClass.maxGroupSize} members by class rules.
-                  </p>
+                  <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/5 p-3 text-xs text-slate-700 dark:text-slate-300 space-y-1">
+                    <p className="font-semibold text-emerald-700 dark:text-emerald-300">
+                      Team Requirements Applied Automatically
+                    </p>
+                    <p>
+                      · Team cap is fixed at <span className="font-mono font-semibold">{activeClass.maxGroupSize}</span> members (target {activeClass.targetGroupSize})
+                    </p>
+                    <p>· One team per student · You are enrolled as Team Lead upon creation</p>
+                    {activeClass.formationDeadline && (
+                      <p>· Must be formed before <span className="font-mono">{activeClass.formationDeadline}</span></p>
+                    )}
+                  </div>
                 )}
                 <div className="flex justify-end gap-2 pt-2">
                   <button type="button" onClick={() => setShowCreateTeam(false)} className="px-4 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#2a2a2d] cursor-pointer">
@@ -885,7 +1415,7 @@ export function ClassesView({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Formation Deadline (optional)</label>
+                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Class / Final Deadline (optional)</label>
                   <input type="date" value={ruleDeadline} onChange={(e) => setRuleDeadline(e.target.value)} className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b]" />
                 </div>
                 <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
@@ -901,44 +1431,155 @@ export function ClassesView({
           </div>
         )}
 
-        {/* Auto-Assign Preview Modal */}
-        {autoAssignPlan && (
+        {/* Interactive Random & Alphabetical Group Formation Modal */}
+        {showAutoGroupModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm">
-            <div className="w-full max-w-lg rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-6">
-              <div className="flex items-center justify-between mb-3">
-                <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
-                  Auto-Assign Preview ({activeClass.remainderMode === 'spread' ? 'Spread' : 'Small Group'})
-                </h3>
-                <button type="button" onClick={() => setAutoAssignPlan(null)} className="text-slate-400 hover:text-white cursor-pointer">
+            <div className="w-full max-w-xl rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-6 space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
+                    Group Students ({unassignedStudents.length} Unassigned)
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Choose Random or Alphabetical grouping and enter how many students belong in each group.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAutoGroupModal(false)}
+                  className="text-slate-400 hover:text-white cursor-pointer"
+                >
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
-                Pass 1 fills under-sized unlocked teams smallest first. Pass 2 chunks leftovers into target size {activeClass.targetGroupSize}.
-              </p>
-              <div className="max-h-64 overflow-y-auto divide-y divide-slate-100 dark:divide-[#202023]/80 mb-4">
+
+              {/* Grouping Method + Students Per Group */}
+              <div className="grid sm:grid-cols-12 gap-3 items-end">
+                <div className="sm:col-span-7">
+                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
+                    Grouping Method
+                  </label>
+                  <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-slate-100 dark:bg-[#0a0a0b] border border-slate-200 dark:border-[#2a2a2d]">
+                    <button
+                      type="button"
+                      onClick={() => setGroupingMethod('random')}
+                      className={`inline-flex items-center justify-center gap-1.5 py-2 px-2.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                        groupingMethod === 'random'
+                          ? 'bg-sky-500 text-slate-950'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      <Shuffle className="w-3.5 h-3.5" />
+                      Random
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setGroupingMethod('alphabetical')}
+                      className={`inline-flex items-center justify-center gap-1.5 py-2 px-2.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                        groupingMethod === 'alphabetical'
+                          ? 'bg-sky-500 text-slate-950'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      <ArrowDownAZ className="w-3.5 h-3.5" />
+                      Alphabetical
+                    </button>
+                  </div>
+                </div>
+
+                <div className="sm:col-span-5 flex items-end gap-2">
+                  <div className="flex-1">
+                    <label
+                      htmlFor="gw-group-size"
+                      className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5"
+                    >
+                      Students per Group
+                    </label>
+                    <input
+                      id="gw-group-size"
+                      type="number"
+                      min={2}
+                      max={20}
+                      value={autoGroupSize}
+                      onChange={(e) => setAutoGroupSize(Math.max(2, Math.min(20, Number(e.target.value) || 2)))}
+                      className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
+                    />
+                  </div>
+                  {groupingMethod === 'random' && (
+                    <button
+                      type="button"
+                      onClick={() => setAutoGroupShuffleSeed((n) => n + 1)}
+                      title="Re-shuffle random groups"
+                      className="px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#2a2a2d] hover:bg-slate-100 dark:hover:bg-[#1c1c1f] text-slate-700 dark:text-slate-200 cursor-pointer whitespace-nowrap"
+                    >
+                      Shuffle
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-sky-500/25 bg-sky-500/5 px-3.5 py-2.5 text-xs text-slate-700 dark:text-slate-300 space-y-1.5">
+                <p>
+                  Remaining students below <span className="font-mono font-semibold">{autoGroupSize}</span> per group are automatically added into the formed groups so no student is left stranded alone.
+                </p>
+                {teams.some((t) => !t.isLocked && t.memberCount < autoGroupSize) && (
+                  <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200 cursor-pointer pt-1">
+                    <input
+                      type="checkbox"
+                      checked={fillExistingOpenTeams}
+                      onChange={(e) => setFillExistingOpenTeams(e.target.checked)}
+                    />
+                    Fill existing open groups under {autoGroupSize} members first
+                  </label>
+                )}
+              </div>
+
+              <div className="max-h-60 overflow-y-auto divide-y divide-slate-100 dark:divide-[#202023]/80 border border-slate-200 dark:border-[#2a2a2d] rounded-lg px-4">
                 {autoAssignPlan.map((item) => (
                   <div key={item.teamId} className="py-3">
                     <div className="flex items-center justify-between text-xs font-medium mb-1">
                       <span className="text-slate-900 dark:text-white">
-                        {item.teamName} {item.isNew ? '(New Team)' : '(Fill)'}
+                        {item.teamName}{' '}
+                        <span className="text-slate-500 dark:text-slate-400 font-normal">
+                          {item.isNew ? '(New Group)' : '(Added to Existing)'}
+                        </span>
                       </span>
-                      <span className="font-mono text-slate-500">{item.finalCount} / {item.maxMembers}</span>
+                      <span className="font-mono text-slate-500">
+                        {item.finalCount} / {item.maxMembers}
+                        {item.finalCount > autoGroupSize ? ' (+remainder)' : ''}
+                      </span>
                     </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-400">
-                      + {item.addedStudents.map((s) => s.displayName).join(', ')}
+                    <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                      {item.addedStudents.map((s) => s.displayName).join(', ')}
                     </p>
                   </div>
                 ))}
               </div>
-              <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 mb-4 cursor-pointer">
-                <input type="checkbox" checked={lockAfterAssign} onChange={(e) => setLockAfterAssign(e.target.checked)} />
-                Lock all teams in this class after auto-assign finishes
+
+              <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={lockAfterAssign}
+                  onChange={(e) => setLockAfterAssign(e.target.checked)}
+                />
+                Lock teams in this class after grouping finishes
               </label>
-              <div className="flex justify-end gap-2">
-                <button type="button" onClick={() => setAutoAssignPlan(null)} className="px-4 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#2a2a2d] cursor-pointer">Cancel</button>
-                <button type="button" disabled={busy} onClick={() => void handleConfirmAutoAssign()} className="px-4 py-2 text-xs font-semibold rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 cursor-pointer">
-                  {busy ? 'Assigning...' : 'Confirm & Assign'}
+
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowAutoGroupModal(false)}
+                  className="px-4 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#2a2a2d] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || autoAssignPlan.length === 0}
+                  onClick={() => void handleConfirmAutoAssign()}
+                  className="px-4 py-2 text-xs font-semibold rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 disabled:opacity-60 cursor-pointer"
+                >
+                  {busy ? 'Creating Groups...' : `Confirm & Group (${unassignedStudents.length})`}
                 </button>
               </div>
             </div>
@@ -986,7 +1627,39 @@ export function ClassesView({
     );
   }
 
-  // --- CLASSES DIRECTORY & ADMIN TEACHER CODES ---
+  // --- CLASSES DIRECTORY ---
+  const teachingClasses = classes.filter((c) => c.instructorId === currentUid);
+  const enrolledClasses = classes.filter((c) => c.instructorId !== currentUid);
+  const enrolledClassIdSet = new Set(enrolledClasses.map((c) => c.id));
+  const pendingOrRejectedRequests = studentJoinRequests.filter(
+    (r) => !enrolledClassIdSet.has(r.classId) && (r.status === 'pending' || r.status === 'rejected'),
+  );
+  const classesWithPendingApprovals = teachingClasses
+    .map((cls) => ({
+      cls,
+      pending: pendingRequestsByClassId[cls.id] || [],
+    }))
+    .filter((item) => item.pending.length > 0);
+  const totalWaitingAcrossClasses = classesWithPendingApprovals.reduce(
+    (sum, item) => sum + item.pending.length,
+    0,
+  );
+
+  const handleInlineJoinSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const code = inlineJoinCode.trim().toUpperCase();
+    if (!code || !onSubmitJoinCode) return;
+    setJoiningInline(true);
+    try {
+      await onSubmitJoinCode(code);
+      setInlineJoinCode('');
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Unable to submit class code.');
+    } finally {
+      setJoiningInline(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -996,8 +1669,8 @@ export function ClassesView({
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
             {activeMode === 'instructor'
-              ? 'Teacher Role: create courses, share class codes, form capped teams, and auto-assign students.'
-              : 'Student Role: join classes with a code, view assigned tasks, and collaborate in your group workspace.'}
+              ? 'Teacher Role: create classes, approve waiting students manually or via AI CSV roster check, and track each class deadline.'
+              : 'Student Role: submit a teacher class code to request access, track Pending vs. Approved classes, and join project groups.'}
           </p>
         </div>
 
@@ -1032,68 +1705,155 @@ export function ClassesView({
         </div>
       </div>
 
-      {classes.length === 0 ? (
-        <div className="rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-12 text-center">
-          <Users className="w-8 h-8 text-slate-400 mx-auto mb-3" />
-          <p className="text-base font-medium text-slate-900 dark:text-white mb-1">
-            No classes yet
-          </p>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mb-5 max-w-md mx-auto">
-            {activeMode === 'instructor'
-              ? 'Create your first class to generate shareable student class codes, team caps, and automated assignment tools.'
-              : 'Join a class with the code shared by your instructor—or switch to Instructor mode if you want to create your own class.'}
-          </p>
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            {activeMode === 'instructor' && isInstructorAccount ? (
+      {/* Student Inline Join Class Request Bar */}
+      {activeMode === 'student' && onSubmitJoinCode && (
+        <form
+          onSubmit={handleInlineJoinSubmit}
+          className="rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-4 flex flex-col sm:flex-row sm:items-center gap-3"
+        >
+          <div className="flex-1 min-w-0">
+            <label htmlFor="inline-cls-code" className="block text-xs font-semibold text-slate-900 dark:text-white">
+              Submit Teacher Class Code
+            </label>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              Entering a <span className="font-mono">CLS-</span> code sends a join request to your instructor for approval.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <input
+              id="inline-cls-code"
+              type="text"
+              maxLength={32}
+              value={inlineJoinCode}
+              onChange={(e) => setInlineJoinCode(e.target.value.toUpperCase())}
+              placeholder="CLS-XXXXX"
+              className="w-40 sm:w-48 px-3 py-2 text-xs font-mono uppercase rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
+            />
+            <button
+              type="submit"
+              disabled={joiningInline || !inlineJoinCode.trim()}
+              className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+            >
+              {joiningInline ? 'Sending...' : 'Request Join'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Teacher Multi-Class Pending Join Requests Overview */}
+      {activeMode === 'instructor' && classesWithPendingApprovals.length > 0 && (
+        <div className="rounded-xl border border-amber-500/35 bg-amber-500/5 p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+                <UserCheck className="w-4 h-4 text-amber-500" />
+                Students Waiting for Approval Across Your Classes ({totalWaitingAcrossClasses})
+              </h2>
+              <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                Select any class below to approve all students at once, verify one-by-one, or run AI CSV roster auto-approval.
+              </p>
+            </div>
+          </div>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {classesWithPendingApprovals.map(({ cls, pending }) => (
               <button
+                key={cls.id}
                 type="button"
-                onClick={() => setShowCreateClass(true)}
-                className="px-4 py-2 text-xs font-semibold rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 cursor-pointer"
+                onClick={() => {
+                  setDetailTab('students');
+                  onSelectClass(cls.id);
+                }}
+                className="text-left rounded-lg border border-amber-500/30 bg-white dark:bg-[#141416] p-3.5 hover:border-amber-500 transition-colors cursor-pointer flex items-center justify-between gap-3"
               >
-                Create First Class
+                <div className="min-w-0">
+                  <p className="text-[11px] font-mono text-amber-600 dark:text-amber-400 font-semibold">
+                    {cls.classCode}
+                  </p>
+                  <p className="text-sm font-medium text-slate-900 dark:text-white truncate">
+                    {cls.className}
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    {pending.length} student{pending.length === 1 ? '' : 's'} waiting
+                  </p>
+                </div>
+                <span className="px-2.5 py-1 text-[11px] font-semibold rounded-md bg-amber-500 text-slate-950 shrink-0">
+                  Review
+                </span>
               </button>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={onOpenJoinCode}
-                  className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 cursor-pointer"
-                >
-                  Join with Invite Code
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void onSwitchToInstructor()}
-                  className="px-4 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#2a2a2d] cursor-pointer"
-                >
-                  Switch to Instructor Mode
-                </button>
-              </>
-            )}
+            ))}
           </div>
         </div>
-      ) : (
-        (() => {
-          const teachingClasses = classes.filter((c) => c.instructorId === currentUid);
-          const enrolledClasses = classes.filter((c) => c.instructorId !== currentUid);
-          const sections =
-            activeMode === 'instructor'
-              ? [{ title: 'Classes I Teach', items: teachingClasses, roleLabel: 'Teaching' }]
-              : [{ title: 'Classes I Joined as Student', items: enrolledClasses, roleLabel: 'Enrolled' }];
+      )}
 
-          const visibleSections = sections.filter((s) => s.items.length > 0);
-          if (visibleSections.length === 0) {
-            return (
-              <div className="rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-12 text-center">
-                <Users className="w-8 h-8 text-slate-400 mx-auto mb-3" />
-                <p className="text-base font-medium text-slate-900 dark:text-white mb-1">
-                  {activeMode === 'instructor' ? 'No classes you teach yet' : 'No enrolled classes yet'}
-                </p>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mb-5 max-w-md mx-auto">
-                  {activeMode === 'instructor'
-                    ? 'Create your first class to generate shareable student class codes and manage teams.'
-                    : 'Join a class using the code shared by your instructor.'}
-                </p>
+      {/* Student Pending / Declined Join Status Cards (Orange for Pending) */}
+      {activeMode === 'student' && pendingOrRejectedRequests.length > 0 && (
+        <div className="space-y-3">
+          <h2 className="font-mono text-xs font-medium text-slate-500 dark:text-slate-400">
+            Pending Class Join Requests ({pendingOrRejectedRequests.length})
+          </h2>
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {pendingOrRejectedRequests.map((req) => {
+              const isPending = req.status === 'pending';
+              return (
+                <div
+                  key={req.classId}
+                  className={`rounded-2xl border p-5 flex flex-col justify-between gap-4 bg-white dark:bg-[#141416] ${
+                    isPending
+                      ? 'border-orange-500/45'
+                      : 'border-rose-500/40'
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-2.5">
+                      <span className="font-mono text-xs font-semibold text-slate-600 dark:text-slate-300">
+                        {req.classCode}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-semibold border ${
+                          isPending
+                            ? 'bg-orange-500/15 text-orange-600 dark:text-orange-400 border-orange-500/40'
+                            : 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/40'
+                        }`}
+                      >
+                        <Clock className="w-3 h-3" />
+                        {isPending ? 'Pending Approval' : 'Declined'}
+                      </span>
+                    </div>
+                    <h3 className="font-display text-base font-semibold text-slate-900 dark:text-white leading-snug">
+                      {req.className}
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                      Instructor: {req.instructorName}
+                    </p>
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 pt-3 border-t border-slate-100 dark:border-[#202023]/80">
+                    {isPending
+                      ? 'Waiting for teacher confirmation. This badge turns green automatically once approved.'
+                      : 'Your request was declined. Ask your instructor or re-submit the class code.'}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Enrolled / Teaching Classes List */}
+      {(() => {
+        const items = activeMode === 'instructor' ? teachingClasses : enrolledClasses;
+        if (items.length === 0 && (activeMode === 'instructor' || pendingOrRejectedRequests.length === 0)) {
+          return (
+            <div className="rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-12 text-center">
+              <Users className="w-8 h-8 text-slate-400 mx-auto mb-3" />
+              <p className="text-base font-medium text-slate-900 dark:text-white mb-1">
+                {activeMode === 'instructor' ? 'No classes you teach yet' : 'No approved classes yet'}
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mb-5 max-w-md mx-auto">
+                {activeMode === 'instructor'
+                  ? 'Create your first class to generate shareable student class codes, team caps, and deadline countdowns.'
+                  : 'Submit the class code shared by your instructor above or switch to Instructor mode if you teach a course.'}
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-2">
                 {activeMode === 'instructor' && isInstructorAccount ? (
                   <button
                     type="button"
@@ -1103,68 +1863,117 @@ export function ClassesView({
                     Create First Class
                   </button>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={onOpenJoinCode}
-                    className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 cursor-pointer"
-                  >
-                    Join with Invite Code
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={onOpenJoinCode}
+                      className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 cursor-pointer"
+                    >
+                      Join with Class Code
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void onSwitchToInstructor()}
+                      className="px-4 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#2a2a2d] cursor-pointer"
+                    >
+                      Switch to Instructor Mode
+                    </button>
+                  </>
                 )}
               </div>
-            );
-          }
-
-          return (
-            <div className="space-y-6">
-              {visibleSections.map((section) => (
-                  <div key={section.title} className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <h2 className="font-mono text-xs font-medium text-slate-500 dark:text-slate-400">
-                        {section.title} ({section.items.length})
-                      </h2>
-                    </div>
-                    <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-                      {section.items.map((cls) => (
-                        <button
-                          key={cls.id}
-                          type="button"
-                          onClick={() => {
-                            setDetailTab('teams');
-                            onSelectClass(cls.id);
-                          }}
-                          className="group text-left rounded-2xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] overflow-hidden hover:border-sky-500/60 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between"
-                        >
-                          <div className={`p-5 text-white ${getClassBanner(cls.classCode)}`}>
-                            <div className="flex items-center justify-between text-[11px] font-mono text-white/85 mb-2">
-                              <span className="font-semibold">{cls.classCode}</span>
-                              <span>{section.roleLabel}</span>
-                            </div>
-                            <h3 className="font-display text-lg font-semibold text-white leading-snug line-clamp-1 group-hover:underline">
-                              {cls.className}
-                            </h3>
-                            <p className="text-xs text-white/80 mt-1 truncate">
-                              {cls.instructorName}
-                            </p>
-                          </div>
-                          <div className="p-4 flex flex-col justify-between gap-3 flex-1">
-                            <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed min-h-[2rem]">
-                              {cls.description || 'Collaborative group project governed by peer review and transparent assessment.'}
-                            </p>
-                            <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-[#202023]/80 text-xs font-mono text-slate-500 dark:text-slate-400">
-                              <span>{cls.studentCount} students · {cls.teamCount} teams</span>
-                              <ArrowRight className="w-3.5 h-3.5 text-sky-500" />
-                            </div>
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ))}
             </div>
           );
-        })()
-      )}
+        }
+
+        if (items.length === 0) return null;
+
+        return (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="font-mono text-xs font-medium text-slate-500 dark:text-slate-400">
+                {activeMode === 'instructor'
+                  ? `Classes I Teach (${items.length})`
+                  : `Approved Classes (${items.length})`}
+              </h2>
+            </div>
+            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {items.map((cls) => {
+                const classPendingCount = (pendingRequestsByClassId[cls.id] || []).length;
+                const countdown = cls.formationDeadline
+                  ? formatDeadlineCountdown(cls.formationDeadline, nowMs)
+                  : null;
+
+                return (
+                  <button
+                    key={cls.id}
+                    type="button"
+                    onClick={() => {
+                      setDetailTab(classPendingCount > 0 && activeMode === 'instructor' ? 'students' : 'teams');
+                      onSelectClass(cls.id);
+                    }}
+                    className="group text-left rounded-2xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] overflow-hidden hover:border-sky-500/60 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between"
+                  >
+                    <div className={`p-5 text-white ${getClassBanner(cls.classCode)}`}>
+                      <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-white/90 mb-2">
+                        <span className="font-semibold">{cls.classCode}</span>
+                        {activeMode === 'student' ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500 text-slate-950 font-bold text-[10px]">
+                            <CheckCircle2 className="w-3 h-3" />
+                            Approved
+                          </span>
+                        ) : classPendingCount > 0 ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-400 text-slate-950 font-bold text-[10px]">
+                            {classPendingCount} waiting
+                          </span>
+                        ) : (
+                          <span>Teaching</span>
+                        )}
+                      </div>
+                      <h3 className="font-display text-lg font-semibold text-white leading-snug line-clamp-1 group-hover:underline">
+                        {cls.className}
+                      </h3>
+                      <p className="text-xs text-white/80 mt-1 truncate">
+                        {cls.instructorName}
+                      </p>
+                    </div>
+                    <div className="p-4 flex flex-col justify-between gap-3 flex-1">
+                      <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed min-h-[2rem]">
+                        {cls.description || 'Collaborative group project governed by peer review and transparent assessment.'}
+                      </p>
+
+                      {/* Per-Class Box Independent Deadline Countdown */}
+                      <div
+                        className={`px-3 py-2 rounded-lg border text-[11px] font-mono flex items-center justify-between gap-2 ${
+                          countdown
+                            ? countdown.isExpired
+                              ? 'border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-500'
+                              : countdown.isUrgent
+                                ? 'border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                                : 'border-sky-500/25 bg-sky-500/5 text-sky-700 dark:text-sky-300'
+                            : 'border-slate-200/80 dark:border-[#202023] bg-slate-50/70 dark:bg-[#0a0a0b] text-slate-500'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-1.5 truncate">
+                          <Clock className="w-3 h-3 shrink-0" />
+                          <span>{cls.formationDeadline ? `Due ${cls.formationDeadline}` : 'No deadline set'}</span>
+                        </span>
+                        {countdown && (
+                          <span className="font-semibold shrink-0">{countdown.shortLabel}</span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-[#202023]/80 text-xs font-mono text-slate-500 dark:text-slate-400">
+                        <span>{cls.studentCount} students · {cls.teamCount} teams</span>
+                        <ArrowRight className="w-3.5 h-3.5 text-sky-500" />
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Create Class Modal */}
       {showCreateClass && (
@@ -1210,7 +2019,7 @@ export function ClassesView({
               </div>
               <div className="grid grid-cols-2 gap-3 items-center">
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Formation Deadline</label>
+                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Class / Final Deadline</label>
                   <input type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b]" />
                 </div>
                 <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 mt-5 cursor-pointer">

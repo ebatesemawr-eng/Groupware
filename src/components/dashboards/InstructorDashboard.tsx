@@ -3,13 +3,14 @@ import {
   ArrowRight,
   Calculator,
   CheckCircle2,
+  Clock,
   Copy,
   GitPullRequest,
   GraduationCap,
   ScrollText,
   ShieldAlert,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Bar,
   BarChart,
@@ -22,6 +23,7 @@ import {
   YAxis,
 } from 'recharts';
 import { getSubjectLabel } from '../../lib/categories.ts';
+import { formatDeadlineCountdown } from '../../lib/notificationService.ts';
 import type {
   AssessmentReport,
   AuditLog,
@@ -58,6 +60,12 @@ export function InstructorDashboard({
   onNavigate,
 }: InstructorDashboardProps) {
   const [copiedCode, setCopiedCode] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const pendingProposals = proposals.filter((p) => p.status === 'pending');
   const taughtClasses = classes.filter((c) => c.instructorId === currentUid);
@@ -197,6 +205,74 @@ export function InstructorDashboard({
         </button>
       </div>
 
+      {/* Per-Class Independent Deadline Countdowns */}
+      {taughtClasses.length > 0 && (
+        <div className="rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-5">
+          <div className="flex items-center justify-between gap-4 mb-3.5">
+            <div className="flex items-center gap-2">
+              <Clock className="w-4 h-4 text-sky-500 shrink-0" />
+              <div>
+                <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-white">
+                  Class Deadlines Overview
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Each class maintains its own independent final deadline countdown.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('classes')}
+              className="inline-flex items-center gap-1 text-xs font-medium text-sky-600 dark:text-sky-400 hover:underline cursor-pointer whitespace-nowrap shrink-0"
+            >
+              Manage Classes <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {taughtClasses.map((cls) => {
+              const countdown = cls.formationDeadline
+                ? formatDeadlineCountdown(cls.formationDeadline, nowMs)
+                : null;
+              return (
+                <button
+                  key={cls.id}
+                  type="button"
+                  onClick={() => onNavigate('classes')}
+                  className="text-left p-3.5 rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50/70 dark:bg-[#1a1a1e]/60 hover:border-sky-500/40 transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <span className="font-mono text-[11px] font-semibold text-sky-600 dark:text-sky-400">
+                      {cls.classCode}
+                    </span>
+                    <span
+                      className={`text-[11px] font-mono font-medium px-2 py-0.5 rounded-full ${
+                        !countdown
+                          ? 'bg-slate-200/70 dark:bg-[#232327] text-slate-500 dark:text-slate-400'
+                          : countdown.isExpired
+                            ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
+                            : countdown.isUrgent
+                              ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                              : 'bg-sky-500/10 text-sky-700 dark:text-sky-300'
+                      }`}
+                    >
+                      {countdown ? countdown.shortLabel : 'No deadline'}
+                    </span>
+                  </div>
+                  <p className="text-sm font-medium text-slate-900 dark:text-white truncate">
+                    {cls.className}
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                    {cls.formationDeadline
+                      ? `Final date: ${cls.formationDeadline}`
+                      : `${cls.studentCount} students · Set date in class settings`}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Instructor Task Focus Row: Risk Watchlist & Governance Checklist */}
       <div className="grid lg:grid-cols-12 gap-6 items-stretch">
         <div className="lg:col-span-7 rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-6 flex flex-col">
@@ -249,7 +325,9 @@ export function InstructorDashboard({
                       {m.contributionPercent.toFixed(1)}%
                     </p>
                     <p className="text-[11px] text-slate-400">
-                      {m.roundedMark.toFixed(1)} / {report.maxMarks}
+                      {m.instructorFinalMark !== undefined
+                        ? `Final: ${m.instructorFinalMark.toFixed(1)} / ${report.maxMarks}`
+                        : `Suggested: ${m.roundedMark.toFixed(1)} / ${report.maxMarks}`}
                     </p>
                   </div>
                 </div>
@@ -290,8 +368,8 @@ export function InstructorDashboard({
               <div className="flex items-center gap-3 min-w-0">
                 <Calculator className="w-4 h-4 text-sky-500 shrink-0" />
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-slate-900 dark:text-white">Tune Rubric &amp; 3-Panel Scores</p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">Instructor 40 · Staff 30 · Dean 30</p>
+                  <p className="text-sm font-medium text-slate-900 dark:text-white">Assign Final Marks &amp; Rubric</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Teacher-only final grades &amp; evaluation</p>
                 </div>
               </div>
               <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />

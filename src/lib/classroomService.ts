@@ -16,17 +16,20 @@ import {
 } from 'firebase/firestore';
 import type { AutoAssignTeamOutput } from './autoAssign.ts';
 import { generateInviteToken, generateSafeId, generateShortCode } from './crypto.ts';
-import { db } from './firebase.ts';
+import { auth, db } from './firebase.ts';
 import { handleFirestoreError, OperationType } from './firestoreErrors.ts';
 import { createWorkspace, joinWorkspaceByCode } from './groupwareService.ts';
+import { parseDeadlineEndMs, sendUserNotification } from './notificationService.ts';
 import type {
   ClassEnrollment,
+  ClassJoinRequest,
   ClassRecord,
   ClassTask,
   ClassTeam,
   CodeResolutionResult,
   RemainderMode,
   UserClassEnrollment,
+  UserClassJoinRequest,
 } from './types.ts';
 
 function normalizeCode(raw: string): string {
@@ -260,6 +263,285 @@ export async function enrollStudentInClass(input: {
   };
 }
 
+export async function fetchUserClassJoinRequests(uid: string): Promise<UserClassJoinRequest[]> {
+  const path = `users/${uid}/classJoinRequests`;
+  try {
+    const q = query(collection(db, path), orderBy('updatedAt', 'desc'), limit(40));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => d.data() as UserClassJoinRequest);
+  } catch {
+    return [];
+  }
+}
+
+export async function requestToJoinClass(input: {
+  classId: string;
+  className: string;
+  classCode: string;
+  instructorId: string;
+  instructorName: string;
+  userId: string;
+  displayName: string;
+  email: string;
+  avatarUrl: string;
+}): Promise<{
+  status: 'pending' | 'already_enrolled' | 'is_owner';
+  className: string;
+  classCode: string;
+}> {
+  if (input.instructorId && input.instructorId === input.userId) {
+    return { status: 'is_owner', className: input.className, classCode: input.classCode };
+  }
+
+  const enrollmentRef = doc(db, 'classes', input.classId, 'enrollments', input.userId);
+  const existingEnrollment = await getDoc(enrollmentRef).catch(() => null);
+  if (existingEnrollment && existingEnrollment.exists()) {
+    return { status: 'already_enrolled', className: input.className, classCode: input.classCode };
+  }
+
+  const reqRef = doc(db, 'classes', input.classId, 'joinRequests', input.userId);
+  const userReqRef = doc(db, 'users', input.userId, 'classJoinRequests', input.classId);
+  const existingReq = await getDoc(reqRef).catch(() => null);
+  const existingUserReq = await getDoc(userReqRef).catch(() => null);
+
+  const safeDisplayName = cleanStr(input.displayName || 'Student', 80);
+  const safeEmail = cleanStr(input.email || auth.currentUser?.email || 'student@unknown.edu', 160);
+  const safeAvatar = cleanStr(input.avatarUrl || '', 500);
+  const safeClassName = cleanStr(input.className || 'Class', 150);
+  const safeClassCode = cleanStr(input.classCode || 'CLS', 24);
+  const safeInstructorName = cleanStr(input.instructorName || 'Instructor', 80);
+
+  if (existingReq && existingReq.exists()) {
+    const prev = existingReq.data() as ClassJoinRequest;
+    if (prev.status === 'pending') {
+      return { status: 'pending', className: safeClassName, classCode: safeClassCode };
+    }
+    if (prev.status === 'rejected') {
+      try {
+        const batch = writeBatch(db);
+        batch.update(reqRef, {
+          status: 'pending',
+          displayName: safeDisplayName,
+          avatarUrl: safeAvatar,
+          updatedAt: serverTimestamp(),
+        });
+        if (existingUserReq && existingUserReq.exists()) {
+          batch.update(userReqRef, {
+            status: 'pending',
+            className: safeClassName,
+            classCode: safeClassCode,
+            instructorName: safeInstructorName,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          batch.set(userReqRef, {
+            classId: input.classId,
+            className: safeClassName,
+            classCode: safeClassCode,
+            instructorName: safeInstructorName,
+            status: 'pending',
+            requestedAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+        await batch.commit();
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, reqRef.path);
+      }
+    }
+  } else {
+    try {
+      const batch = writeBatch(db);
+      batch.set(reqRef, {
+        userId: input.userId,
+        classId: input.classId,
+        className: safeClassName,
+        classCode: safeClassCode,
+        displayName: safeDisplayName,
+        email: safeEmail,
+        avatarUrl: safeAvatar,
+        status: 'pending',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      batch.set(userReqRef, {
+        classId: input.classId,
+        className: safeClassName,
+        classCode: safeClassCode,
+        instructorName: safeInstructorName,
+        status: 'pending',
+        requestedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, reqRef.path);
+    }
+  }
+
+  if (input.instructorId) {
+    await sendUserNotification({
+      userId: input.instructorId,
+      targetMode: 'instructor',
+      type: 'join_request',
+      title: `New class join request · ${safeClassCode}`,
+      message: `${safeDisplayName} (${safeEmail}) requested to join ${safeClassName}.`,
+      actorName: safeDisplayName,
+      classId: input.classId,
+    });
+  }
+
+  return { status: 'pending', className: safeClassName, classCode: safeClassCode };
+}
+
+export async function approveClassJoinRequestsBatch(input: {
+  classId: string;
+  className: string;
+  classCode: string;
+  instructorUid: string;
+  instructorName: string;
+  requests: ClassJoinRequest[];
+  approvedBy: 'instructor' | 'ai_auto';
+}): Promise<number> {
+  if (input.requests.length === 0) return 0;
+
+  let approvedCount = 0;
+  const cleanClassName = cleanStr(input.className, 150);
+  const cleanClassCode = cleanStr(input.classCode, 24);
+  const cleanInstructor = cleanStr(input.instructorName || 'Instructor', 80);
+
+  for (let i = 0; i < input.requests.length; i += 75) {
+    const chunk = input.requests.slice(i, i + 75);
+    const checks = await Promise.all(
+      chunk.map(async (req) => {
+        const enrSnap = await getDoc(doc(db, 'classes', input.classId, 'enrollments', req.userId)).catch(() => null);
+        const userReqSnap = await getDoc(doc(db, 'users', req.userId, 'classJoinRequests', input.classId)).catch(() => null);
+        return {
+          req,
+          alreadyEnrolled: Boolean(enrSnap && enrSnap.exists()),
+          hasUserReqDoc: Boolean(userReqSnap && userReqSnap.exists()),
+        };
+      }),
+    );
+
+    const batch = writeBatch(db);
+    let newlyEnrolledInChunk = 0;
+
+    for (const item of checks) {
+      const { req, alreadyEnrolled, hasUserReqDoc } = item;
+      const reqRef = doc(db, 'classes', input.classId, 'joinRequests', req.userId);
+      const userReqRef = doc(db, 'users', req.userId, 'classJoinRequests', input.classId);
+
+      batch.update(reqRef, {
+        status: 'approved',
+        approvedBy: input.approvedBy,
+        updatedAt: serverTimestamp(),
+      });
+      if (hasUserReqDoc) {
+        batch.update(userReqRef, {
+          status: 'approved',
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      if (!alreadyEnrolled) {
+        newlyEnrolledInChunk += 1;
+        batch.set(doc(db, 'classes', input.classId, 'enrollments', req.userId), {
+          userId: req.userId,
+          classId: input.classId,
+          displayName: cleanStr(req.displayName || 'Student', 80),
+          avatarUrl: cleanStr(req.avatarUrl || '', 500),
+          teamId: '',
+          teamName: '',
+          joinedAt: serverTimestamp(),
+        });
+        batch.set(doc(db, 'users', req.userId, 'classEnrollments', input.classId), {
+          classId: input.classId,
+          className: cleanClassName,
+          classCode: cleanClassCode,
+          role: 'student',
+          joinedAt: serverTimestamp(),
+        });
+      }
+
+      const notifId = generateSafeId('unotif');
+      batch.set(doc(db, 'users', req.userId, 'notifications', notifId), {
+        id: notifId,
+        userId: req.userId,
+        targetMode: 'student',
+        type: 'class_approved',
+        title: `Approved for ${cleanClassName}`,
+        message:
+          input.approvedBy === 'ai_auto'
+            ? `Your join request for ${cleanClassName} (${cleanClassCode}) was verified and approved.`
+            : `${cleanInstructor} approved your request to join ${cleanClassName} (${cleanClassCode}).`,
+        actorName: cleanInstructor,
+        classId: input.classId,
+        read: false,
+        createdAt: serverTimestamp(),
+      });
+      approvedCount += 1;
+    }
+
+    if (newlyEnrolledInChunk > 0) {
+      batch.update(doc(db, 'classes', input.classId), {
+        studentCount: increment(newlyEnrolledInChunk),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    try {
+      await batch.commit();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `classes/${input.classId}/joinRequests`);
+    }
+  }
+
+  return approvedCount;
+}
+
+export async function rejectClassJoinRequest(input: {
+  classId: string;
+  className: string;
+  instructorName: string;
+  request: ClassJoinRequest;
+}): Promise<void> {
+  const reqRef = doc(db, 'classes', input.classId, 'joinRequests', input.request.userId);
+  const userReqRef = doc(db, 'users', input.request.userId, 'classJoinRequests', input.classId);
+  const userReqSnap = await getDoc(userReqRef).catch(() => null);
+  const cleanInstructor = cleanStr(input.instructorName || 'Instructor', 80);
+
+  try {
+    const batch = writeBatch(db);
+    batch.update(reqRef, {
+      status: 'rejected',
+      updatedAt: serverTimestamp(),
+    });
+    if (userReqSnap && userReqSnap.exists()) {
+      batch.update(userReqRef, {
+        status: 'rejected',
+        updatedAt: serverTimestamp(),
+      });
+    }
+    const notifId = generateSafeId('unotif');
+    batch.set(doc(db, 'users', input.request.userId, 'notifications', notifId), {
+      id: notifId,
+      userId: input.request.userId,
+      targetMode: 'student',
+      type: 'class_rejected',
+      title: `Join request declined · ${input.request.classCode}`,
+      message: `${cleanInstructor} declined your request to join ${cleanStr(input.className, 120)}.`,
+      actorName: cleanInstructor,
+      classId: input.classId,
+      read: false,
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, reqRef.path);
+  }
+}
+
 export async function leaveClass(classId: string, userId: string): Promise<void> {
   const classRef = doc(db, 'classes', classId);
   const enrollmentRef = doc(db, 'classes', classId, 'enrollments', userId);
@@ -295,10 +577,36 @@ export async function createClassTeam(input: {
   addCreatorAsMember: boolean;
 }): Promise<ClassTeam> {
   const { classRecord } = input;
+  const teamName = cleanStr(input.teamName, 150);
+  if (teamName.length < 2) {
+    throw new Error('Team name must be at least 2 characters.');
+  }
+
+  if (!input.isInstructor) {
+    if (!classRecord.allowStudentCreateGroup) {
+      throw new Error('Your instructor disabled student team creation for this class.');
+    }
+    if (classRecord.formationDeadline) {
+      const deadlineMs = parseDeadlineEndMs(classRecord.formationDeadline);
+      if (deadlineMs !== null && Date.now() > deadlineMs) {
+        throw new Error('The team formation deadline for this class has passed.');
+      }
+    }
+    const existingEnrollSnap = await getDoc(
+      doc(db, 'classes', classRecord.id, 'enrollments', input.creatorUid),
+    ).catch(() => null);
+    if (!existingEnrollSnap || !existingEnrollSnap.exists()) {
+      throw new Error('Wait for teacher approval before creating a team in this class.');
+    }
+    const existingEnroll = existingEnrollSnap.data() as ClassEnrollment;
+    if (existingEnroll.teamId) {
+      throw new Error(`You are already in ${existingEnroll.teamName || 'a team'} for this class.`);
+    }
+  }
+
   const teamId = generateSafeId('tm');
   const joinCode = generateShortCode('GRP', 5);
   const inviteToken = generateInviteToken();
-  const teamName = cleanStr(input.teamName, 150);
 
   // Enforce class rule cap when a student creates a team (never trust browser-sent maxMembers)
   const maxMembers = input.isInstructor && input.customMaxMembers
@@ -317,6 +625,7 @@ export async function createClassTeam(input: {
     weights: { proposals: 40, commits: 25, reviews: 25, consistency: 10 },
     equityCurve: 'linear',
     quorumMode: 'strict_majority',
+    creatorRole: input.isInstructor ? 'instructor' : 'lead',
   });
 
   const initialCount = input.addCreatorAsMember ? 1 : 0;
@@ -484,8 +793,8 @@ export async function joinClassTeamTransactional(input: {
 
       // Deadline guard
       if (cls.formationDeadline) {
-        const deadlineMs = Date.parse(`${cls.formationDeadline}T23:59:59Z`);
-        if (!Number.isNaN(deadlineMs) && Date.now() > deadlineMs) {
+        const deadlineMs = parseDeadlineEndMs(cls.formationDeadline);
+        if (deadlineMs !== null && Date.now() > deadlineMs) {
           throw new Error('The team formation deadline for this class has passed.');
         }
       }
@@ -611,10 +920,11 @@ export async function executeAutoAssign(input: {
       newTeamsCreated += 1;
     }
 
+    const safeMaxMembers = Math.min(25, Math.max(2, item.maxMembers, item.finalCount));
     const batch = writeBatch(db);
     const teamRef = doc(db, 'classes', classRecord.id, 'teams', targetTeamId);
     batch.update(teamRef, {
-      maxMembers: item.maxMembers,
+      maxMembers: safeMaxMembers,
       memberCount: item.finalCount,
       ...(lockAfterAssign ? { isLocked: true } : {}),
       updatedAt: serverTimestamp(),
@@ -659,6 +969,7 @@ export async function resolveAndApplyCode(input: {
   rawCode: string;
   userId: string;
   displayName: string;
+  email?: string;
   avatarUrl: string;
 }): Promise<CodeResolutionResult> {
   const code = normalizeCode(input.rawCode);
@@ -666,29 +977,54 @@ export async function resolveAndApplyCode(input: {
     return { kind: 'none', code, label: 'Enter a valid invite code.' };
   }
 
-  // 1. Check classCodes (Google Classroom student enrollment)
+  // 1. Check classCodes -> create pending join request for teacher approval
   const clsLookupSnap = await getDoc(doc(db, 'classCodes', code)).catch(() => null);
   if (clsLookupSnap && clsLookupSnap.exists()) {
     const data = clsLookupSnap.data();
     const classId = String(data.classId);
-    const enrolled = await enrollStudentInClass({
+    const className = String(data.className || 'Class');
+    const classCode = String(data.code || code);
+    const instructorId = String(data.instructorId || '');
+    const instructorName = String(data.instructorName || 'Instructor');
+
+    const reqRes = await requestToJoinClass({
       classId,
+      className,
+      classCode,
+      instructorId,
+      instructorName,
       userId: input.userId,
       displayName: input.displayName,
+      email: input.email || auth.currentUser?.email || '',
       avatarUrl: input.avatarUrl,
-      knownClassName: String(data.className || 'Class'),
-      knownClassCode: String(data.code || code),
-      knownInstructorId: String(data.instructorId || ''),
     });
+
+    if (reqRes.status === 'is_owner') {
+      return {
+        kind: 'class_code',
+        code,
+        label: `Opened your class ${reqRes.className}.`,
+        roleApplied: 'instructor',
+        classId,
+      };
+    }
+
+    if (reqRes.status === 'already_enrolled') {
+      return {
+        kind: 'class_code',
+        code,
+        label: `Already approved in ${reqRes.className}.`,
+        roleApplied: 'student',
+        classId,
+      };
+    }
+
     return {
-      kind: 'class_code',
+      kind: 'join_request',
+      pending: true,
       code,
-      label: enrolled.isOwner
-        ? `Opened your class ${enrolled.className}.`
-        : enrolled.alreadyEnrolled
-          ? `Already enrolled in ${enrolled.className}.`
-          : `Joined class ${enrolled.className}.`,
-      roleApplied: enrolled.isOwner ? 'instructor' : 'student',
+      label: `Join request sent for ${reqRes.className}. Waiting for teacher approval.`,
+      roleApplied: 'student',
       classId,
     };
   }
@@ -742,20 +1078,24 @@ export async function resolveAndApplyCode(input: {
 
 export async function createClassTask(input: {
   classId: string;
+  className?: string;
   instructorUid: string;
+  instructorName?: string;
   title: string;
   description: string;
   maxMarks: number;
   dueDate: string;
 }): Promise<ClassTask> {
   const taskId = generateSafeId('tsk');
+  const cleanTitle = cleanStr(input.title, 140);
+  const cleanDue = cleanStr(input.dueDate, 40);
   const data = {
     id: taskId,
     classId: input.classId,
-    title: cleanStr(input.title, 140),
+    title: cleanTitle,
     description: cleanStr(input.description, 1000),
     maxMarks: Math.max(1, Math.min(1000, Math.round(input.maxMarks))),
-    dueDate: cleanStr(input.dueDate, 40),
+    dueDate: cleanDue,
     createdBy: input.instructorUid,
     createdAt: serverTimestamp(),
   };
@@ -764,6 +1104,40 @@ export async function createClassTask(input: {
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `classes/${input.classId}/tasks/${taskId}`);
   }
+
+  // Notify enrolled students about the newly assigned task & deadline
+  try {
+    const enrSnap = await getDocs(query(collection(db, 'classes', input.classId, 'enrollments'), limit(100)));
+    const students = enrSnap.docs
+      .map((d) => d.data() as ClassEnrollment)
+      .filter((s) => s.userId !== input.instructorUid);
+    const actor = cleanStr(input.instructorName || 'Instructor', 80);
+    const clsLabel = input.className ? ` (${cleanStr(input.className, 60)})` : '';
+    const dueNote = cleanDue ? ` Due ${cleanDue}.` : '';
+
+    for (let i = 0; i < students.length; i += 200) {
+      const batch = writeBatch(db);
+      for (const s of students.slice(i, i + 200)) {
+        const nid = generateSafeId('unotif');
+        batch.set(doc(db, 'users', s.userId, 'notifications', nid), {
+          id: nid,
+          userId: s.userId,
+          targetMode: 'student',
+          type: 'task_assigned',
+          title: `New task assigned${clsLabel}`,
+          message: `"${cleanTitle}" (${data.maxMarks} marks).${dueNote}`,
+          actorName: actor,
+          classId: input.classId,
+          read: false,
+          createdAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+    }
+  } catch {
+    // Non-blocking notification failure
+  }
+
   return data as unknown as ClassTask;
 }
 

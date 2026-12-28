@@ -113,22 +113,10 @@ export function AuthScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [inviteCode, setInviteCode] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [resetSent, setResetSent] = useState(false);
-
-  // Pre-fill smart invite code when arriving via ?code=... link
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const codeParam = params.get('code')?.trim().toUpperCase();
-    if (codeParam && /^[A-Z0-9-]+$/.test(codeParam) && !codeParam.startsWith('TCH-')) {
-      setInviteCode(codeParam.slice(0, 32));
-      localStorage.setItem('gw_pending_code', codeParam.slice(0, 32));
-      setAuthModal('signup');
-    }
-  }, []);
 
   // Close modal on Escape
   useEffect(() => {
@@ -164,9 +152,6 @@ export function AuthScreen() {
 
   const handleGoogleContinue = async () => {
     setLocalError(null);
-    if (authModal === 'signup' && inviteCode.trim()) {
-      localStorage.setItem('gw_pending_code', inviteCode.trim().toUpperCase());
-    }
     setSubmitting(true);
     try {
       await signInWithGoogle();
@@ -210,11 +195,6 @@ export function AuthScreen() {
       if (password !== confirmPassword) {
         setLocalError('Passwords do not match.');
         return;
-      }
-      if (inviteCode.trim()) {
-        localStorage.setItem('gw_pending_code', inviteCode.trim().toUpperCase());
-      } else {
-        localStorage.removeItem('gw_pending_code');
       }
       setSubmitting(true);
       try {
@@ -481,7 +461,7 @@ export function AuthScreen() {
               ))}
             </div>
             <div className="px-6 py-4 border-t border-slate-800 bg-[#0c0c0d]/60 text-xs text-slate-400 leading-relaxed">
-              Includes largest-remainder rounding so distributed marks always reconcile to the exact assignment total, plus CSV grade export and 3-panel evaluation support.
+              Includes largest-remainder activity suggestions, CSV grade export, and teacher-only official final mark approval.
             </div>
           </div>
         </div>
@@ -547,7 +527,7 @@ export function AuthScreen() {
                 Supervise &amp; grade without competing
               </h3>
               <ul className="space-y-2.5 text-sm text-[#b8b8bb] leading-relaxed">
-                <li>Sign up normally with no invite code required.</li>
+                <li>Create an account directly with your name, email, and password.</li>
                 <li>Create classes and share one-click <span className="font-mono text-white">CLS-</span> codes or links.</li>
                 <li>Set team size caps, lock groups, or auto-assign unassigned students.</li>
                 <li>Tune rubric weights, monitor free-rider flags, and export CSV or PDF reports.</li>
@@ -690,46 +670,25 @@ export function AuthScreen() {
 
             <form onSubmit={handleEmailSubmit} className="space-y-4">
               {authModal === 'signup' && (
-                <>
-                  <div>
-                    <label
-                      htmlFor="gw-fullname"
-                      className="block text-xs font-medium text-slate-300 mb-1.5"
-                    >
-                      Full Name
-                    </label>
-                    <input
-                      id="gw-fullname"
-                      type="text"
-                      required
-                      maxLength={80}
-                      autoComplete="name"
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      placeholder="Your full name"
-                      className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-700 bg-[#0a0a0b] text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-400 transition-colors"
-                    />
-                  </div>
-
-                  {inviteCode.trim() && (
-                    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-sky-500/30 bg-sky-500/10 text-xs text-sky-300">
-                      <span className="truncate">
-                        Joining with code: <span className="font-mono font-semibold text-white">{inviteCode}</span>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setInviteCode('');
-                          localStorage.removeItem('gw_pending_code');
-                        }}
-                        aria-label="Clear join code"
-                        className="p-0.5 rounded hover:bg-sky-500/20 text-sky-300 cursor-pointer shrink-0"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  )}
-                </>
+                <div>
+                  <label
+                    htmlFor="gw-fullname"
+                    className="block text-xs font-medium text-slate-300 mb-1.5"
+                  >
+                    Full Name
+                  </label>
+                  <input
+                    id="gw-fullname"
+                    type="text"
+                    required
+                    maxLength={80}
+                    autoComplete="name"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="Your full name"
+                    className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-700 bg-[#0a0a0b] text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-400 transition-colors"
+                  />
+                </div>
               )}
 
               <div>

@@ -28,6 +28,8 @@ const MemberInputSchema = z.object({
   proposalsRejected: z.number().min(0).max(10000),
   reviewsCast: z.number().min(0).max(10000),
   weightedImpact: z.number().min(0).max(100000),
+  instructorFinalMark: z.number().min(0).max(1000).optional(),
+  instructorFeedback: z.string().max(600).optional(),
 });
 
 const AssessmentRequestSchema = z.object({
@@ -90,13 +92,36 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true, service: 'groupware-api', timestamp: new Date().toISOString() });
 });
 
-import { evaluateDeliverableWithGemini } from './src/lib/geminiEval.ts';
+import { evaluateDeliverableWithGemini, verifyRosterMatchesWithGemini } from './src/lib/geminiEval.ts';
 
 const AiEvalRequestSchema = z.object({
   deliverableTitle: z.string().min(1).max(140),
   category: z.string().min(1).max(60),
   content: z.string().min(1).max(4000),
   rationale: z.string().max(1000).optional(),
+  requirements: z.string().max(1500).optional(),
+});
+
+const AiRosterVerifySchema = z.object({
+  roster: z
+    .array(
+      z.object({
+        name: z.string().min(1).max(120),
+        email: z.string().min(3).max(160),
+      }),
+    )
+    .min(1)
+    .max(250),
+  pendingRequests: z
+    .array(
+      z.object({
+        userId: z.string().min(1).max(128),
+        displayName: z.string().min(1).max(120),
+        email: z.string().min(3).max(160),
+      }),
+    )
+    .min(1)
+    .max(150),
 });
 
 app.post('/api/ai/evaluate', async (req, res) => {
@@ -107,6 +132,21 @@ app.post('/api/ai/evaluate', async (req, res) => {
   }
   const result = await evaluateDeliverableWithGemini(parsed.data);
   res.json(result);
+});
+
+app.post('/api/ai/verify-roster', async (req, res) => {
+  const parsed = AiRosterVerifySchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid roster verification payload', details: parsed.error.flatten() });
+    return;
+  }
+  try {
+    const result = await verifyRosterMatchesWithGemini(parsed.data);
+    res.json(result);
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : 'AI roster verification failed.';
+    res.status(502).json({ error: msg });
+  }
 });
 
 app.post('/api/assessment/calculate', (req, res) => {
@@ -187,8 +227,9 @@ app.post('/api/export/csv', (req, res) => {
     'Contribution Share (%)',
     'Equal Baseline (%)',
     'Standing',
-    `Exact Mark (/ ${report.maxMarks})`,
-    `Final Mark (/ ${report.maxMarks})`,
+    `Suggested Mark (/ ${report.maxMarks})`,
+    `Instructor Final Mark (/ ${report.maxMarks})`,
+    'Instructor Feedback',
   ];
 
   const rows = report.members.map((m) => [
@@ -203,8 +244,9 @@ app.post('/api/export/csv', (req, res) => {
     m.contributionPercent,
     m.equalBaselinePercent,
     m.standing === 'below_baseline' ? 'Below Baseline' : m.standing === 'leading' ? 'Leading' : 'On Track',
-    m.finalMark,
     m.roundedMark,
+    m.instructorFinalMark !== undefined ? m.instructorFinalMark : 'Pending Teacher',
+    m.instructorFeedback || '',
   ]);
 
   const lines = [

@@ -123,10 +123,23 @@ export function LeaderboardView({
                         {m.reviewsCast}
                       </td>
                       <td className="py-3.5 pl-3 pr-6 text-right font-mono tabular-nums">
-                        <span className="text-sm font-semibold text-slate-900 dark:text-white">
-                          {m.roundedMark.toFixed(1)}
-                        </span>
-                        <span className="text-xs text-slate-400 ml-1">/ {report.maxMarks}</span>
+                        {m.instructorFinalMark !== undefined ? (
+                          <>
+                            <span className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">
+                              {m.instructorFinalMark.toFixed(1)}
+                            </span>
+                            <span className="text-xs text-slate-400 ml-1">/ {report.maxMarks}</span>
+                          </>
+                        ) : (
+                          <div>
+                            <span className="text-xs font-medium text-amber-600 dark:text-amber-400">
+                              Pending Teacher
+                            </span>
+                            <p className="text-[10px] text-slate-400 mt-0.5">
+                              Suggested: {m.roundedMark.toFixed(1)}
+                            </p>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   ))
@@ -330,10 +343,23 @@ export function LeaderboardView({
                         </div>
                       </td>
                       <td className="py-3.5 pl-3 pr-6 text-right font-mono tabular-nums whitespace-nowrap">
-                        <span className="text-sm font-semibold text-slate-900 dark:text-white">
-                          {m.roundedMark.toFixed(1)}
-                        </span>
-                        <span className="text-xs text-slate-400 ml-1">/ {report.maxMarks}</span>
+                        {m.instructorFinalMark !== undefined ? (
+                          <>
+                            <span className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">
+                              {m.instructorFinalMark.toFixed(1)}
+                            </span>
+                            <span className="text-xs text-slate-400 ml-1">/ {report.maxMarks}</span>
+                          </>
+                        ) : (
+                          <div>
+                            <span className="text-xs font-medium text-amber-600 dark:text-amber-400">
+                              Pending Teacher
+                            </span>
+                            <p className="text-[10px] text-slate-400 mt-0.5">
+                              Suggested: {m.roundedMark.toFixed(1)}
+                            </p>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );

@@ -2,10 +2,12 @@ import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
+  Clock,
   GitPullRequest,
   Plus,
   Users,
 } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import {
   Bar,
   BarChart,
@@ -18,9 +20,12 @@ import {
   YAxis,
 } from 'recharts';
 import { getSubjectLabel } from '../../lib/categories.ts';
+import { formatDeadlineCountdown } from '../../lib/notificationService.ts';
 import type {
   AssessmentReport,
   AuditLog,
+  ClassRecord,
+  ClassTask,
   ProjectElement,
   Proposal,
   Workspace,
@@ -29,6 +34,8 @@ import { Avatar } from '../Avatar.tsx';
 
 interface TeamLeadDashboardProps {
   workspace: Workspace;
+  classes?: ClassRecord[];
+  studentTasks?: Array<ClassTask & { className?: string }>;
   report: AssessmentReport;
   proposals: Proposal[];
   elements: ProjectElement[];
@@ -42,6 +49,8 @@ interface TeamLeadDashboardProps {
 
 export function TeamLeadDashboard({
   workspace,
+  classes = [],
+  studentTasks = [],
   report,
   proposals,
   elements,
@@ -52,6 +61,13 @@ export function TeamLeadDashboard({
   onNavigate,
   onOpenNewProposal,
 }: TeamLeadDashboardProps) {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   const myStanding = report.members.find((m) => m.uid === currentUid) || null;
   const pendingProposals = proposals.filter((p) => p.status === 'pending');
   const needsMyVote = pendingProposals.filter((p) => p.proposerId !== currentUid);
@@ -59,6 +75,40 @@ export function TeamLeadDashboard({
     (m) => m.standing === 'below_baseline' || m.reviewsCast === 0,
   );
   const recentTeamLogs = auditLogs.slice(0, 6);
+
+  const studentDeadlines = [
+    ...classes
+      .filter((c) => c.instructorId !== currentUid && c.formationDeadline)
+      .map((c) => {
+        const countdown = formatDeadlineCountdown(c.formationDeadline, nowMs);
+        return countdown
+          ? {
+              id: `cls-${c.id}`,
+              title: c.className,
+              subtitle: `Class ${c.classCode}`,
+              dateStr: c.formationDeadline,
+              countdown,
+            }
+          : null;
+      }),
+    ...studentTasks
+      .filter((t) => Boolean(t.dueDate))
+      .map((t) => {
+        const countdown = formatDeadlineCountdown(t.dueDate, nowMs);
+        return countdown
+          ? {
+              id: `task-${t.id}`,
+              title: t.title,
+              subtitle: t.className ? `${t.className} · Task` : 'Assigned Task',
+              dateStr: t.dueDate,
+              countdown,
+            }
+          : null;
+      }),
+  ]
+    .filter((d): d is NonNullable<typeof d> => d !== null && !d.countdown.isExpired)
+    .sort((a, b) => a.countdown.targetMs - b.countdown.targetMs)
+    .slice(0, 4);
 
   const shareChartData = report.members.map((m) => ({
     name: m.uid === currentUid ? `${m.displayName.split(' ')[0]} (You)` : m.displayName.split(' ')[0],
@@ -167,6 +217,58 @@ export function TeamLeadDashboard({
           </p>
         </button>
       </div>
+
+      {/* Non-disturbing Student Final Deadline Countdown */}
+      {studentDeadlines.length > 0 && (
+        <div className="rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] px-5 py-4">
+          <div className="flex items-center justify-between gap-4 mb-3">
+            <div className="flex items-center gap-2">
+              <Clock className="w-4 h-4 text-amber-500 shrink-0" />
+              <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-white">
+                Your Upcoming Final Deadlines
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('classes')}
+              className="text-xs font-medium text-amber-600 dark:text-amber-400 hover:underline cursor-pointer whitespace-nowrap"
+            >
+              View Classes
+            </button>
+          </div>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {studentDeadlines.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onNavigate('classes')}
+                className="text-left p-3 rounded-lg border border-slate-200/80 dark:border-[#26262a] bg-slate-50/60 dark:bg-[#19191d]/60 hover:border-amber-500/40 transition-colors cursor-pointer"
+              >
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                    {item.subtitle}
+                  </span>
+                  <span
+                    className={`font-mono text-[11px] font-medium px-2 py-0.5 rounded-full shrink-0 ${
+                      item.countdown.isUrgent
+                        ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                        : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                    }`}
+                  >
+                    {item.countdown.shortLabel}
+                  </span>
+                </div>
+                <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                  {item.title}
+                </p>
+                <p className="text-[11px] font-mono text-slate-400 mt-1">
+                  Due {item.dateStr}
+                </p>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Team Coordination Focus Row */}
       <div className="grid lg:grid-cols-12 gap-6 items-stretch">

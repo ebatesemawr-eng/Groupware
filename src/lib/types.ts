@@ -105,6 +105,10 @@ export interface WorkspaceMember {
   proposalsRejected: number;
   reviewsCast: number;
   weightedImpact: number;
+  instructorFinalMark?: number;
+  instructorFeedback?: string;
+  gradedBy?: string;
+  gradedAt?: unknown;
   joinedAt?: unknown;
   updatedAt?: unknown;
 }
@@ -143,6 +147,7 @@ export interface Proposal {
   requiredApprovals: number;
   memberCountSnapshot: number;
   attachmentCount?: number;
+  isFinalSubmission?: boolean;
   createdAt?: unknown;
   updatedAt?: unknown;
   resolvedAt?: unknown;
@@ -161,7 +166,7 @@ export interface ProposalAttachment {
   createdAt?: unknown;
 }
 
-export type EvaluationPanelId = 'instructor' | 'staff' | 'dean';
+export type EvaluationPanelId = 'instructor';
 
 export interface EvaluationPanel {
   panelId: EvaluationPanelId;
@@ -220,6 +225,10 @@ export interface AssessmentMemberInput {
   proposalsRejected: number;
   reviewsCast: number;
   weightedImpact: number;
+  instructorFinalMark?: number;
+  instructorFeedback?: string;
+  gradedBy?: string;
+  gradedAt?: unknown;
 }
 
 export interface AssessedMemberResult extends AssessmentMemberInput {
@@ -326,13 +335,66 @@ export interface ClassTask {
   createdAt?: unknown;
 }
 
+export type JoinRequestStatus = 'pending' | 'approved' | 'rejected';
+
+export interface ClassJoinRequest {
+  userId: string;
+  classId: string;
+  className: string;
+  classCode: string;
+  displayName: string;
+  email: string;
+  avatarUrl: string;
+  status: JoinRequestStatus;
+  approvedBy?: 'instructor' | 'ai_auto';
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface UserClassJoinRequest {
+  classId: string;
+  className: string;
+  classCode: string;
+  instructorName: string;
+  status: JoinRequestStatus;
+  requestedAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export type UserNotificationType =
+  | 'join_request'
+  | 'class_approved'
+  | 'class_rejected'
+  | 'proposal_submitted'
+  | 'final_submitted'
+  | 'proposal_approved'
+  | 'proposal_rejected'
+  | 'grade_published'
+  | 'task_assigned'
+  | 'deadline_reminder';
+
+export interface UserNotification {
+  id: string;
+  userId: string;
+  targetMode: 'student' | 'instructor';
+  type: UserNotificationType;
+  title: string;
+  message: string;
+  actorName: string;
+  classId?: string;
+  workspaceId?: string;
+  proposalId?: string;
+  read: boolean;
+  createdAt?: unknown;
+}
+
 export interface CodeResolutionResult {
-  kind: 'class_code' | 'team_join' | 'workspace_invite' | 'none';
+  kind: 'class_code' | 'join_request' | 'team_join' | 'workspace_invite' | 'none';
   code: string;
   label: string;
+  pending?: boolean;
   roleApplied?: 'instructor' | 'student';
   classId?: string;
   teamId?: string;
   workspaceId?: string;
 }
-

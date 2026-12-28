@@ -2,6 +2,7 @@ import type {
   AssessmentReport,
   AuditLog,
   ClassRecord,
+  ClassTask,
   ProjectElement,
   Proposal,
   TeamRole,
@@ -14,6 +15,7 @@ import { TeamLeadDashboard } from './dashboards/TeamLeadDashboard.tsx';
 interface OverviewViewProps {
   workspace: Workspace;
   classes: ClassRecord[];
+  studentTasks?: Array<ClassTask & { className?: string }>;
   report: AssessmentReport;
   proposals: Proposal[];
   elements: ProjectElement[];
@@ -30,6 +32,7 @@ interface OverviewViewProps {
 export function OverviewView({
   workspace,
   classes,
+  studentTasks = [],
   report,
   proposals,
   elements,
@@ -63,6 +66,8 @@ export function OverviewView({
     return (
       <TeamLeadDashboard
         workspace={workspace}
+        classes={classes}
+        studentTasks={studentTasks}
         report={report}
         proposals={proposals}
         elements={elements}
@@ -79,6 +84,8 @@ export function OverviewView({
   return (
     <StudentDashboard
       workspace={workspace}
+      classes={classes}
+      studentTasks={studentTasks}
       report={report}
       proposals={proposals}
       elements={elements}
