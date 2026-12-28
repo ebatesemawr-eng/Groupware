@@ -67,7 +67,7 @@ interface ClassesViewProps {
   isGlobalAdmin: boolean;
   isInstructorAccount: boolean;
   activeMode: 'instructor' | 'student';
-  onSwitchToInstructor: () => Promise<void>;
+  onSwitchToInstructor?: () => Promise<void>;
   classes: ClassRecord[];
   selectedClassId: string | null;
   initialDetailTab?: 'teams' | 'students' | 'tasks';
@@ -170,7 +170,6 @@ export function ClassesView({
   isGlobalAdmin,
   isInstructorAccount,
   activeMode,
-  onSwitchToInstructor,
   classes,
   selectedClassId,
   initialDetailTab,
@@ -1072,6 +1071,9 @@ export function ClassesView({
                 const isMember = myEnrollment?.teamId === team.id;
                 const isFull = team.memberCount >= team.maxMembers;
                 const canJoin = !isClassInstructor && !myEnrollment?.teamId && !team.isLocked && !isFull;
+                const canInvite = (isClassInstructor || isMember) && !team.isLocked && !isFull;
+                const canOpenWorkspace = Boolean((isClassInstructor || isMember) && team.workspaceId);
+                const hasFooterActions = canInvite || isClassInstructor || canJoin || canOpenWorkspace;
                 const inviteLink = `${origin}/?invite=${team.joinCode}`;
 
                 return (
@@ -1101,15 +1103,18 @@ export function ClassesView({
                       </div>
                     </div>
 
+                    {hasFooterActions && (
                     <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100 dark:border-[#202023]/80">
-                      <button
-                        type="button"
-                        onClick={() => void copyText(inviteLink, team.id, `Copied invite link for ${team.teamName}.`)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium rounded-md border border-slate-200 dark:border-[#2a2a2d] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#1c1c1f] cursor-pointer"
-                      >
-                        {copiedKey === team.id ? <CheckCircle2 className="w-3 h-3 text-emerald-500" /> : <Link2 className="w-3 h-3" />}
-                        Invite
-                      </button>
+                      {canInvite && (
+                        <button
+                          type="button"
+                          onClick={() => void copyText(inviteLink, team.id, `Copied invite link for ${team.teamName}.`)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium rounded-md border border-slate-200 dark:border-[#2a2a2d] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#1c1c1f] cursor-pointer"
+                        >
+                          {copiedKey === team.id ? <CheckCircle2 className="w-3 h-3 text-emerald-500" /> : <Link2 className="w-3 h-3" />}
+                          Invite
+                        </button>
+                      )}
 
                       {isClassInstructor && (
                         <button
@@ -1133,7 +1138,7 @@ export function ClassesView({
                         </button>
                       )}
 
-                      {(isClassInstructor || isMember) && team.workspaceId && (
+                      {canOpenWorkspace && (
                         <button
                           type="button"
                           onClick={() =>
@@ -1149,6 +1154,7 @@ export function ClassesView({
                         </button>
                       )}
                     </div>
+                    )}
                   </div>
                 );
               })}
@@ -1838,7 +1844,7 @@ export function ClassesView({
               Join with Code
             </button>
           )}
-          {activeMode === 'instructor' && isInstructorAccount ? (
+          {activeMode === 'instructor' && isInstructorAccount && (
             <button
               type="button"
               onClick={() => setShowCreateClass(true)}
@@ -1846,14 +1852,6 @@ export function ClassesView({
             >
               <Plus className="w-3.5 h-3.5" />
               Create Class
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => void onSwitchToInstructor()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-700 dark:text-slate-200 hover:border-sky-500/50 cursor-pointer whitespace-nowrap"
-            >
-              Switch to Instructor
             </button>
           )}
         </div>
@@ -2005,7 +2003,7 @@ export function ClassesView({
               <p className="text-xs text-slate-500 dark:text-slate-400 mb-5 max-w-md mx-auto">
                 {activeMode === 'instructor'
                   ? 'Create your first class to generate shareable student class codes, team caps, and deadline countdowns.'
-                  : 'Submit the class code shared by your instructor above or switch to Instructor mode if you teach a course.'}
+                  : 'Submit the class code shared by your instructor above to request access.'}
               </p>
               <div className="flex flex-wrap items-center justify-center gap-2">
                 {activeMode === 'instructor' && isInstructorAccount ? (
@@ -2017,22 +2015,13 @@ export function ClassesView({
                     Create First Class
                   </button>
                 ) : (
-                  <>
-                    <button
-                      type="button"
-                      onClick={onOpenJoinCode}
-                      className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 cursor-pointer"
-                    >
-                      Join with Class Code
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void onSwitchToInstructor()}
-                      className="px-4 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#2a2a2d] cursor-pointer"
-                    >
-                      Switch to Instructor Mode
-                    </button>
-                  </>
+                  <button
+                    type="button"
+                    onClick={onOpenJoinCode}
+                    className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 cursor-pointer"
+                  >
+                    Join with Class Code
+                  </button>
                 )}
               </div>
             </div>

@@ -558,7 +558,7 @@ export function AuthScreen() {
               Ready to bring fair grading to your next group project?
             </h2>
             <p className="text-sm sm:text-base text-slate-400 leading-relaxed mb-8 max-w-xl mx-auto">
-              Create an account in seconds. Switch between Student and Teacher in the top navbar
+              Create an account in seconds. Switch between Student and Teacher from your profile menu
               anytime after signing in.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3">
