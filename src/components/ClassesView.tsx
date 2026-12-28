@@ -42,6 +42,7 @@ import {
   leaveClass,
   rejectClassJoinRequest,
   toggleTeamLock,
+  updateClassAiAutoApproval,
   updateClassRules,
 } from '../lib/classroomService.ts';
 import { db } from '../lib/firebase.ts';
@@ -55,6 +56,7 @@ import type {
   ClassTeam,
   RemainderMode,
   UserClassJoinRequest,
+  UserWorkspaceJoinRequest,
 } from '../lib/types.ts';
 import { Avatar } from './Avatar.tsx';
 
@@ -71,11 +73,13 @@ interface ClassesViewProps {
   initialDetailTab?: 'teams' | 'students' | 'tasks';
   pendingRequestsByClassId?: Record<string, ClassJoinRequest[]>;
   studentJoinRequests?: UserClassJoinRequest[];
+  studentWorkspaceJoinRequests?: UserWorkspaceJoinRequest[];
   onSelectClass: (classId: string | null) => void;
   onRefreshClasses: (selectId?: string) => Promise<void>;
   onOpenWorkspace: (workspaceId: string, meta?: { title: string; courseCode: string }) => void;
   onOpenJoinCode: () => void;
   onSubmitJoinCode?: (code: string) => Promise<void>;
+  onViewTeacherProfile?: (teacher: { instructorId: string; instructorName: string; className?: string }) => void;
   onToast: (msg: string) => void;
 }
 
@@ -172,11 +176,13 @@ export function ClassesView({
   initialDetailTab,
   pendingRequestsByClassId = {},
   studentJoinRequests = [],
+  studentWorkspaceJoinRequests = [],
   onSelectClass,
   onRefreshClasses,
   onOpenWorkspace,
   onOpenJoinCode,
   onSubmitJoinCode,
+  onViewTeacherProfile,
   onToast,
 }: ClassesViewProps) {
   const [detailTab, setDetailTab] = useState<'teams' | 'students' | 'tasks'>(initialDetailTab || 'teams');
@@ -189,8 +195,8 @@ export function ClassesView({
   const [className, setClassName] = useState('');
   const [customClassCode, setCustomClassCode] = useState('');
   const [classDesc, setClassDesc] = useState('');
-  const [targetSize, setTargetSize] = useState(3);
-  const [maxSize, setMaxSize] = useState(4);
+  const [targetSizeInput, setTargetSizeInput] = useState('3');
+  const [maxSizeInput, setMaxSizeInput] = useState('');
   const [allowStudentCreate, setAllowStudentCreate] = useState(true);
   const [remainderMode, setRemainderMode] = useState<RemainderMode>('spread');
   const [deadline, setDeadline] = useState('');
@@ -225,8 +231,8 @@ export function ClassesView({
   const [newTeamMax, setNewTeamMax] = useState(4);
 
   const [showRulesModal, setShowRulesModal] = useState(false);
-  const [ruleTarget, setRuleTarget] = useState(3);
-  const [ruleMax, setRuleMax] = useState(4);
+  const [ruleTargetInput, setRuleTargetInput] = useState('3');
+  const [ruleMaxInput, setRuleMaxInput] = useState('');
   const [ruleAllowCreate, setRuleAllowCreate] = useState(true);
   const [ruleRemainder, setRuleRemainder] = useState<RemainderMode>('spread');
   const [ruleDeadline, setRuleDeadline] = useState('');
@@ -274,9 +280,17 @@ export function ClassesView({
       setTasks([]);
       setClassJoinRequests([]);
       setAiVerifyReport(null);
+      setRosterCsvText('');
+      setRosterFileName(null);
+      setAiAutoControl(false);
       setShowAutoGroupModal(false);
       return;
     }
+
+    setRosterCsvText(activeClass.rosterCsv || '');
+    setAiAutoControl(Boolean(activeClass.aiAutoApprovalEnabled));
+    setRosterFileName(null);
+    autoCheckedKeyRef.current = '';
 
     const base = `classes/${activeClass.id}`;
     const u1 = onSnapshot(
@@ -321,16 +335,58 @@ export function ClassesView({
   const handleRosterFileUpload = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      onToast(`"${file.name}" exceeds 5 MB. Please upload a CSV file up to 5 MB.`);
+      e.target.value = '';
+      return;
+    }
     try {
       const text = await file.text();
       setRosterCsvText(text);
       setRosterFileName(file.name);
       setAiVerifyReport(null);
       autoCheckedKeyRef.current = '';
+      if (activeClass && isClassInstructor) {
+        const persistedText = text.slice(0, 100000);
+        await updateClassAiAutoApproval(activeClass.id, aiAutoControl, persistedText);
+        onToast(
+          text.length > 100000
+            ? `Loaded ${file.name}. First 100 KB saved to class roster for AI verification.`
+            : `Uploaded and saved roster ${file.name}.`,
+        );
+      }
     } catch {
       onToast(`Unable to read ${file.name}.`);
     }
     e.target.value = '';
+  };
+
+  const handleToggleAiAutoControl = async (enabled: boolean) => {
+    setAiAutoControl(enabled);
+    if (!activeClass || !isClassInstructor) return;
+    try {
+      await updateClassAiAutoApproval(activeClass.id, enabled, rosterCsvText.slice(0, 100000));
+      autoCheckedKeyRef.current = '';
+      onToast(
+        enabled
+          ? 'AI Assistant auto-approval turned ON for this class.'
+          : 'AI Assistant auto-approval turned OFF. Students require manual approval.',
+      );
+    } catch (err) {
+      setAiAutoControl(!enabled);
+      onToast(err instanceof Error ? err.message : 'Unable to update AI auto-approval setting.');
+    }
+  };
+
+  const handleSaveRosterCsv = async () => {
+    if (!activeClass || !isClassInstructor) return;
+    try {
+      await updateClassAiAutoApproval(activeClass.id, aiAutoControl, rosterCsvText.slice(0, 100000));
+      autoCheckedKeyRef.current = '';
+      onToast('Saved class roster CSV for AI verification.');
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Unable to save roster CSV.');
+    }
   };
 
   const handleApproveAllRequests = async () => {
@@ -477,6 +533,16 @@ export function ClassesView({
 
   const handleCreateClassSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    const minSize = Number.parseInt(targetSizeInput, 10);
+    const maxSize = Number.parseInt(maxSizeInput, 10);
+    if (!Number.isFinite(minSize) || minSize < 2 || minSize > 20) {
+      onToast('Min group size must be greater than 1 (between 2 and 20).');
+      return;
+    }
+    if (!Number.isFinite(maxSize) || maxSize < minSize || maxSize > 20) {
+      onToast(`Max group size must be between ${minSize} and 20.`);
+      return;
+    }
     setBusy(true);
     try {
       const created = await createClass({
@@ -485,7 +551,7 @@ export function ClassesView({
         className,
         customCode: customClassCode,
         description: classDesc,
-        targetGroupSize: targetSize,
+        targetGroupSize: minSize,
         maxGroupSize: maxSize,
         allowStudentCreateGroup: allowStudentCreate,
         remainderMode,
@@ -495,6 +561,8 @@ export function ClassesView({
       setClassName('');
       setCustomClassCode('');
       setClassDesc('');
+      setTargetSizeInput('3');
+      setMaxSizeInput('');
       await onRefreshClasses(created.id);
       setDetailTab('teams');
       onToast(`Created class ${created.classCode}. Share the invite link with students!`);
@@ -632,11 +700,21 @@ export function ClassesView({
   const handleSaveRules = async (e: FormEvent) => {
     e.preventDefault();
     if (!activeClass) return;
+    const minSize = Number.parseInt(ruleTargetInput, 10);
+    const maxSize = Number.parseInt(ruleMaxInput, 10);
+    if (!Number.isFinite(minSize) || minSize < 2 || minSize > 20) {
+      onToast('Min group size must be greater than 1 (between 2 and 20).');
+      return;
+    }
+    if (!Number.isFinite(maxSize) || maxSize < minSize || maxSize > 20) {
+      onToast(`Max group size must be between ${minSize} and 20.`);
+      return;
+    }
     setBusy(true);
     try {
       await updateClassRules(activeClass.id, {
-        targetGroupSize: ruleTarget,
-        maxGroupSize: ruleMax,
+        targetGroupSize: minSize,
+        maxGroupSize: maxSize,
         allowStudentCreateGroup: ruleAllowCreate,
         remainderMode: ruleRemainder,
         formationDeadline: ruleDeadline,
@@ -743,10 +821,38 @@ export function ClassesView({
                 {activeClass.description}
               </p>
             )}
-            <p className="text-xs text-white/75 mt-3">
-              Instructor: {activeClass.instructorName}
-              {activeClass.formationDeadline ? ` · Team deadline ${activeClass.formationDeadline}` : ''}
-            </p>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-white/80 mt-3">
+              <span>Instructor:</span>
+              <button
+                type="button"
+                onClick={() =>
+                  onViewTeacherProfile?.({
+                    instructorId: activeClass.instructorId,
+                    instructorName: activeClass.instructorName,
+                    className: activeClass.className,
+                  })
+                }
+                className="font-semibold text-white underline underline-offset-2 decoration-white/60 hover:decoration-white cursor-pointer"
+              >
+                {activeClass.instructorName}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  onViewTeacherProfile?.({
+                    instructorId: activeClass.instructorId,
+                    instructorName: activeClass.instructorName,
+                    className: activeClass.className,
+                  })
+                }
+                className="px-2 py-0.5 rounded-full bg-white/15 hover:bg-white/25 border border-white/20 text-[11px] font-medium text-white cursor-pointer transition-colors"
+              >
+                View Bio &amp; Student Advice
+              </button>
+              {activeClass.formationDeadline ? (
+                <span>· Team deadline {activeClass.formationDeadline}</span>
+              ) : null}
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -784,8 +890,8 @@ export function ClassesView({
                 <button
                   type="button"
                   onClick={() => {
-                    setRuleTarget(activeClass.targetGroupSize);
-                    setRuleMax(activeClass.maxGroupSize);
+                    setRuleTargetInput(String(activeClass.targetGroupSize));
+                    setRuleMaxInput(String(activeClass.maxGroupSize));
                     setRuleAllowCreate(activeClass.allowStudentCreateGroup);
                     setRuleRemainder(activeClass.remainderMode);
                     setRuleDeadline(activeClass.formationDeadline);
@@ -1168,16 +1274,30 @@ export function ClassesView({
                     )}
                   </div>
 
-                  <div>
-                    <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1">
-                      Or paste Student Name, Email list (CSV)
-                    </label>
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                        Or paste Student Name, Email list (CSV)
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => void handleSaveRosterCsv()}
+                        className="text-[11px] font-semibold text-sky-600 dark:text-sky-400 hover:underline cursor-pointer"
+                      >
+                        Save Roster
+                      </button>
+                    </div>
                     <textarea
                       rows={4}
                       value={rosterCsvText}
                       onChange={(e) => {
                         setRosterCsvText(e.target.value);
                         setAiVerifyReport(null);
+                      }}
+                      onBlur={() => {
+                        if (activeClass && isClassInstructor && rosterCsvText !== (activeClass.rosterCsv || '')) {
+                          void updateClassAiAutoApproval(activeClass.id, aiAutoControl, rosterCsvText.slice(0, 100000)).catch(() => undefined);
+                        }
                       }}
                       placeholder={'Full Name, Email Address\nAda Lovelace, ada@university.edu\nAlan Turing, alan@university.edu'}
                       className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500 resize-none"
@@ -1188,12 +1308,16 @@ export function ClassesView({
                     <input
                       type="checkbox"
                       checked={aiAutoControl}
-                      onChange={(e) => setAiAutoControl(e.target.checked)}
+                      onChange={(e) => void handleToggleAiAutoControl(e.target.checked)}
                       className="mt-0.5 rounded text-sky-500"
                     />
                     <span className="text-[11px] text-slate-700 dark:text-slate-300 leading-snug">
-                      <span className="font-semibold text-slate-900 dark:text-white block">AI Full Auto-Control Mode</span>
-                      Automatically verify and approve new join requests as they arrive using this CSV roster.
+                      <span className="font-semibold text-slate-900 dark:text-white block">
+                        AI Assistant Auto-Approval: {aiAutoControl ? 'ON' : 'OFF'}
+                      </span>
+                      {aiAutoControl
+                        ? 'Active — waiting students matching this roster are automatically approved without manual review.'
+                        : 'Paused — all students remain pending until you approve them manually.'}
                     </span>
                   </label>
 
@@ -1399,14 +1523,35 @@ export function ClassesView({
               <form onSubmit={handleSaveRules} className="space-y-4">
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Target Size</label>
-                    <input type="number" min={2} max={20} value={ruleTarget} onChange={(e) => setRuleTarget(Number(e.target.value) || 3)} className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b]" />
+                    <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Min Size (&gt; 1)</label>
+                    <input
+                      type="number"
+                      min={2}
+                      max={20}
+                      step={1}
+                      required
+                      value={ruleTargetInput}
+                      onChange={(e) => setRuleTargetInput(e.target.value)}
+                      className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b]"
+                    />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Max Cap</label>
-                    <input type="number" min={ruleTarget} max={20} value={ruleMax} onChange={(e) => setRuleMax(Number(e.target.value) || ruleTarget)} className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b]" />
+                    <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Max Size</label>
+                    <input
+                      type="number"
+                      min={Math.max(2, Number.parseInt(ruleTargetInput, 10) || 2)}
+                      max={20}
+                      step={1}
+                      required
+                      value={ruleMaxInput}
+                      onChange={(e) => setRuleMaxInput(e.target.value)}
+                      className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b]"
+                    />
                   </div>
                 </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 -mt-2">
+                  Min size must be greater than 1 (2–20). Max size must be at least Min size (up to 20).
+                </p>
                 <div>
                   <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Remainder Mode (Auto-Assign)</label>
                   <select value={ruleRemainder} onChange={(e) => setRuleRemainder(e.target.value as RemainderMode)} className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b]">
@@ -1631,9 +1776,20 @@ export function ClassesView({
   const teachingClasses = classes.filter((c) => c.instructorId === currentUid);
   const enrolledClasses = classes.filter((c) => c.instructorId !== currentUid);
   const enrolledClassIdSet = new Set(enrolledClasses.map((c) => c.id));
-  const pendingOrRejectedRequests = studentJoinRequests.filter(
-    (r) => !enrolledClassIdSet.has(r.classId) && (r.status === 'pending' || r.status === 'rejected'),
-  );
+  const pendingOrRejectedRequests = [
+    ...studentJoinRequests.filter(
+      (r) => !enrolledClassIdSet.has(r.classId) && (r.status === 'pending' || r.status === 'rejected'),
+    ),
+    ...(studentWorkspaceJoinRequests || [])
+      .filter((r) => r.status === 'pending' || r.status === 'rejected')
+      .map((w) => ({
+        classId: w.workspaceId,
+        className: `${w.workspaceTitle} (Team Workspace)`,
+        classCode: w.courseCode,
+        instructorName: w.instructorName,
+        status: w.status,
+      })),
+  ];
   const classesWithPendingApprovals = teachingClasses
     .map((cls) => ({
       cls,
@@ -1932,9 +2088,39 @@ export function ClassesView({
                       <h3 className="font-display text-lg font-semibold text-white leading-snug line-clamp-1 group-hover:underline">
                         {cls.className}
                       </h3>
-                      <p className="text-xs text-white/80 mt-1 truncate">
-                        {cls.instructorName}
-                      </p>
+                      <div className="flex items-center justify-between gap-2 mt-1">
+                        <p className="text-xs text-white/80 truncate">
+                          {cls.instructorName}
+                        </p>
+                        {onViewTeacherProfile && activeMode === 'student' && (
+                          <span
+                            role="button"
+                            tabIndex={0}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onViewTeacherProfile({
+                                instructorId: cls.instructorId,
+                                instructorName: cls.instructorName,
+                                className: cls.className,
+                              });
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                onViewTeacherProfile({
+                                  instructorId: cls.instructorId,
+                                  instructorName: cls.instructorName,
+                                  className: cls.className,
+                                });
+                              }
+                            }}
+                            className="text-[11px] font-medium text-white underline underline-offset-2 decoration-white/60 hover:decoration-white shrink-0"
+                          >
+                            Teacher Bio
+                          </span>
+                        )}
+                      </div>
                     </div>
                     <div className="p-4 flex flex-col justify-between gap-3 flex-1">
                       <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed min-h-[2rem]">
@@ -2002,12 +2188,31 @@ export function ClassesView({
               </div>
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Target Size</label>
-                  <input type="number" min={2} max={20} value={targetSize} onChange={(e) => setTargetSize(Number(e.target.value) || 3)} className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b]" />
+                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Min Size (&gt; 1)</label>
+                  <input
+                    type="number"
+                    min={2}
+                    max={20}
+                    step={1}
+                    required
+                    value={targetSizeInput}
+                    onChange={(e) => setTargetSizeInput(e.target.value)}
+                    placeholder="2"
+                    className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b]"
+                  />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Max Size</label>
-                  <input type="number" min={targetSize} max={20} value={maxSize} onChange={(e) => setMaxSize(Number(e.target.value) || 4)} className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b]" />
+                  <input
+                    type="number"
+                    min={Math.max(2, Number.parseInt(targetSizeInput, 10) || 2)}
+                    max={20}
+                    step={1}
+                    required
+                    value={maxSizeInput}
+                    onChange={(e) => setMaxSizeInput(e.target.value)}
+                    className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b]"
+                  />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Remainder</label>
@@ -2017,6 +2222,9 @@ export function ClassesView({
                   </select>
                 </div>
               </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 -mt-2">
+                Min size must be greater than 1 (2–20). Max size can be set anywhere from Min size up to 20.
+              </p>
               <div className="grid grid-cols-2 gap-3 items-center">
                 <div>
                   <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Class / Final Deadline</label>

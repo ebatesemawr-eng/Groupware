@@ -8,6 +8,7 @@ import {
   FileText,
   FolderCheck,
   Inbox,
+  Loader2,
   Paperclip,
   Plus,
   Search,
@@ -18,7 +19,11 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { formatFileSize, getCategoryLabel } from '../lib/categories.ts';
-import { fetchProposalAttachments, fetchProposalVotes } from '../lib/groupwareService.ts';
+import {
+  fetchProposalAttachments,
+  fetchProposalVotes,
+  resolveAttachmentDataUrl,
+} from '../lib/groupwareService.ts';
 import type {
   AssessedMemberResult,
   ProjectElement,
@@ -82,6 +87,9 @@ export function ProposalsView({
   const [attachments, setAttachments] = useState<ProposalAttachment[]>([]);
   const [previewDoc, setPreviewDoc] = useState<ProposalAttachment | null>(null);
   const [loadingVotes, setLoadingVotes] = useState(false);
+  const [loadingAttachmentId, setLoadingAttachmentId] = useState<string | null>(null);
+  const [attachmentError, setAttachmentError] = useState<string | null>(null);
+  const [resolvedDataUrls, setResolvedDataUrls] = useState<Record<string, string>>({});
 
   // Student peer-voting state
   const [comment, setComment] = useState('');
@@ -412,19 +420,67 @@ export function ProposalsView({
     );
   };
 
+  const handleViewAttachment = async (proposalId: string, docItem: ProposalAttachment) => {
+    setAttachmentError(null);
+    try {
+      let url = resolvedDataUrls[docItem.id] || docItem.dataUrl;
+      if (!url || docItem.isChunked) {
+        setLoadingAttachmentId(docItem.id);
+        url = await resolveAttachmentDataUrl(workspaceId, proposalId, docItem);
+        setResolvedDataUrls((prev) => ({ ...prev, [docItem.id]: url }));
+      }
+      setPreviewDoc({ ...docItem, dataUrl: url });
+    } catch (err) {
+      setAttachmentError(err instanceof Error ? err.message : 'Unable to load document.');
+    } finally {
+      setLoadingAttachmentId(null);
+    }
+  };
+
+  const handleDownloadAttachment = async (proposalId: string, docItem: ProposalAttachment) => {
+    setAttachmentError(null);
+    try {
+      let url = resolvedDataUrls[docItem.id] || docItem.dataUrl;
+      if (!url || docItem.isChunked) {
+        setLoadingAttachmentId(docItem.id);
+        url = await resolveAttachmentDataUrl(workspaceId, proposalId, docItem);
+        setResolvedDataUrls((prev) => ({ ...prev, [docItem.id]: url }));
+      }
+      const res = await fetch(url);
+      const blob = await res.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = objectUrl;
+      a.download = docItem.fileName || 'document';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    } catch (err) {
+      setAttachmentError(err instanceof Error ? err.message : 'Unable to download document.');
+    } finally {
+      setLoadingAttachmentId(null);
+    }
+  };
+
   const renderAttachments = () => {
     if (attachments.length === 0) return null;
+    const currentPropId = activeProposal?.id || '';
     return (
       <div className="pt-4 border-t border-slate-100 dark:border-[#202023]/80">
         <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2.5">
           <Paperclip className="w-3.5 h-3.5 text-sky-500" />
-          Attached Documents ({attachments.length})
+          Attached Documents ({attachments.length} · up to 5 MB each)
         </h3>
+        {attachmentError && (
+          <p className="text-xs text-rose-500 dark:text-rose-400 mb-2">{attachmentError}</p>
+        )}
         <div className="divide-y divide-slate-100 dark:divide-[#202023]/80 rounded-lg border border-slate-200 dark:border-[#202023] bg-slate-50/50 dark:bg-[#0a0a0b]">
           {attachments.map((docItem) => {
             const canPreview =
               docItem.mimeType.startsWith('image/') ||
               docItem.mimeType === 'application/pdf';
+            const isBusy = loadingAttachmentId === docItem.id;
             return (
               <div key={docItem.id} className="px-3.5 py-2.5 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
@@ -435,6 +491,7 @@ export function ProposalsView({
                     </p>
                     <p className="text-[11px] font-mono text-slate-500">
                       {formatFileSize(docItem.sizeBytes)} · by {docItem.uploadedByName}
+                      {docItem.isChunked && ' · 5 MB verified'}
                     </p>
                   </div>
                 </div>
@@ -442,21 +499,31 @@ export function ProposalsView({
                   {canPreview && (
                     <button
                       type="button"
-                      onClick={() => setPreviewDoc(docItem)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-md border border-slate-200 dark:border-[#2a2a2d] text-slate-700 dark:text-slate-300 hover:border-sky-500/50 cursor-pointer"
+                      disabled={isBusy}
+                      onClick={() => void handleViewAttachment(currentPropId, docItem)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-md border border-slate-200 dark:border-[#2a2a2d] text-slate-700 dark:text-slate-300 hover:border-sky-500/50 cursor-pointer disabled:opacity-50"
                     >
-                      <Eye className="w-3 h-3" />
+                      {isBusy ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Eye className="w-3 h-3" />
+                      )}
                       View
                     </button>
                   )}
-                  <a
-                    href={docItem.dataUrl}
-                    download={docItem.fileName}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-md bg-sky-500/12 text-sky-700 dark:text-sky-300 hover:bg-sky-500/20"
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => void handleDownloadAttachment(currentPropId, docItem)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-md bg-sky-500/12 text-sky-700 dark:text-sky-300 hover:bg-sky-500/20 cursor-pointer disabled:opacity-50"
                   >
-                    <Download className="w-3 h-3" />
+                    {isBusy ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Download className="w-3 h-3" />
+                    )}
                     Download
-                  </a>
+                  </button>
                 </div>
               </div>
             );
@@ -1093,14 +1160,14 @@ export function ProposalsView({
                   {previewDoc.fileName}
                 </span>
                 <div className="flex items-center gap-2 shrink-0">
-                  <a
-                    href={previewDoc.dataUrl}
-                    download={previewDoc.fileName}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400"
+                  <button
+                    type="button"
+                    onClick={() => void handleDownloadAttachment(previewDoc.proposalId || (activeProposal?.id ?? ''), previewDoc)}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5" />
                     Download
-                  </a>
+                  </button>
                   <button
                     type="button"
                     onClick={() => setPreviewDoc(null)}
@@ -1144,7 +1211,7 @@ export function ProposalsView({
             Proposals &amp; Peer Votes
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-            Submit deliverables with supporting documents and vote on teammates&apos; submissions. Majority approval publishes work automatically.
+            Submit deliverables with supporting documents (up to 5 MB) and review teammates&apos; submissions. Deliverables wait for instructor approval before publishing to Master Deliverables.
           </p>
         </div>
 
@@ -1296,16 +1363,20 @@ export function ProposalsView({
                 const isSelected = activeProposal?.id === p.id;
                 const statusLabel =
                   p.status === 'committed'
-                    ? 'Approved'
+                    ? 'Published'
                     : p.status === 'rejected'
                       ? 'Rejected'
-                      : 'Pending Review';
+                      : p.approvalCount >= p.requiredApprovals
+                        ? 'Awaiting Instructor'
+                        : 'Pending Peer Review';
                 const statusColor =
                   p.status === 'committed'
                     ? 'text-emerald-600 dark:text-emerald-400'
                     : p.status === 'rejected'
                       ? 'text-rose-600 dark:text-rose-400'
-                      : 'text-amber-600 dark:text-amber-400';
+                      : p.approvalCount >= p.requiredApprovals
+                        ? 'text-sky-600 dark:text-sky-400'
+                        : 'text-amber-600 dark:text-amber-400';
 
                 return (
                   <button
@@ -1373,14 +1444,18 @@ export function ProposalsView({
                           ? 'text-emerald-600 dark:text-emerald-400 font-medium'
                           : activeProposal.status === 'rejected'
                             ? 'text-rose-600 dark:text-rose-400 font-medium'
-                            : 'text-amber-600 dark:text-amber-400 font-medium'
+                            : activeProposal.approvalCount >= activeProposal.requiredApprovals
+                              ? 'text-sky-600 dark:text-sky-400 font-medium'
+                              : 'text-amber-600 dark:text-amber-400 font-medium'
                       }
                     >
                       {activeProposal.status === 'committed'
                         ? 'Published to Master'
                         : activeProposal.status === 'rejected'
                           ? 'Rejected'
-                          : 'Pending Quorum'}
+                          : activeProposal.approvalCount >= activeProposal.requiredApprovals
+                            ? 'Peer Reviewed · Awaiting Instructor Approval'
+                            : 'Pending Peer Review & Instructor Approval'}
                     </span>
                   </div>
                   <h2 className="font-display text-xl font-semibold text-slate-900 dark:text-white">
@@ -1429,7 +1504,7 @@ export function ProposalsView({
                   <div className="flex items-start gap-2.5 p-3.5 rounded-lg border border-sky-500/25 bg-sky-500/8 text-xs text-sky-700 dark:text-sky-300">
                     <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
                     <p>
-                      Anti-gaming rule active: as the author of this proposal, you cannot vote on your own submission. Waiting for peer reviews to reach quorum.
+                      Anti-gaming rule active: as the author of this proposal, you cannot vote on your own submission. Submissions wait for peer reviews and your instructor&apos;s approval before publishing.
                     </p>
                   </div>
                 )}
@@ -1472,7 +1547,7 @@ export function ProposalsView({
 
                 {userHasVoted && !isAuthor && activeProposal.status === 'pending' && (
                   <p className="text-xs text-sky-600 dark:text-sky-400 pt-2 border-t border-slate-100 dark:border-[#202023]/80">
-                    Your immutable vote has been logged. Waiting for remaining team members to reach quorum.
+                    Your immutable vote has been logged. Deliverables wait for peer reviews and your instructor&apos;s approval before publishing.
                   </p>
                 )}
 
@@ -1532,14 +1607,14 @@ export function ProposalsView({
                 {previewDoc.fileName}
               </span>
               <div className="flex items-center gap-2 shrink-0">
-                <a
-                  href={previewDoc.dataUrl}
-                  download={previewDoc.fileName}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400"
+                <button
+                  type="button"
+                  onClick={() => void handleDownloadAttachment(previewDoc.proposalId || (activeProposal?.id ?? ''), previewDoc)}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
                   Download
-                </a>
+                </button>
                 <button
                   type="button"
                   onClick={() => setPreviewDoc(null)}

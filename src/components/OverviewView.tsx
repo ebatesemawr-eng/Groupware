@@ -7,6 +7,7 @@ import type {
   Proposal,
   TeamRole,
   Workspace,
+  WorkspaceJoinRequest,
 } from '../lib/types.ts';
 import { InstructorDashboard } from './dashboards/InstructorDashboard.tsx';
 import { StudentDashboard } from './dashboards/StudentDashboard.tsx';
@@ -24,6 +25,10 @@ interface OverviewViewProps {
   activeMode: 'instructor' | 'student';
   myTeamRole: TeamRole;
   currentUid: string;
+  pendingWorkspaceRequests?: WorkspaceJoinRequest[];
+  onApproveWorkspaceRequest?: (req: WorkspaceJoinRequest) => Promise<void>;
+  onApproveAllWorkspaceRequests?: () => Promise<void>;
+  onRejectWorkspaceRequest?: (req: WorkspaceJoinRequest) => Promise<void>;
   onSelectProposal: (proposalId: string) => void;
   onNavigate: (view: 'overview' | 'classes' | 'proposals' | 'assessment' | 'leaderboard' | 'audit') => void;
   onOpenNewProposal: (element?: ProjectElement) => void;
@@ -41,6 +46,10 @@ export function OverviewView({
   activeMode,
   myTeamRole,
   currentUid,
+  pendingWorkspaceRequests,
+  onApproveWorkspaceRequest,
+  onApproveAllWorkspaceRequests,
+  onRejectWorkspaceRequest,
   onSelectProposal,
   onNavigate,
   onOpenNewProposal,
@@ -56,6 +65,10 @@ export function OverviewView({
         auditLogs={auditLogs}
         darkMode={darkMode}
         currentUid={currentUid}
+        pendingWorkspaceRequests={pendingWorkspaceRequests}
+        onApproveWorkspaceRequest={onApproveWorkspaceRequest}
+        onApproveAllWorkspaceRequests={onApproveAllWorkspaceRequests}
+        onRejectWorkspaceRequest={onRejectWorkspaceRequest}
         onSelectProposal={onSelectProposal}
         onNavigate={onNavigate}
       />

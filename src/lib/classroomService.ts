@@ -28,6 +28,7 @@ import type {
   ClassTeam,
   CodeResolutionResult,
   RemainderMode,
+  TeacherProfile,
   UserClassEnrollment,
   UserClassJoinRequest,
 } from './types.ts';
@@ -67,8 +68,14 @@ export async function createClass(input: {
     throw new Error(`Class code ${classCode} is already in use. Choose another.`);
   }
 
-  const targetGroupSize = Math.max(2, Math.min(20, Math.floor(input.targetGroupSize || 3)));
-  const maxGroupSize = Math.max(targetGroupSize, Math.min(20, Math.floor(input.maxGroupSize || targetGroupSize + 1)));
+  const targetGroupSize = Math.floor(input.targetGroupSize);
+  const maxGroupSize = Math.floor(input.maxGroupSize);
+  if (!Number.isFinite(targetGroupSize) || targetGroupSize < 2 || targetGroupSize > 20) {
+    throw new Error('Minimum group size must be greater than 1 (between 2 and 20).');
+  }
+  if (!Number.isFinite(maxGroupSize) || maxGroupSize < targetGroupSize || maxGroupSize > 20) {
+    throw new Error(`Max group size must be between ${targetGroupSize} and 20.`);
+  }
   const className = cleanStr(input.className, 150);
   const instructorName = cleanStr(input.instructorName || 'Instructor', 80);
 
@@ -133,8 +140,14 @@ export async function updateClassRules(
     formationDeadline: string;
   },
 ): Promise<void> {
-  const target = Math.max(2, Math.min(20, Math.floor(rules.targetGroupSize)));
-  const max = Math.max(target, Math.min(20, Math.floor(rules.maxGroupSize)));
+  const target = Math.floor(rules.targetGroupSize);
+  const max = Math.floor(rules.maxGroupSize);
+  if (!Number.isFinite(target) || target < 2 || target > 20) {
+    throw new Error('Minimum group size must be greater than 1 (between 2 and 20).');
+  }
+  if (!Number.isFinite(max) || max < target || max > 20) {
+    throw new Error(`Max group size must be between ${target} and 20.`);
+  }
   try {
     await updateDoc(doc(db, 'classes', classId), {
       targetGroupSize: target,
@@ -147,6 +160,134 @@ export async function updateClassRules(
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `classes/${classId}`);
   }
+}
+
+export async function getTeacherProfile(teacherUid: string): Promise<TeacherProfile | null> {
+  if (!teacherUid) return null;
+  try {
+    const snap = await getDoc(doc(db, 'teacherProfiles', teacherUid));
+    if (snap.exists()) {
+      return snap.data() as TeacherProfile;
+    }
+    return null;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `teacherProfiles/${teacherUid}`);
+    return null;
+  }
+}
+
+export async function updateClassTeacherProfile(
+  classId: string,
+  profile: {
+    instructorBio?: string;
+    instructorTeaches?: string;
+    instructorAdvice?: string;
+  },
+): Promise<void> {
+  const payload: Record<string, unknown> = {
+    updatedAt: serverTimestamp(),
+  };
+  if (profile.instructorBio !== undefined) {
+    payload.instructorBio = cleanStr(profile.instructorBio, 1000);
+  }
+  if (profile.instructorTeaches !== undefined) {
+    payload.instructorTeaches = cleanStr(profile.instructorTeaches, 300);
+  }
+  if (profile.instructorAdvice !== undefined) {
+    payload.instructorAdvice = cleanStr(profile.instructorAdvice, 2000);
+  }
+  try {
+    await updateDoc(doc(db, 'classes', classId), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `classes/${classId}`);
+  }
+}
+
+export async function updateClassAiAutoApproval(
+  classId: string,
+  enabled: boolean,
+  rosterCsv?: string,
+): Promise<void> {
+  const payload: Record<string, unknown> = {
+    aiAutoApprovalEnabled: enabled,
+    updatedAt: serverTimestamp(),
+  };
+  if (rosterCsv !== undefined) {
+    payload.rosterCsv = rosterCsv.slice(0, 100000);
+  }
+  try {
+    await updateDoc(doc(db, 'classes', classId), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `classes/${classId}`);
+  }
+}
+
+export function parseRosterEmailsAndNames(rawCsv: string): { email: string; name?: string }[] {
+  if (!rawCsv || !rawCsv.trim()) return [];
+  const lines = rawCsv.split(/\r?\n/);
+  const results: { email: string; name?: string }[] = [];
+  const emailRegex = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/;
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const match = trimmed.match(emailRegex);
+    if (match) {
+      const email = match[0].toLowerCase();
+      const parts = trimmed.split(/[,;\t]/).map((p) => p.trim());
+      const nonEmailPart = parts.find((p) => !p.includes('@') && p.length > 1);
+      results.push({ email, name: nonEmailPart });
+    }
+  }
+  return results;
+}
+
+export async function aiAutoApproveMatchingRequests(input: {
+  classId: string;
+  className: string;
+  classCode: string;
+  instructorUid: string;
+  instructorName: string;
+  requests: ClassJoinRequest[];
+  rosterCsv: string;
+}): Promise<{ approvedCount: number; matchedStudents: string[] }> {
+  const rosterEntries = parseRosterEmailsAndNames(input.rosterCsv);
+  if (rosterEntries.length === 0 || input.requests.length === 0) {
+    return { approvedCount: 0, matchedStudents: [] };
+  }
+
+  const rosterEmailSet = new Set(rosterEntries.map((e) => e.email.toLowerCase()));
+  const rosterNameLowerSet = new Set(
+    rosterEntries.map((e) => (e.name ? e.name.toLowerCase().trim() : '')).filter(Boolean),
+  );
+
+  const matchedRequests = input.requests.filter((req) => {
+    const reqEmail = (req.email || '').toLowerCase().trim();
+    const reqName = (req.displayName || '').toLowerCase().trim();
+    return (
+      (reqEmail && rosterEmailSet.has(reqEmail)) ||
+      (reqName && rosterNameLowerSet.has(reqName))
+    );
+  });
+
+  if (matchedRequests.length === 0) {
+    return { approvedCount: 0, matchedStudents: [] };
+  }
+
+  const count = await approveClassJoinRequestsBatch({
+    classId: input.classId,
+    className: input.className,
+    classCode: input.classCode,
+    instructorUid: input.instructorUid,
+    instructorName: input.instructorName,
+    requests: matchedRequests,
+    approvedBy: 'ai_auto',
+  });
+
+  return {
+    approvedCount: count,
+    matchedStudents: matchedRequests.map((r) => r.displayName || r.email),
+  };
 }
 
 export async function fetchUserClasses(uid: string): Promise<ClassRecord[]> {
@@ -173,95 +314,6 @@ export async function fetchUserClasses(uid: string): Promise<ClassRecord[]> {
   return loaded.filter((c): c is ClassRecord => c !== null);
 }
 
-// --- C. Enroll Student in Class (Google Classroom Model, Idempotent) ---
-
-export async function enrollStudentInClass(input: {
-  classId: string;
-  userId: string;
-  displayName: string;
-  avatarUrl: string;
-  knownClassName?: string;
-  knownClassCode?: string;
-  knownInstructorId?: string;
-}): Promise<{ alreadyEnrolled: boolean; isOwner?: boolean; className: string; classCode: string }> {
-  const classRef = doc(db, 'classes', input.classId);
-  const enrollmentRef = doc(db, 'classes', input.classId, 'enrollments', input.userId);
-  const userIdxRef = doc(db, 'users', input.userId, 'classEnrollments', input.classId);
-
-  // If the signed-in user owns this class, open it directly without adding them as a student
-  if (input.knownInstructorId && input.knownInstructorId === input.userId) {
-    return {
-      alreadyEnrolled: true,
-      isOwner: true,
-      className: input.knownClassName || 'Your Class',
-      classCode: input.knownClassCode || '',
-    };
-  }
-
-  // Idempotency check (safe when user is already enrolled)
-  const existingEnrollment = await getDoc(enrollmentRef).catch(() => null);
-  if (existingEnrollment && existingEnrollment.exists()) {
-    const classSnap = await getDoc(classRef).catch(() => null);
-    const cData = classSnap && classSnap.exists() ? (classSnap.data() as ClassRecord) : null;
-    return {
-      alreadyEnrolled: true,
-      isOwner: Boolean(cData && cData.instructorId === input.userId),
-      className: cData?.className || input.knownClassName || 'Class',
-      classCode: cData?.classCode || input.knownClassCode || '',
-    };
-  }
-
-  // Resolve metadata safely: try reading class doc (succeeds for owner/admin), else use lookup metadata
-  let className = input.knownClassName || 'Class';
-  let classCode = input.knownClassCode || 'CLS';
-  const classSnap = await getDoc(classRef).catch(() => null);
-  if (classSnap && classSnap.exists()) {
-    const cData = classSnap.data() as ClassRecord;
-    className = cData.className;
-    classCode = cData.classCode;
-    if (cData.instructorId === input.userId) {
-      return {
-        alreadyEnrolled: true,
-        isOwner: true,
-        className,
-        classCode,
-      };
-    }
-  }
-
-  try {
-    const batch = writeBatch(db);
-    batch.set(enrollmentRef, {
-      userId: input.userId,
-      classId: input.classId,
-      displayName: cleanStr(input.displayName || 'Student', 80),
-      avatarUrl: cleanStr(input.avatarUrl || '', 500),
-      teamId: '',
-      teamName: '',
-      joinedAt: serverTimestamp(),
-    });
-    batch.set(userIdxRef, {
-      classId: input.classId,
-      className: cleanStr(className, 150),
-      classCode: cleanStr(classCode, 24),
-      role: 'student',
-      joinedAt: serverTimestamp(),
-    });
-    batch.update(classRef, {
-      studentCount: increment(1),
-      updatedAt: serverTimestamp(),
-    });
-    await batch.commit();
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `classes/${input.classId}/enrollments/${input.userId}`);
-  }
-
-  return {
-    alreadyEnrolled: false,
-    className,
-    classCode,
-  };
-}
 
 export async function fetchUserClassJoinRequests(uid: string): Promise<UserClassJoinRequest[]> {
   const path = `users/${uid}/classJoinRequests`;
@@ -771,18 +823,15 @@ export async function joinClassTeamTransactional(input: {
   displayName: string;
   avatarUrl: string;
 }): Promise<{ teamName: string; workspaceId: string }> {
-  // Ensure user is enrolled in the parent class first
-  await enrollStudentInClass({
-    classId: input.classId,
-    userId: input.userId,
-    displayName: input.displayName,
-    avatarUrl: input.avatarUrl,
-  });
-
   const classRef = doc(db, 'classes', input.classId);
   const enrollmentRef = doc(db, 'classes', input.classId, 'enrollments', input.userId);
   const teamRef = doc(db, 'classes', input.classId, 'teams', input.teamId);
   const memberRef = doc(db, 'classes', input.classId, 'teams', input.teamId, 'members', input.userId);
+
+  const preEnrollSnap = await getDoc(enrollmentRef).catch(() => null);
+  if (!preEnrollSnap || !preEnrollSnap.exists()) {
+    throw new Error('Wait for your instructor to approve your class join request before joining a team.');
+  }
 
   let joined: { teamName: string; workspaceId: string; className: string; classCode: string };
   try {
@@ -799,13 +848,14 @@ export async function joinClassTeamTransactional(input: {
         }
       }
 
-      // Single-group lock check
+      // Instructor-approved class enrollment + single-group lock check
       const enrollSnap = await tx.get(enrollmentRef);
-      if (enrollSnap.exists()) {
-        const enr = enrollSnap.data() as ClassEnrollment;
-        if (enr.teamId && enr.teamId !== input.teamId) {
-          throw new Error(`You are already assigned to ${enr.teamName || 'another team'} in this class.`);
-        }
+      if (!enrollSnap.exists()) {
+        throw new Error('Wait for your instructor to approve your class join request before joining a team.');
+      }
+      const enr = enrollSnap.data() as ClassEnrollment;
+      if (enr.teamId && enr.teamId !== input.teamId) {
+        throw new Error(`You are already assigned to ${enr.teamName || 'another team'} in this class.`);
       }
 
       const memberSnap = await tx.get(memberRef);
@@ -841,12 +891,10 @@ export async function joinClassTeamTransactional(input: {
         memberCount: team.memberCount + 1,
         updatedAt: serverTimestamp(),
       });
-      if (enrollSnap.exists()) {
-        tx.update(enrollmentRef, {
-          teamId: input.teamId,
-          teamName: team.teamName,
-        });
-      }
+      tx.update(enrollmentRef, {
+        teamId: input.teamId,
+        teamName: team.teamName,
+      });
 
       return {
         teamName: team.teamName,
@@ -858,7 +906,7 @@ export async function joinClassTeamTransactional(input: {
   } catch (error) {
     if (
       error instanceof Error &&
-      /deadline|already assigned|locked|capacity|does not exist/i.test(error.message)
+      /wait for|approve|deadline|already assigned|locked|capacity|does not exist/i.test(error.message)
     ) {
       throw error;
     }
@@ -1053,19 +1101,31 @@ export async function resolveAndApplyCode(input: {
     };
   }
 
-  // 4. Fallback: standalone workspace invite code (GW-XXX-XXX)
+  // 4. Fallback: standalone workspace invite code (GW-XXX-XXX) -> request instructor approval
   const wsLookupSnap = await getDoc(doc(db, 'inviteCodes', code)).catch(() => null);
   if (wsLookupSnap && wsLookupSnap.exists()) {
     const joined = await joinWorkspaceByCode({
       uid: input.userId,
       displayName: input.displayName,
+      email: input.email || auth.currentUser?.email || '',
       photoURL: input.avatarUrl,
       rawCode: code,
     });
+    if (joined.pending) {
+      return {
+        kind: 'workspace_join_request',
+        pending: true,
+        code,
+        label: `Join request sent for ${joined.title}. Waiting for instructor approval.`,
+        roleApplied: 'student',
+        workspaceId: joined.workspaceId,
+      };
+    }
     return {
       kind: 'workspace_invite',
+      pending: false,
       code,
-      label: `Joined workspace ${joined.title}.`,
+      label: `Opened workspace ${joined.title}.`,
       roleApplied: 'student',
       workspaceId: joined.workspaceId,
     };

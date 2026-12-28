@@ -17,6 +17,7 @@ import {
   LogOut,
   Menu,
   Moon,
+  Pencil,
   Plus,
   ScrollText,
   Sun,
@@ -31,11 +32,13 @@ import { AuditTrailView } from './components/AuditTrailView.tsx';
 import { AuthScreen } from './components/AuthScreen.tsx';
 import { Avatar } from './components/Avatar.tsx';
 import { ClassesView } from './components/ClassesView.tsx';
+import { EditProfileModal } from './components/EditProfileModal.tsx';
 import { GroupwareLogo } from './components/GroupwareLogo.tsx';
 import { LeaderboardView } from './components/LeaderboardView.tsx';
 import { OverviewView } from './components/OverviewView.tsx';
 import { ProposalModal } from './components/ProposalModal.tsx';
 import { ProposalsView } from './components/ProposalsView.tsx';
+import { TeacherProfileModal } from './components/TeacherProfileModal.tsx';
 import { VerifyEmailScreen } from './components/VerifyEmailScreen.tsx';
 import { WorkspaceModal } from './components/WorkspaceModal.tsx';
 import { useAuth } from './context/AuthContext.tsx';
@@ -43,6 +46,7 @@ import { calculateAssessment, computeRequiredApprovals } from './lib/assessmentM
 import {
   ensureTeamWorkspaceAccess,
   fetchUserClasses,
+  getTeacherProfile,
   resolveAndApplyCode,
 } from './lib/classroomService.ts';
 import { db } from './lib/firebase.ts';
@@ -53,6 +57,7 @@ import {
   markSingleNotificationRead,
 } from './lib/notificationService.ts';
 import {
+  approveWorkspaceJoinRequestsBatch,
   castVoteOnProposal,
   createProposal,
   createWorkspace,
@@ -60,6 +65,7 @@ import {
   fetchUserWorkspaces,
   instructorResolveProposal,
   isLegacyDemoWorkspaceId,
+  rejectWorkspaceJoinRequest,
   saveInstructorStudentGrades,
   updateMemberRole,
   updateWorkspaceRubric,
@@ -79,13 +85,16 @@ import type {
   QuorumMode,
   RubricWeights,
   SubjectDomain,
+  TeacherProfile,
   TeamNotification,
   TeamRole,
   UserClassJoinRequest,
   UserMembership,
   UserNotification,
+  UserWorkspaceJoinRequest,
   VoteDecision,
   Workspace,
+  WorkspaceJoinRequest,
   WorkspaceMember,
 } from './lib/types.ts';
 
@@ -137,7 +146,9 @@ export default function App() {
 
   const [userNotifications, setUserNotifications] = useState<UserNotification[]>([]);
   const [studentJoinRequests, setStudentJoinRequests] = useState<UserClassJoinRequest[]>([]);
+  const [studentWorkspaceJoinRequests, setStudentWorkspaceJoinRequests] = useState<UserWorkspaceJoinRequest[]>([]);
   const [pendingRequestsByClassId, setPendingRequestsByClassId] = useState<Record<string, ClassJoinRequest[]>>({});
+  const [pendingWorkspaceRequests, setPendingWorkspaceRequests] = useState<WorkspaceJoinRequest[]>([]);
   const [studentTasks, setStudentTasks] = useState<Array<ClassTask & { className: string }>>([]);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -158,6 +169,21 @@ export default function App() {
   const [proposalModalState, setProposalModalState] = useState<{ open: boolean; element: ProjectElement | null }>({
     open: false,
     element: null,
+  });
+  const [showEditProfileModal, setShowEditProfileModal] = useState(false);
+  const [teacherProfileModal, setTeacherProfileModal] = useState<{
+    open: boolean;
+    instructorId: string;
+    instructorName: string;
+    classTitle?: string;
+    profile: TeacherProfile | null;
+    loading: boolean;
+  }>({
+    open: false,
+    instructorId: '',
+    instructorName: '',
+    profile: null,
+    loading: false,
   });
   const [notifOpen, setNotifOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -286,7 +312,7 @@ export default function App() {
         setMemberships(nextMem);
         setWorkspaces(nextWs);
         setClasses(nextClasses);
-        if (res.kind === 'join_request') {
+        if (res.kind === 'join_request' || res.kind === 'workspace_join_request') {
           setSelectedClassId(null);
           setActiveView('classes');
         } else if (res.classId) {
@@ -310,6 +336,7 @@ export default function App() {
     if (!authReady || !user || !user.emailVerified) {
       setUserNotifications([]);
       setStudentJoinRequests([]);
+      setStudentWorkspaceJoinRequests([]);
       syncedApprovedClassesRef.current.clear();
       return;
     }
@@ -328,9 +355,17 @@ export default function App() {
       (err) => handleFirestoreError(err, OperationType.LIST, joinReqPath),
     );
 
+    const wsJoinReqPath = `users/${user.uid}/workspaceJoinRequests`;
+    const unsubWsJoinReqs = onSnapshot(
+      query(collection(db, wsJoinReqPath), orderBy('updatedAt', 'desc'), limit(40)),
+      (snap) => setStudentWorkspaceJoinRequests(snap.docs.map((d) => d.data() as UserWorkspaceJoinRequest)),
+      (err) => handleFirestoreError(err, OperationType.LIST, wsJoinReqPath),
+    );
+
     return () => {
       unsubUserNotifs();
       unsubJoinReqs();
+      unsubWsJoinReqs();
     };
   }, [authReady, user?.uid, user?.emailVerified]);
 
@@ -601,6 +636,79 @@ export default function App() {
   // In Student Mode, instructors experience the authentic learner/team-member view
   const effectiveIsInstructor = activeMode === 'instructor' && isInstructor;
 
+  // Live pending workspace join requests for instructors
+  useEffect(() => {
+    if (!authReady || !user || !user.emailVerified || !activeWorkspaceId || !effectiveIsInstructor) {
+      setPendingWorkspaceRequests([]);
+      return;
+    }
+    const path = `workspaces/${activeWorkspaceId}/joinRequests`;
+    const unsub = onSnapshot(
+      query(collection(db, path), orderBy('createdAt', 'desc'), limit(80)),
+      (snap) => {
+        setPendingWorkspaceRequests(
+          snap.docs
+            .map((d) => d.data() as WorkspaceJoinRequest)
+            .filter((r) => r.status === 'pending'),
+        );
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, path),
+    );
+    return () => unsub();
+  }, [authReady, user?.uid, user?.emailVerified, activeWorkspaceId, effectiveIsInstructor]);
+
+  const handleOpenTeacherProfile = (teacher: {
+    instructorId: string;
+    instructorName: string;
+    className?: string;
+  }) => {
+    setTeacherProfileModal({
+      open: true,
+      instructorId: teacher.instructorId,
+      instructorName: teacher.instructorName,
+      classTitle: teacher.className,
+      profile: null,
+      loading: true,
+    });
+    void getTeacherProfile(teacher.instructorId)
+      .then((tp) => {
+        setTeacherProfileModal((prev) => ({ ...prev, profile: tp, loading: false }));
+      })
+      .catch(() => {
+        setTeacherProfileModal((prev) => ({ ...prev, loading: false }));
+      });
+  };
+
+  const handleApproveWorkspaceRequest = async (req: WorkspaceJoinRequest) => {
+    if (!user || !activeWorkspace || !effectiveIsInstructor) return;
+    await approveWorkspaceJoinRequestsBatch({
+      workspace: activeWorkspace,
+      requests: [req],
+      instructorName: profile?.displayName || user.displayName || activeWorkspace.instructorName || 'Instructor',
+    });
+    showToast(`Approved ${req.displayName} to join ${activeWorkspace.courseCode}.`);
+  };
+
+  const handleApproveAllWorkspaceRequests = async () => {
+    if (!user || !activeWorkspace || !effectiveIsInstructor || pendingWorkspaceRequests.length === 0) return;
+    const count = await approveWorkspaceJoinRequestsBatch({
+      workspace: activeWorkspace,
+      requests: pendingWorkspaceRequests,
+      instructorName: profile?.displayName || user.displayName || activeWorkspace.instructorName || 'Instructor',
+    });
+    showToast(`Approved ${count} waiting student${count === 1 ? '' : 's'} into ${activeWorkspace.courseCode}.`);
+  };
+
+  const handleRejectWorkspaceRequest = async (req: WorkspaceJoinRequest) => {
+    if (!user || !activeWorkspace || !effectiveIsInstructor) return;
+    await rejectWorkspaceJoinRequest({
+      workspace: activeWorkspace,
+      request: req,
+      instructorName: profile?.displayName || user.displayName || activeWorkspace.instructorName || 'Instructor',
+    });
+    showToast(`Declined workspace join request from ${req.displayName}.`);
+  };
+
   const refreshClasses = async (selectId?: string) => {
     if (!user) return;
     const list = await fetchUserClasses(user.uid);
@@ -687,7 +795,7 @@ export default function App() {
     setMemberships(nextMem);
     setWorkspaces(nextWs);
     setClasses(nextClasses);
-    if (res.kind === 'join_request') {
+    if (res.kind === 'join_request' || res.kind === 'workspace_join_request') {
       setSelectedClassId(null);
       setActiveView('classes');
     } else if (res.classId) {
@@ -757,12 +865,10 @@ export default function App() {
       comment,
       existingElement,
     });
-    if (res.newStatus === 'committed') {
-      showToast(`Quorum reached! "${proposal.title}" is now published to master deliverables.`);
-    } else if (res.newStatus === 'rejected') {
-      showToast(`Majority rejected "${proposal.title}".`);
+    if (res.peerQuorumReached) {
+      showToast(`Peer review complete! "${proposal.title}" is now awaiting instructor approval.`);
     } else {
-      showToast(`Recorded your ${decision} vote.`);
+      showToast(`Recorded your ${decision} vote. Instructor approval is required to publish.`);
     }
   };
 
@@ -868,6 +974,7 @@ export default function App() {
   const handleModeSwitch = async (mode: 'instructor' | 'student') => {
     setProposalModalState({ open: false, element: null });
     setWorkspaceModalOpen(false);
+    setShowEditProfileModal(false);
     setNotifOpen(false);
     setSelectedProposalId(null);
     setSelectedClassId(null);
@@ -939,7 +1046,7 @@ export default function App() {
 
   const headerNotifBadgeCount =
     activeMode === 'instructor'
-      ? totalPendingApprovals + unreadModeNotifCount
+      ? totalPendingApprovals + pendingWorkspaceRequests.length + unreadModeNotifCount
       : unreadModeNotifCount + approachingDeadlines.length;
 
   return (
@@ -994,6 +1101,24 @@ export default function App() {
             <p className="text-xs text-slate-500">
               {activeMode === 'instructor' ? 'No teaching workspaces yet' : 'No joined workspaces yet'}
             </p>
+          )}
+          {activeWorkspace && activeMode === 'student' && (
+            <button
+              type="button"
+              onClick={() =>
+                handleOpenTeacherProfile({
+                  instructorId: activeWorkspace.instructorId,
+                  instructorName: activeWorkspace.instructorName,
+                  className: activeWorkspace.title,
+                })
+              }
+              className="w-full text-left px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50/70 dark:bg-[#141416] hover:border-emerald-500/40 text-[11px] text-slate-600 dark:text-slate-300 flex items-center justify-between gap-2 cursor-pointer transition-colors"
+            >
+              <span className="truncate">
+                Instructor: <strong className="text-slate-900 dark:text-white">{activeWorkspace.instructorName}</strong>
+              </span>
+              <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 shrink-0">Bio</span>
+            </button>
           )}
           <div className="pt-1">
             {activeMode === 'instructor' ? (
@@ -1106,14 +1231,26 @@ export default function App() {
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => void logOut()}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold rounded-full border border-slate-200 dark:border-[#2a2a2d] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1c1c1f] transition-colors cursor-pointer"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            Sign Out
-          </button>
+          <div className="space-y-1.5">
+            {activeMode === 'instructor' && isInstructorAccount && (
+              <button
+                type="button"
+                onClick={() => setShowEditProfileModal(true)}
+                className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold rounded-full border border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/20 transition-colors cursor-pointer"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                Edit Instructor Bio
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void logOut()}
+              className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold rounded-full border border-slate-200 dark:border-[#2a2a2d] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1c1c1f] transition-colors cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              Sign Out
+            </button>
+          </div>
         </div>
       </aside>
 
@@ -1473,6 +1610,7 @@ export default function App() {
               initialDetailTab={initialClassDetailTab}
               pendingRequestsByClassId={pendingRequestsByClassId}
               studentJoinRequests={studentJoinRequests}
+              studentWorkspaceJoinRequests={studentWorkspaceJoinRequests}
               onSelectClass={(id) => {
                 setInitialClassDetailTab('teams');
                 setSelectedClassId(id);
@@ -1481,6 +1619,7 @@ export default function App() {
               onOpenWorkspace={(wsId, meta) => void handleOpenTeamWorkspace(wsId, meta)}
               onOpenJoinCode={() => setWorkspaceModalOpen('join')}
               onSubmitJoinCode={handleJoinWorkspace}
+              onViewTeacherProfile={handleOpenTeacherProfile}
               onToast={showToast}
             />
           ) : !activeWorkspace ? (
@@ -1541,6 +1680,10 @@ export default function App() {
               activeMode={activeMode}
               myTeamRole={myTeamRole}
               currentUid={user.uid}
+              pendingWorkspaceRequests={pendingWorkspaceRequests}
+              onApproveWorkspaceRequest={handleApproveWorkspaceRequest}
+              onApproveAllWorkspaceRequests={handleApproveAllWorkspaceRequests}
+              onRejectWorkspaceRequest={handleRejectWorkspaceRequest}
               onSelectProposal={(id) => {
                 setSelectedProposalId(id);
                 setActiveView('proposals');
@@ -1615,6 +1758,29 @@ export default function App() {
           onSubmit={handleSubmitProposal}
         />
       )}
+
+      {activeMode === 'instructor' && isInstructorAccount && (
+        <EditProfileModal
+          isOpen={showEditProfileModal}
+          onClose={() => setShowEditProfileModal(false)}
+        />
+      )}
+
+      <TeacherProfileModal
+        isOpen={teacherProfileModal.open}
+        onClose={() => setTeacherProfileModal((prev) => ({ ...prev, open: false }))}
+        instructorName={teacherProfileModal.instructorName}
+        teacherProfile={teacherProfileModal.profile}
+        loading={teacherProfileModal.loading}
+        classTitle={teacherProfileModal.classTitle}
+        isOwner={Boolean(
+          user &&
+            activeMode === 'instructor' &&
+            isInstructorAccount &&
+            teacherProfileModal.instructorId === user.uid,
+        )}
+        onEditIfOwner={() => setShowEditProfileModal(true)}
+      />
     </div>
   );
 }

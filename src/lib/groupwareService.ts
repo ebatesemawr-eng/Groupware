@@ -15,7 +15,7 @@ import {
 } from 'firebase/firestore';
 import { computeRequiredApprovals } from './assessmentMath.ts';
 import { computeAuditDigestClient, generateInviteCode, generateSafeId, GENESIS_HASH } from './crypto.ts';
-import { db } from './firebase.ts';
+import { auth, db } from './firebase.ts';
 import { handleFirestoreError, OperationType } from './firestoreErrors.ts';
 import { sendUserNotification } from './notificationService.ts';
 import type {
@@ -28,14 +28,20 @@ import type {
   ProjectElement,
   Proposal,
   ProposalAttachment,
+  ProposalAttachmentChunk,
   QuorumMode,
   RubricWeights,
   SubjectDomain,
   UserMembership,
   VoteDecision,
   Workspace,
+  WorkspaceJoinRequest,
   WorkspaceMember,
 } from './types.ts';
+
+export const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
+const INLINE_DATA_URL_MAX_LEN = 600000;
+const CHUNK_CHAR_SIZE = 550000;
 
 export interface PendingAttachmentInput {
   fileName: string;
@@ -186,15 +192,22 @@ export async function createWorkspace(input: {
 export async function joinWorkspaceByCode(input: {
   uid: string;
   displayName: string;
+  email?: string;
   photoURL?: string;
   rawCode: string;
-}): Promise<{ workspaceId: string; title: string }> {
+}): Promise<{ workspaceId: string; title: string; pending: boolean }> {
   const code = input.rawCode.trim().toUpperCase();
   if (!/^[A-Z0-9-]+$/.test(code) || code.length < 4 || code.length > 32) {
     throw new Error('Enter a valid invite code (for example: GW-ABC-123).');
   }
 
-  let inviteData: { workspaceId: string; title: string; courseCode: string } | null = null;
+  let inviteData: {
+    workspaceId: string;
+    title: string;
+    courseCode: string;
+    instructorId: string;
+    instructorName: string;
+  } | null = null;
   try {
     const snap = await getDoc(doc(db, 'inviteCodes', code));
     if (!snap.exists()) {
@@ -203,8 +216,10 @@ export async function joinWorkspaceByCode(input: {
     const d = snap.data();
     inviteData = {
       workspaceId: String(d.workspaceId),
-      title: String(d.title),
-      courseCode: String(d.courseCode),
+      title: sanitizeStr(String(d.title || 'Workspace'), 100),
+      courseCode: sanitizeStr(String(d.courseCode || 'TEAM'), 40),
+      instructorId: String(d.instructorId || ''),
+      instructorName: sanitizeStr(String(d.instructorName || 'Instructor'), 80),
     };
   } catch (error) {
     if (error instanceof Error && error.message === 'No workspace matched that invite code.') {
@@ -213,76 +228,263 @@ export async function joinWorkspaceByCode(input: {
     handleFirestoreError(error, OperationType.GET, `inviteCodes/${code}`);
   }
 
-  const { workspaceId, title, courseCode } = inviteData;
+  const { workspaceId, title, courseCode, instructorId, instructorName } = inviteData;
+  if (instructorId === input.uid) {
+    return { workspaceId, title, pending: false };
+  }
+
   const memberRef = doc(db, 'workspaces', workspaceId, 'members', input.uid);
   const existingMember = await getDoc(memberRef).catch(() => null);
   if (existingMember && existingMember.exists()) {
-    return { workspaceId, title };
+    return { workspaceId, title, pending: false };
   }
 
-  const prevHash = await getLatestAuditHash(workspaceId);
-  const logId = generateSafeId('log');
+  const reqRef = doc(db, 'workspaces', workspaceId, 'joinRequests', input.uid);
+  const userReqRef = doc(db, 'users', input.uid, 'workspaceJoinRequests', workspaceId);
+  const existingReq = await getDoc(reqRef).catch(() => null);
+  const existingUserReq = await getDoc(userReqRef).catch(() => null);
+
+  if (existingReq && existingReq.exists() && existingReq.data()?.status === 'pending') {
+    return { workspaceId, title, pending: true };
+  }
+
   const displayName = sanitizeStr(input.displayName || 'Student', 80);
-  const summary = `${displayName} joined workspace via invite code`;
-  const digest = await computeAuditDigestClient({
-    id: logId,
-    workspaceId,
-    actorId: input.uid,
-    action: 'member_joined',
-    targetId: input.uid,
-    summary,
-    weightPoints: 0,
-    prevHash,
-  });
+  const cleanEmail = sanitizeStr(input.email || auth.currentUser?.email || 'student@groupware.local', 160);
+  const cleanAvatar = sanitizeStr(input.photoURL || '', 500);
 
   try {
     const batch = writeBatch(db);
-    batch.set(memberRef, {
-      uid: input.uid,
-      workspaceId,
-      displayName,
-      avatarUrl: sanitizeStr(input.photoURL || '', 500),
-      teamRole: 'member',
-      isDemoRoster: false,
-      proposalsCreated: 0,
-      proposalsCommitted: 0,
-      proposalsRejected: 0,
-      reviewsCast: 0,
-      weightedImpact: 0,
-      joinedAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-    batch.set(doc(db, 'users', input.uid, 'memberships', workspaceId), {
-      workspaceId,
-      title,
-      courseCode,
-      teamRole: 'member',
-      joinedAt: serverTimestamp(),
-    });
-    batch.update(doc(db, 'workspaces', workspaceId), {
-      memberCount: increment(1),
-      updatedAt: serverTimestamp(),
-    });
-    batch.set(doc(db, 'workspaces', workspaceId, 'auditLogs', logId), {
-      id: logId,
-      workspaceId,
-      actorId: input.uid,
+    if (existingReq && existingReq.exists()) {
+      batch.update(reqRef, {
+        status: 'pending',
+        displayName,
+        avatarUrl: cleanAvatar,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.set(reqRef, {
+        userId: input.uid,
+        workspaceId,
+        workspaceTitle: title,
+        courseCode,
+        displayName,
+        email: cleanEmail,
+        avatarUrl: cleanAvatar,
+        status: 'pending',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    if (existingUserReq && existingUserReq.exists()) {
+      batch.update(userReqRef, {
+        status: 'pending',
+        workspaceTitle: title,
+        courseCode,
+        instructorName,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.set(userReqRef, {
+        workspaceId,
+        workspaceTitle: title,
+        courseCode,
+        instructorName,
+        status: 'pending',
+        requestedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `workspaces/${workspaceId}/joinRequests/${input.uid}`);
+  }
+
+  if (instructorId && instructorId !== input.uid) {
+    void sendUserNotification({
+      userId: instructorId,
+      targetMode: 'instructor',
+      type: 'join_request',
+      title: `Workspace join request · ${courseCode}`,
+      message: `${displayName} requested to join "${title}" and is waiting for your approval.`,
       actorName: displayName,
+      workspaceId,
+    });
+  }
+
+  return { workspaceId, title, pending: true };
+}
+
+export async function approveWorkspaceJoinRequestsBatch(input: {
+  workspace: Workspace;
+  requests: WorkspaceJoinRequest[];
+  instructorName: string;
+}): Promise<number> {
+  const { workspace, requests } = input;
+  if (requests.length === 0) return 0;
+
+  let approvedCount = 0;
+  const cleanInstructor = sanitizeStr(input.instructorName || workspace.instructorName || 'Instructor', 80);
+
+  for (const req of requests) {
+    const memberRef = doc(db, 'workspaces', workspace.id, 'members', req.userId);
+    const existingMember = await getDoc(memberRef).catch(() => null);
+    const alreadyMember = Boolean(existingMember && existingMember.exists());
+
+    const reqRef = doc(db, 'workspaces', workspace.id, 'joinRequests', req.userId);
+    const userReqRef = doc(db, 'users', req.userId, 'workspaceJoinRequests', workspace.id);
+    const userMemRef = doc(db, 'users', req.userId, 'memberships', workspace.id);
+
+    const prevHash = await getLatestAuditHash(workspace.id);
+    const logId = generateSafeId('log');
+    const studentName = sanitizeStr(req.displayName || 'Student', 80);
+    const summary = sanitizeStr(`${cleanInstructor} approved ${studentName} to join workspace`, 300);
+    const digest = await computeAuditDigestClient({
+      id: logId,
+      workspaceId: workspace.id,
+      actorId: req.userId,
       action: 'member_joined',
-      targetType: 'member',
-      targetId: input.uid,
-      summary: sanitizeStr(summary, 300),
+      targetId: req.userId,
+      summary,
       weightPoints: 0,
       prevHash,
-      digest,
-      createdAt: serverTimestamp(),
+    });
+
+    try {
+      const batch = writeBatch(db);
+      if (!alreadyMember) {
+        batch.set(memberRef, {
+          uid: req.userId,
+          workspaceId: workspace.id,
+          displayName: studentName,
+          avatarUrl: sanitizeStr(req.avatarUrl || '', 500),
+          teamRole: 'member',
+          isDemoRoster: false,
+          proposalsCreated: 0,
+          proposalsCommitted: 0,
+          proposalsRejected: 0,
+          reviewsCast: 0,
+          weightedImpact: 0,
+          joinedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        batch.update(doc(db, 'workspaces', workspace.id), {
+          memberCount: increment(1),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      batch.set(userMemRef, {
+        workspaceId: workspace.id,
+        title: sanitizeStr(workspace.title, 100),
+        courseCode: sanitizeStr(workspace.courseCode, 40),
+        teamRole: 'member',
+        joinedAt: serverTimestamp(),
+      });
+      batch.update(reqRef, {
+        status: 'approved',
+        updatedAt: serverTimestamp(),
+      });
+      batch.update(userReqRef, {
+        status: 'approved',
+        updatedAt: serverTimestamp(),
+      });
+      batch.set(doc(db, 'workspaces', workspace.id, 'auditLogs', logId), {
+        id: logId,
+        workspaceId: workspace.id,
+        actorId: req.userId,
+        actorName: studentName,
+        action: 'member_joined',
+        targetType: 'member',
+        targetId: req.userId,
+        summary,
+        weightPoints: 0,
+        prevHash,
+        digest,
+        createdAt: serverTimestamp(),
+      });
+      await batch.commit();
+      approvedCount += 1;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `workspaces/${workspace.id}/joinRequests/${req.userId}`);
+    }
+
+    void sendUserNotification({
+      userId: req.userId,
+      targetMode: 'student',
+      type: 'class_approved',
+      title: `Workspace approved · ${workspace.courseCode}`,
+      message: `${cleanInstructor} approved your request to join "${workspace.title}".`,
+      actorName: cleanInstructor,
+      workspaceId: workspace.id,
+    });
+  }
+
+  return approvedCount;
+}
+
+export async function rejectWorkspaceJoinRequest(input: {
+  workspace: Workspace;
+  request: WorkspaceJoinRequest;
+  instructorName: string;
+}): Promise<void> {
+  const { workspace, request } = input;
+  const cleanInstructor = sanitizeStr(input.instructorName || workspace.instructorName || 'Instructor', 80);
+
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'workspaces', workspace.id, 'joinRequests', request.userId), {
+      status: 'rejected',
+      updatedAt: serverTimestamp(),
+    });
+    batch.update(doc(db, 'users', request.userId, 'workspaceJoinRequests', workspace.id), {
+      status: 'rejected',
+      updatedAt: serverTimestamp(),
     });
     await batch.commit();
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `workspaces/${workspaceId}/members/${input.uid}`);
+    handleFirestoreError(error, OperationType.UPDATE, `workspaces/${workspace.id}/joinRequests/${request.userId}`);
   }
 
-  return { workspaceId, title };
+  void sendUserNotification({
+    userId: request.userId,
+    targetMode: 'student',
+    type: 'class_rejected',
+    title: `Workspace request declined · ${workspace.courseCode}`,
+    message: `Your request to join "${workspace.title}" was declined by ${cleanInstructor}.`,
+    actorName: cleanInstructor,
+    workspaceId: workspace.id,
+  });
+}
+
+export async function resolveAttachmentDataUrl(
+  workspaceId: string,
+  proposalId: string,
+  attachment: ProposalAttachment,
+): Promise<string> {
+  if (!attachment.isChunked && attachment.dataUrl) {
+    return attachment.dataUrl;
+  }
+  const chunksRef = collection(
+    db,
+    'workspaces',
+    workspaceId,
+    'proposals',
+    proposalId,
+    'attachments',
+    attachment.id,
+    'chunks',
+  );
+  const snap = await getDocs(query(chunksRef, orderBy('index', 'asc'), limit(30)));
+  const assembled = snap.docs
+    .map((d) => d.data() as ProposalAttachmentChunk)
+    .sort((a, b) => a.index - b.index)
+    .map((c) => c.data)
+    .join('');
+  if (!assembled) {
+    throw new Error(`Unable to load data for "${attachment.fileName}".`);
+  }
+  return assembled;
 }
 
 export async function createProposal(input: {
@@ -316,7 +518,7 @@ export async function createProposal(input: {
   const prevHash = await getLatestAuditHash(workspace.id);
 
   const validAttachments = (input.attachments || [])
-    .filter((a) => a.sizeBytes > 0 && a.sizeBytes <= 450000 && a.dataUrl.length <= 750000)
+    .filter((a) => a.sizeBytes > 0 && a.sizeBytes <= MAX_ATTACHMENT_BYTES && a.dataUrl.length >= 10 && a.dataUrl.length <= 7500000)
     .slice(0, 3);
 
   const memberRef = doc(db, 'workspaces', workspace.id, 'members', input.proposerUid);
@@ -431,12 +633,19 @@ export async function createProposal(input: {
     }).catch(() => undefined);
   }
 
-  // Store supporting document attachments in dedicated subcollection (keeps proposal lists fast & small)
+  // Store supporting document attachments (inline <= 600 KB dataUrl, chunked up to 5 MB)
   if (validAttachments.length > 0) {
     await Promise.all(
       validAttachments.map(async (att) => {
         const attId = generateSafeId('att');
         const attRef = doc(db, 'workspaces', workspace.id, 'proposals', proposalId, 'attachments', attId);
+        const isChunked = att.dataUrl.length > INLINE_DATA_URL_MAX_LEN;
+        const chunks: string[] = [];
+        if (isChunked) {
+          for (let offset = 0; offset < att.dataUrl.length; offset += CHUNK_CHAR_SIZE) {
+            chunks.push(att.dataUrl.slice(offset, offset + CHUNK_CHAR_SIZE));
+          }
+        }
         try {
           await setDoc(attRef, {
             id: attId,
@@ -444,12 +653,34 @@ export async function createProposal(input: {
             workspaceId: workspace.id,
             fileName: sanitizeStr(att.fileName || 'document', 180),
             mimeType: sanitizeStr(att.mimeType || 'application/octet-stream', 120),
-            sizeBytes: Math.max(1, Math.min(450000, Math.round(att.sizeBytes))),
-            dataUrl: att.dataUrl,
+            sizeBytes: Math.max(1, Math.min(MAX_ATTACHMENT_BYTES, Math.round(att.sizeBytes))),
+            dataUrl: isChunked ? '' : att.dataUrl,
+            isChunked,
+            chunkCount: chunks.length,
             uploadedBy: input.proposerUid,
             uploadedByName: cleanProposerName,
             createdAt: serverTimestamp(),
           });
+          if (isChunked) {
+            for (let i = 0; i < chunks.length; i += 5) {
+              const chunkBatch = writeBatch(db);
+              for (const [subIdx, slice] of chunks.slice(i, i + 5).entries()) {
+                const idx = i + subIdx;
+                const chunkId = `chk_${String(idx).padStart(3, '0')}`;
+                chunkBatch.set(doc(attRef, 'chunks', chunkId), {
+                  id: chunkId,
+                  attachmentId: attId,
+                  proposalId,
+                  workspaceId: workspace.id,
+                  index: idx,
+                  data: slice,
+                  uploadedBy: input.proposerUid,
+                  createdAt: serverTimestamp(),
+                });
+              }
+              await chunkBatch.commit();
+            }
+          }
         } catch (error) {
           handleFirestoreError(error, OperationType.CREATE, attRef.path);
         }
@@ -508,7 +739,7 @@ export async function castVoteOnProposal(input: {
   decision: VoteDecision;
   comment: string;
   existingElement?: ProjectElement | null;
-}): Promise<{ newStatus: 'pending' | 'committed' | 'rejected' }> {
+}): Promise<{ newStatus: 'pending'; peerQuorumReached: boolean }> {
   const { workspace, proposal, voterUid, decision } = input;
   if (input.isInstructor) {
     throw new Error('Teachers cannot cast peer votes on student proposals.');
@@ -534,13 +765,7 @@ export async function castVoteOnProposal(input: {
 
   const nextApprovals = proposal.approvalCount + (decision === 'approve' ? 1 : 0);
   const nextRejections = proposal.rejectionCount + (decision === 'reject' ? 1 : 0);
-
-  let newStatus: 'pending' | 'committed' | 'rejected' = 'pending';
-  if (nextApprovals >= proposal.requiredApprovals) {
-    newStatus = 'committed';
-  } else if (nextRejections >= proposal.requiredApprovals) {
-    newStatus = 'rejected';
-  }
+  const peerQuorumReached = nextApprovals >= proposal.requiredApprovals;
 
   const prevHash = await getLatestAuditHash(workspace.id);
   const voteLogId = generateSafeId('log');
@@ -576,17 +801,13 @@ export async function castVoteOnProposal(input: {
       createdAt: serverTimestamp(),
     });
 
-    // 2. Update proposal counters & status (terminal state lock enforced by rules)
-    const propUpdate: Record<string, unknown> = {
+    // 2. Update peer review counters only (students always wait for instructor approval)
+    batch.update(doc(db, 'workspaces', workspace.id, 'proposals', proposal.id), {
       approvalCount: nextApprovals,
       rejectionCount: nextRejections,
-      status: newStatus,
+      status: 'pending',
       updatedAt: serverTimestamp(),
-    };
-    if (newStatus !== 'pending') {
-      propUpdate.resolvedAt = serverTimestamp();
-    }
-    batch.update(doc(db, 'workspaces', workspace.id, 'proposals', proposal.id), propUpdate);
+    });
 
     // 3. Increment voter's peer-review contribution counter (create member doc safely if missing)
     if (hasVoterMember) {
@@ -628,136 +849,47 @@ export async function castVoteOnProposal(input: {
       createdAt: serverTimestamp(),
     });
 
-    // 5. If majority reached -> atomically commit to master database element & award impact weight
-    if (newStatus === 'committed') {
-      const elementRef = doc(db, 'workspaces', workspace.id, 'elements', proposal.elementId);
-      const nextVersion = (input.existingElement?.version ?? 0) + 1;
-
-      if (proposal.changeType === 'delete' && input.existingElement) {
-        batch.update(elementRef, {
-          content: '[Archived via majority-approved deletion proposal]',
-          version: nextVersion,
-          lastModifiedBy: proposal.proposerId,
-          lastModifiedByName: proposal.proposerName,
-          lastProposalId: proposal.id,
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        batch.set(elementRef, {
-          id: proposal.elementId,
-          workspaceId: workspace.id,
-          title: sanitizeStr(proposal.elementTitle, 120),
-          category: proposal.category,
-          content: sanitizeStr(proposal.proposedContent, 4000),
-          version: nextVersion,
-          complexityWeight: proposal.complexityWeight,
-          lastModifiedBy: proposal.proposerId,
-          lastModifiedByName: proposal.proposerName,
-          lastProposalId: proposal.id,
-          updatedAt: serverTimestamp(),
-        });
-      }
-
-      batch.update(doc(db, 'workspaces', workspace.id), {
-        committedCount: increment(1),
-        updatedAt: serverTimestamp(),
-      });
-      batch.update(doc(db, 'workspaces', workspace.id, 'members', proposal.proposerId), {
-        proposalsCommitted: increment(1),
-        weightedImpact: increment(proposal.complexityWeight),
-        updatedAt: serverTimestamp(),
-      });
-
-      const commitLogId = generateSafeId('log');
-      const commitSummary = sanitizeStr(
-        `Published "${proposal.title}" to ${proposal.elementTitle} (v${nextVersion})`,
-        300,
-      );
-      const commitDigest = await computeAuditDigestClient({
-        id: commitLogId,
-        workspaceId: workspace.id,
-        actorId: voterUid,
-        action: 'proposal_committed',
-        targetId: proposal.id,
-        summary: commitSummary,
-        weightPoints: proposal.complexityWeight * 4,
-        prevHash: voteDigest,
-      });
-      batch.set(doc(db, 'workspaces', workspace.id, 'auditLogs', commitLogId), {
-        id: commitLogId,
-        workspaceId: workspace.id,
-        actorId: voterUid,
-        actorName: voterName,
-        action: 'proposal_committed',
-        targetType: 'element',
-        targetId: proposal.elementId,
-        summary: commitSummary,
-        weightPoints: proposal.complexityWeight * 4,
-        prevHash: voteDigest,
-        digest: commitDigest,
-        createdAt: serverTimestamp(),
-      });
-
-      batch.set(doc(db, 'workspaces', workspace.id, 'notifications', notifId), {
-        id: notifId,
-        workspaceId: workspace.id,
-        actorName: voterName,
-        type: 'proposal_committed',
-        message: sanitizeStr(`Majority reached (${nextApprovals}/${proposal.requiredApprovals}): published "${proposal.title}".`, 240),
-        proposalId: proposal.id,
-        createdAt: serverTimestamp(),
-      });
-    } else if (newStatus === 'rejected') {
-      batch.update(doc(db, 'workspaces', workspace.id, 'members', proposal.proposerId), {
-        proposalsRejected: increment(1),
-        updatedAt: serverTimestamp(),
-      });
-      batch.set(doc(db, 'workspaces', workspace.id, 'notifications', notifId), {
-        id: notifId,
-        workspaceId: workspace.id,
-        actorName: voterName,
-        type: 'proposal_rejected',
-        message: sanitizeStr(`Proposal rejected by majority (${nextRejections}/${proposal.requiredApprovals}): "${proposal.title}".`, 240),
-        proposalId: proposal.id,
-        createdAt: serverTimestamp(),
-      });
-    } else {
-      batch.set(doc(db, 'workspaces', workspace.id, 'notifications', notifId), {
-        id: notifId,
-        workspaceId: workspace.id,
-        actorName: voterName,
-        type: 'vote_cast',
-        message: sanitizeStr(`Voted ${decision} on "${proposal.title}" (${nextApprovals}/${proposal.requiredApprovals} approvals).`, 240),
-        proposalId: proposal.id,
-        createdAt: serverTimestamp(),
-      });
-    }
+    // 5. Team notification noting peer progress and pending instructor sign-off
+    batch.set(doc(db, 'workspaces', workspace.id, 'notifications', notifId), {
+      id: notifId,
+      workspaceId: workspace.id,
+      actorName: voterName,
+      type: 'vote_cast',
+      message: sanitizeStr(
+        peerQuorumReached
+          ? `Peer quorum met (${nextApprovals}/${proposal.requiredApprovals}) on "${proposal.title}". Waiting for instructor approval.`
+          : `Voted ${decision} on "${proposal.title}" (${nextApprovals}/${proposal.requiredApprovals} peer approvals · waiting for instructor approval).`,
+        240,
+      ),
+      proposalId: proposal.id,
+      createdAt: serverTimestamp(),
+    });
 
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `workspaces/${workspace.id}/proposals/${proposal.id}`);
   }
 
-  if (newStatus === 'committed' || newStatus === 'rejected') {
+  // Notify instructor once peer review crosses quorum threshold
+  if (
+    workspace.instructorId &&
+    workspace.instructorId !== voterUid &&
+    proposal.approvalCount < proposal.requiredApprovals &&
+    peerQuorumReached
+  ) {
     void sendUserNotification({
-      userId: proposal.proposerId,
-      targetMode: 'student',
-      type: newStatus === 'committed' ? 'proposal_approved' : 'proposal_rejected',
-      title:
-        newStatus === 'committed'
-          ? `Proposal approved · ${workspace.courseCode}`
-          : `Proposal declined · ${workspace.courseCode}`,
-      message:
-        newStatus === 'committed'
-          ? `"${proposal.title}" reached peer quorum and was published to master deliverables.`
-          : `"${proposal.title}" was declined during peer review.`,
+      userId: workspace.instructorId,
+      targetMode: 'instructor',
+      type: 'proposal_submitted',
+      title: `Peer review complete · ${workspace.courseCode}`,
+      message: `"${proposal.title}" by ${proposal.proposerName} reached peer quorum (${nextApprovals}/${proposal.requiredApprovals}) and is waiting for your approval.`,
       actorName: voterName,
       workspaceId: workspace.id,
       proposalId: proposal.id,
     });
   }
 
-  return { newStatus };
+  return { newStatus: 'pending', peerQuorumReached };
 }
 
 export async function updateWorkspaceRubric(input: {
@@ -1076,11 +1208,18 @@ export async function instructorResolveProposal(input: {
   const newStatus = decision === 'approve' ? 'committed' : 'rejected';
 
   const propRef = doc(db, 'workspaces', workspace.id, 'proposals', proposal.id);
-  const prevHash = await getLatestAuditHash(workspace.id);
+  const proposerMemberRef = doc(db, 'workspaces', workspace.id, 'members', proposal.proposerId);
+  const [prevHash, proposerMemberSnap] = await Promise.all([
+    getLatestAuditHash(workspace.id),
+    getDoc(proposerMemberRef).catch(() => null),
+  ]);
+  const hasProposerMember = Boolean(proposerMemberSnap && proposerMemberSnap.exists());
+
   const logId = generateSafeId('log');
+  const notifId = generateSafeId('notif');
   const action: AuditAction = decision === 'approve' ? 'proposal_committed' : 'proposal_rejected';
   const summary = sanitizeStr(
-    `Instructor ${instructorName} ${decision === 'approve' ? 'approved via AI Compliance Review' : 'rejected via AI Compliance Review'} proposal "${proposal.title}"`,
+    `Instructor ${instructorName} ${decision === 'approve' ? 'approved and published' : 'rejected'} proposal "${proposal.title}"`,
     300,
   );
   const digest = await computeAuditDigestClient({
@@ -1090,7 +1229,7 @@ export async function instructorResolveProposal(input: {
     action,
     targetId: proposal.id,
     summary,
-    weightPoints: 10,
+    weightPoints: decision === 'approve' ? proposal.complexityWeight * 4 : 5,
     prevHash,
   });
 
@@ -1108,10 +1247,10 @@ export async function instructorResolveProposal(input: {
     actorId: instructorUid,
     actorName: instructorName,
     action,
-    targetType: 'proposal',
-    targetId: proposal.id,
+    targetType: decision === 'approve' ? 'element' : 'proposal',
+    targetId: decision === 'approve' ? proposal.elementId : proposal.id,
     summary,
-    weightPoints: 10,
+    weightPoints: decision === 'approve' ? proposal.complexityWeight * 4 : 5,
     prevHash,
     digest,
     createdAt: serverTimestamp(),
@@ -1120,26 +1259,73 @@ export async function instructorResolveProposal(input: {
   if (newStatus === 'committed') {
     const elementRef = doc(db, 'workspaces', workspace.id, 'elements', proposal.elementId);
     const nextVersion = (input.existingElement?.version ?? 0) + 1;
-    batch.set(elementRef, {
-      id: proposal.elementId,
-      workspaceId: workspace.id,
-      title: sanitizeStr(proposal.elementTitle, 120),
-      category: proposal.category,
-      content: sanitizeStr(proposal.proposedContent, 4000),
-      version: nextVersion,
-      complexityWeight: proposal.complexityWeight,
-      lastModifiedBy: proposal.proposerId,
-      lastModifiedByName: proposal.proposerName,
-      lastProposalId: proposal.id,
-      updatedAt: serverTimestamp(),
-    });
+    if (proposal.changeType === 'delete' && input.existingElement) {
+      batch.update(elementRef, {
+        content: '[Archived via instructor-approved deletion proposal]',
+        version: nextVersion,
+        lastModifiedBy: proposal.proposerId,
+        lastModifiedByName: proposal.proposerName,
+        lastProposalId: proposal.id,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.set(elementRef, {
+        id: proposal.elementId,
+        workspaceId: workspace.id,
+        title: sanitizeStr(proposal.elementTitle, 120),
+        category: proposal.category,
+        content: sanitizeStr(proposal.proposedContent, 4000),
+        version: nextVersion,
+        complexityWeight: proposal.complexityWeight,
+        lastModifiedBy: proposal.proposerId,
+        lastModifiedByName: proposal.proposerName,
+        lastProposalId: proposal.id,
+        updatedAt: serverTimestamp(),
+      });
+    }
     batch.update(doc(db, 'workspaces', workspace.id), {
       committedCount: increment(1),
       updatedAt: serverTimestamp(),
     });
+    if (hasProposerMember) {
+      batch.update(proposerMemberRef, {
+        proposalsCommitted: increment(1),
+        weightedImpact: increment(proposal.complexityWeight),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    batch.set(doc(db, 'workspaces', workspace.id, 'notifications', notifId), {
+      id: notifId,
+      workspaceId: workspace.id,
+      actorName: instructorName,
+      type: 'proposal_committed',
+      message: sanitizeStr(`${instructorName} approved and published "${proposal.title}" to master deliverables.`, 240),
+      proposalId: proposal.id,
+      createdAt: serverTimestamp(),
+    });
+  } else {
+    if (hasProposerMember) {
+      batch.update(proposerMemberRef, {
+        proposalsRejected: increment(1),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    batch.set(doc(db, 'workspaces', workspace.id, 'notifications', notifId), {
+      id: notifId,
+      workspaceId: workspace.id,
+      actorName: instructorName,
+      type: 'proposal_rejected',
+      message: sanitizeStr(`${instructorName} rejected "${proposal.title}".`, 240),
+      proposalId: proposal.id,
+      createdAt: serverTimestamp(),
+    });
   }
 
-  await batch.commit();
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `workspaces/${workspace.id}/proposals/${proposal.id}`);
+  }
 
   void sendUserNotification({
     userId: proposal.proposerId,
@@ -1151,7 +1337,7 @@ export async function instructorResolveProposal(input: {
         : `Submission rejected · ${workspace.courseCode}`,
     message:
       newStatus === 'committed'
-        ? `${instructorName} approved "${proposal.title}".`
+        ? `${instructorName} approved "${proposal.title}" and published it to master deliverables.`
         : `${instructorName} rejected "${proposal.title}".`,
     actorName: instructorName,
     workspaceId: workspace.id,

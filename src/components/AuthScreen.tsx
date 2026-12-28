@@ -68,9 +68,9 @@ const WORKFLOW_STEPS = [
   },
   {
     number: '03.',
-    title: 'Atomic Publication & Hash-Chained Ledger',
+    title: 'Instructor Review & Hash-Chained Ledger',
     description:
-      'Once majority approval is reached, the system publishes the deliverable atomically and logs a SHA-256 linked audit entry that cannot be deleted.',
+      'After peers review a submission, it stays pending until the instructor approves and publishes it to Master Deliverables, logging a SHA-256 audit entry.',
   },
   {
     number: '04.',

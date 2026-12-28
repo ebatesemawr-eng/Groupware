@@ -5,7 +5,7 @@ import type { PendingAttachmentInput } from '../lib/groupwareService.ts';
 import type { ChangeType, ElementCategory, ProjectElement, SubjectDomain } from '../lib/types.ts';
 
 const MAX_ATTACHMENTS = 3;
-const MAX_FILE_BYTES = 400 * 1024; // 400 KB safe ceiling for Firestore subcollection docs
+const MAX_FILE_BYTES = 5 * 1024 * 1024; // 5 MB max per uploaded document (chunked transparently in Firestore)
 const ACCEPTED_TYPES =
   '.pdf,.doc,.docx,.txt,.md,.csv,.json,.ppt,.pptx,.xls,.xlsx,.png,.jpg,.jpeg,.webp';
 
@@ -130,7 +130,7 @@ export function ProposalModal({
         continue;
       }
       if (file.size > MAX_FILE_BYTES) {
-        setError(`"${file.name}" exceeds 400 KB. Upload a smaller or compressed document.`);
+        setError(`"${file.name}" exceeds 5 MB. Please upload a file that is 5 MB or smaller.`);
         continue;
       }
       try {
@@ -236,7 +236,7 @@ export function ProposalModal({
               Submit Deliverable for Review
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Submissions stay pending until {requiredApprovals} peer approval{requiredApprovals === 1 ? '' : 's'} publish them to the master deliverables.
+              Submissions gather peer review ({requiredApprovals} approval{requiredApprovals === 1 ? '' : 's'} target) and wait for your instructor&apos;s approval before publishing to Master Deliverables.
             </p>
           </div>
           <button
@@ -392,7 +392,7 @@ export function ProposalModal({
             <div className="flex items-center justify-between mb-1.5">
               <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-400">
                 <Paperclip className="w-3.5 h-3.5" />
-                Supporting Documents (optional · up to {MAX_ATTACHMENTS} files, 400 KB each)
+                Supporting Documents (optional · up to {MAX_ATTACHMENTS} files, 5 MB each)
               </label>
               <span className="font-mono text-[11px] text-slate-400">
                 {attachments.length} / {MAX_ATTACHMENTS}

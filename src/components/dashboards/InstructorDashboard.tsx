@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   ArrowRight,
   Calculator,
+  Check,
   CheckCircle2,
   Clock,
   Copy,
@@ -9,6 +10,7 @@ import {
   GraduationCap,
   ScrollText,
   ShieldAlert,
+  X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import {
@@ -31,6 +33,7 @@ import type {
   ProjectElement,
   Proposal,
   Workspace,
+  WorkspaceJoinRequest,
 } from '../../lib/types.ts';
 import { Avatar } from '../Avatar.tsx';
 
@@ -43,6 +46,10 @@ interface InstructorDashboardProps {
   auditLogs: AuditLog[];
   darkMode: boolean;
   currentUid: string;
+  pendingWorkspaceRequests?: WorkspaceJoinRequest[];
+  onApproveWorkspaceRequest?: (req: WorkspaceJoinRequest) => Promise<void>;
+  onApproveAllWorkspaceRequests?: () => Promise<void>;
+  onRejectWorkspaceRequest?: (req: WorkspaceJoinRequest) => Promise<void>;
   onSelectProposal: (proposalId: string) => void;
   onNavigate: (view: 'overview' | 'classes' | 'proposals' | 'assessment' | 'leaderboard' | 'audit') => void;
 }
@@ -56,6 +63,10 @@ export function InstructorDashboard({
   auditLogs,
   darkMode,
   currentUid,
+  pendingWorkspaceRequests,
+  onApproveWorkspaceRequest,
+  onApproveAllWorkspaceRequests,
+  onRejectWorkspaceRequest,
   onSelectProposal,
   onNavigate,
 }: InstructorDashboardProps) {
@@ -204,6 +215,74 @@ export function InstructorDashboard({
           </p>
         </button>
       </div>
+
+      {/* Pending Workspace Join Requests Approval Desk */}
+      {pendingWorkspaceRequests && pendingWorkspaceRequests.length > 0 && (
+        <div className="rounded-xl border border-amber-500/40 bg-amber-50/50 dark:bg-amber-950/20 p-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse" />
+                <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
+                  Students Waiting for Workspace Approval ({pendingWorkspaceRequests.length})
+                </h2>
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
+                Students submitted this workspace&apos;s invite code and require your approval before gaining access.
+              </p>
+            </div>
+            {onApproveAllWorkspaceRequests && pendingWorkspaceRequests.length > 1 && (
+              <button
+                type="button"
+                onClick={() => void onApproveAllWorkspaceRequests()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition-colors cursor-pointer self-start sm:self-auto"
+              >
+                <Check className="w-3.5 h-3.5" />
+                Approve All ({pendingWorkspaceRequests.length})
+              </button>
+            )}
+          </div>
+          <div className="divide-y divide-amber-200/50 dark:divide-amber-500/20 rounded-lg border border-amber-200/60 dark:border-amber-500/30 bg-white/80 dark:bg-[#141416]/80">
+            {pendingWorkspaceRequests.map((req) => (
+              <div key={req.userId} className="p-3.5 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <Avatar name={req.displayName} src={req.avatarUrl || undefined} size="sm" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                      {req.displayName}
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      {req.email || 'Student'}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {onApproveWorkspaceRequest && (
+                    <button
+                      type="button"
+                      onClick={() => void onApproveWorkspaceRequest(req)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md bg-emerald-500 text-slate-950 hover:bg-emerald-400 cursor-pointer"
+                    >
+                      <Check className="w-3 h-3" />
+                      Approve
+                    </button>
+                  )}
+                  {onRejectWorkspaceRequest && (
+                    <button
+                      type="button"
+                      onClick={() => void onRejectWorkspaceRequest(req)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md border border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                      Decline
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Per-Class Independent Deadline Countdowns */}
       {taughtClasses.length > 0 && (
@@ -354,7 +433,7 @@ export function InstructorDashboard({
                 <FileText className="w-4 h-4 text-sky-500 shrink-0" />
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-slate-900 dark:text-white">Inspect Pending Proposals</p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">{pendingProposals.length} awaiting student peer quorum</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">{pendingProposals.length} awaiting your approval</p>
                 </div>
               </div>
               <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -533,7 +612,7 @@ export function InstructorDashboard({
 
           {pendingProposals.length === 0 ? (
             <p className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">
-              All proposals have reached quorum.
+              All proposals have been evaluated and resolved.
             </p>
           ) : (
             <div className="divide-y divide-slate-100 dark:divide-[#202023]/80">

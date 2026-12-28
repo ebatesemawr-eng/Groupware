@@ -139,7 +139,7 @@ export function TeamLeadDashboard({
             {workspace.title}
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1.5">
-            Coordinate peer reviews, clear quorum bottlenecks, and keep every teammate contributing on schedule.
+            Coordinate peer reviews, clear review bottlenecks, and ensure deliverables are ready for instructor approval.
           </p>
         </div>
 
@@ -279,7 +279,7 @@ export function TeamLeadDashboard({
                 Quorum Bottlenecks
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Follow up on open submissions so deliverables publish to the master record.
+                Follow up on open submissions so peer reviews complete and reach your instructor for approval.
               </p>
             </div>
             <button

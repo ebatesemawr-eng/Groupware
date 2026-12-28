@@ -51,7 +51,20 @@ export interface UserProfile {
   globalRole: GlobalRole;
   activeRoleMode?: GlobalRole;
   roleSelected?: boolean;
+  bio?: string;
+  teaches?: string;
+  studentAdvice?: string;
   createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface TeacherProfile {
+  uid: string;
+  displayName: string;
+  photoURL?: string;
+  teaches?: string;
+  bio?: string;
+  studentAdvice?: string;
   updatedAt?: unknown;
 }
 
@@ -161,8 +174,21 @@ export interface ProposalAttachment {
   mimeType: string;
   sizeBytes: number;
   dataUrl: string;
+  isChunked?: boolean;
+  chunkCount?: number;
   uploadedBy: string;
   uploadedByName: string;
+  createdAt?: unknown;
+}
+
+export interface ProposalAttachmentChunk {
+  id: string;
+  attachmentId: string;
+  proposalId: string;
+  workspaceId: string;
+  index: number;
+  data: string;
+  uploadedBy: string;
   createdAt?: unknown;
 }
 
@@ -277,6 +303,11 @@ export interface ClassRecord {
   formationDeadline: string;
   studentCount: number;
   teamCount: number;
+  aiAutoApprovalEnabled?: boolean;
+  rosterCsv?: string;
+  instructorBio?: string;
+  instructorTeaches?: string;
+  instructorAdvice?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -361,6 +392,29 @@ export interface UserClassJoinRequest {
   updatedAt?: unknown;
 }
 
+export interface WorkspaceJoinRequest {
+  userId: string;
+  workspaceId: string;
+  workspaceTitle: string;
+  courseCode: string;
+  displayName: string;
+  email: string;
+  avatarUrl: string;
+  status: JoinRequestStatus;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface UserWorkspaceJoinRequest {
+  workspaceId: string;
+  workspaceTitle: string;
+  courseCode: string;
+  instructorName: string;
+  status: JoinRequestStatus;
+  requestedAt?: unknown;
+  updatedAt?: unknown;
+}
+
 export type UserNotificationType =
   | 'join_request'
   | 'class_approved'
@@ -389,7 +443,7 @@ export interface UserNotification {
 }
 
 export interface CodeResolutionResult {
-  kind: 'class_code' | 'join_request' | 'team_join' | 'workspace_invite' | 'none';
+  kind: 'class_code' | 'join_request' | 'team_join' | 'workspace_invite' | 'workspace_join_request' | 'none';
   code: string;
   label: string;
   pending?: boolean;

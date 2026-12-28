@@ -12,10 +12,28 @@
         "globalRole": { "type": "string", "enum": ["student", "instructor"] },
         "activeRoleMode": { "type": "string", "enum": ["student", "instructor"] },
         "roleSelected": { "type": "boolean" },
+        "bio": { "type": "string", "maxLength": 1000 },
+        "teaches": { "type": "string", "maxLength": 300 },
+        "studentAdvice": { "type": "string", "maxLength": 2000 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "displayName", "email", "globalRole", "createdAt", "updatedAt"]
+    },
+    "TeacherProfile": {
+      "title": "TeacherProfile",
+      "description": "Public non-PII instructor profile displaying biography, courses taught, and student advice without exposing private email.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "teaches": { "type": "string", "maxLength": 300 },
+        "bio": { "type": "string", "maxLength": 1000 },
+        "studentAdvice": { "type": "string", "maxLength": 2000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "updatedAt"]
     },
     "UserMembership": {
       "title": "UserMembership",
@@ -232,7 +250,7 @@
     },
     "ProposalAttachment": {
       "title": "ProposalAttachment",
-      "description": "Supporting document attached to a proposal (PDF, Word, CSV, image, etc., max 450 KB).",
+      "description": "Supporting document attached to a proposal (PDF, Word, CSV, image, etc., max 5 MB; payloads > 600 KB are stored in chunk documents).",
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -241,12 +259,30 @@
         "fileName": { "type": "string", "minLength": 1, "maxLength": 180 },
         "mimeType": { "type": "string", "minLength": 1, "maxLength": 120 },
         "sizeBytes": { "type": "number" },
-        "dataUrl": { "type": "string", "minLength": 10, "maxLength": 750000 },
+        "dataUrl": { "type": "string", "minLength": 0, "maxLength": 750000 },
+        "isChunked": { "type": "boolean" },
+        "chunkCount": { "type": "number" },
         "uploadedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "uploadedByName": { "type": "string", "minLength": 1, "maxLength": 80 },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "proposalId", "workspaceId", "fileName", "mimeType", "sizeBytes", "dataUrl", "uploadedBy", "uploadedByName", "createdAt"]
+    },
+    "ProposalAttachmentChunk": {
+      "title": "ProposalAttachmentChunk",
+      "description": "Chunk slice for large proposal attachments up to 5 MB stored safely within Firestore 1 MiB document limits.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "attachmentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "proposalId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "index": { "type": "number" },
+        "data": { "type": "string", "minLength": 1, "maxLength": 750000 },
+        "uploadedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "attachmentId", "proposalId", "workspaceId", "index", "data", "uploadedBy", "createdAt"]
     },
     "EvaluationPanel": {
       "title": "EvaluationPanel",
@@ -359,6 +395,11 @@
         "formationDeadline": { "type": "string", "maxLength": 40 },
         "studentCount": { "type": "number" },
         "teamCount": { "type": "number" },
+        "aiAutoApprovalEnabled": { "type": "boolean" },
+        "rosterCsv": { "type": "string", "maxLength": 100000 },
+        "instructorBio": { "type": "string", "maxLength": 1000 },
+        "instructorTeaches": { "type": "string", "maxLength": 300 },
+        "instructorAdvice": { "type": "string", "maxLength": 2000 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -531,12 +572,49 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "userId", "targetMode", "type", "title", "message", "actorName", "read", "createdAt"]
+    },
+    "WorkspaceJoinRequest": {
+      "title": "WorkspaceJoinRequest",
+      "description": "Pending, approved, or rejected student request to join a standalone workspace via invite code.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceTitle": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "courseCode": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "workspaceId", "workspaceTitle", "courseCode", "displayName", "email", "avatarUrl", "status", "createdAt", "updatedAt"]
+    },
+    "UserWorkspaceJoinRequest": {
+      "title": "UserWorkspaceJoinRequest",
+      "description": "Per-student index tracking pending, approved, and rejected standalone workspace join requests.",
+      "type": "object",
+      "properties": {
+        "workspaceId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workspaceTitle": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "courseCode": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "instructorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "requestedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["workspaceId", "workspaceTitle", "courseCode", "instructorName", "status", "requestedAt", "updatedAt"]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "Private user profiles isolating email PII."
+    },
+    "/teacherProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/TeacherProfile" },
+      "description": "Public non-PII instructor profile with bio, courses taught, and student advice."
     },
     "/users/{userId}/memberships/{workspaceId}": {
       "schema": { "$ref": "#/entities/UserMembership" },
@@ -549,6 +627,10 @@
     "/users/{userId}/classJoinRequests/{classId}": {
       "schema": { "$ref": "#/entities/UserClassJoinRequest" },
       "description": "Per-student class join request status tracker."
+    },
+    "/users/{userId}/workspaceJoinRequests/{workspaceId}": {
+      "schema": { "$ref": "#/entities/UserWorkspaceJoinRequest" },
+      "description": "Per-student standalone workspace join request status tracker."
     },
     "/users/{userId}/notifications/{notificationId}": {
       "schema": { "$ref": "#/entities/UserNotification" },
@@ -602,6 +684,10 @@
       "schema": { "$ref": "#/entities/WorkspaceMember" },
       "description": "Workspace roster and real-time contribution counters."
     },
+    "/workspaces/{workspaceId}/joinRequests/{userId}": {
+      "schema": { "$ref": "#/entities/WorkspaceJoinRequest" },
+      "description": "Student workspace join requests awaiting instructor approval."
+    },
     "/workspaces/{workspaceId}/elements/{elementId}": {
       "schema": { "$ref": "#/entities/ProjectElement" },
       "description": "Protected master project deliverables."
@@ -617,6 +703,10 @@
     "/workspaces/{workspaceId}/proposals/{proposalId}/attachments/{attachmentId}": {
       "schema": { "$ref": "#/entities/ProposalAttachment" },
       "description": "Uploaded supporting documents for a proposal."
+    },
+    "/workspaces/{workspaceId}/proposals/{proposalId}/attachments/{attachmentId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/ProposalAttachmentChunk" },
+      "description": "Chunk slices for proposal attachments up to 5 MB."
     },
     "/workspaces/{workspaceId}/evaluations/{panelId}": {
       "schema": { "$ref": "#/entities/EvaluationPanel" },

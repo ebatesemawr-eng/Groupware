@@ -25,6 +25,13 @@ interface AuthContextValue {
   setUserRoleMode: (mode: 'student' | 'instructor', options?: { markSelected?: boolean; elevateRole?: boolean }) => Promise<void>;
   authError: string | null;
   clearAuthError: () => void;
+  updateUserProfile: (fields: {
+    displayName?: string;
+    photoURL?: string;
+    bio?: string;
+    teaches?: string;
+    studentAdvice?: string;
+  }) => Promise<void>;
   refreshProfile: () => Promise<void>;
   signInWithGoogle: () => Promise<void>;
   signUpWithEmail: (input: {
@@ -313,6 +320,86 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const updateUserProfile = async (fields: {
+    displayName?: string;
+    photoURL?: string;
+    bio?: string;
+    teaches?: string;
+    studentAdvice?: string;
+  }) => {
+    const activeUser = auth.currentUser;
+    if (!activeUser || !activeUser.emailVerified) return;
+
+    const isInstructor = Boolean(isGlobalAdmin || profile?.globalRole === 'instructor');
+    const editingBioFields =
+      fields.bio !== undefined ||
+      fields.teaches !== undefined ||
+      fields.studentAdvice !== undefined;
+    if (editingBioFields && !isInstructor) {
+      throw new Error('Only instructors can edit bio, courses taught, and student guidance.');
+    }
+
+    const authUpdates: { displayName?: string; photoURL?: string } = {};
+    if (fields.displayName !== undefined && fields.displayName.trim()) {
+      authUpdates.displayName = fields.displayName.trim().slice(0, 80);
+    }
+    if (fields.photoURL !== undefined) {
+      authUpdates.photoURL = fields.photoURL.trim().slice(0, 500);
+    }
+    if (Object.keys(authUpdates).length > 0) {
+      await updateProfile(activeUser, authUpdates).catch(() => {});
+    }
+
+    const userPath = `users/${activeUser.uid}`;
+    const payload: Record<string, unknown> = {
+      updatedAt: serverTimestamp(),
+    };
+    if (fields.displayName !== undefined) payload.displayName = fields.displayName.trim().slice(0, 80);
+    if (fields.photoURL !== undefined) payload.photoURL = fields.photoURL.trim().slice(0, 500);
+    if (isInstructor) {
+      if (fields.bio !== undefined) payload.bio = fields.bio.trim().slice(0, 1000);
+      if (fields.teaches !== undefined) payload.teaches = fields.teaches.trim().slice(0, 300);
+      if (fields.studentAdvice !== undefined) payload.studentAdvice = fields.studentAdvice.trim().slice(0, 2000);
+    }
+
+    try {
+      await updateDoc(doc(db, userPath), payload);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, userPath);
+    }
+
+    if (isInstructor) {
+      const teacherRef = doc(db, 'teacherProfiles', activeUser.uid);
+      const teacherPayload: Record<string, unknown> = {
+        uid: activeUser.uid,
+        displayName: (fields.displayName ?? profile?.displayName ?? activeUser.displayName ?? 'Instructor').trim().slice(0, 80),
+        updatedAt: serverTimestamp(),
+      };
+      const effectivePhoto = fields.photoURL ?? profile?.photoURL ?? activeUser.photoURL;
+      if (effectivePhoto) teacherPayload.photoURL = effectivePhoto.trim().slice(0, 500);
+      const effectiveTeaches = fields.teaches ?? profile?.teaches;
+      if (effectiveTeaches !== undefined) teacherPayload.teaches = effectiveTeaches.trim().slice(0, 300);
+      const effectiveBio = fields.bio ?? profile?.bio;
+      if (effectiveBio !== undefined) teacherPayload.bio = effectiveBio.trim().slice(0, 1000);
+      const effectiveAdvice = fields.studentAdvice ?? profile?.studentAdvice;
+      if (effectiveAdvice !== undefined) teacherPayload.studentAdvice = effectiveAdvice.trim().slice(0, 2000);
+
+      try {
+        await setDoc(teacherRef, teacherPayload, { merge: true });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, `teacherProfiles/${activeUser.uid}`);
+      }
+    }
+
+    const appliedFields = isInstructor
+      ? fields
+      : {
+          ...(fields.displayName !== undefined ? { displayName: fields.displayName } : {}),
+          ...(fields.photoURL !== undefined ? { photoURL: fields.photoURL } : {}),
+        };
+    setProfile((prev) => (prev ? { ...prev, ...appliedFields } : prev));
+  };
+
   const refreshProfile = async () => {
     if (!auth.currentUser || !auth.currentUser.emailVerified) return;
     await syncUserProfile(auth.currentUser);
@@ -330,6 +417,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUserRoleMode,
         authError,
         clearAuthError,
+        updateUserProfile,
         refreshProfile,
         signInWithGoogle,
         signUpWithEmail,
