@@ -364,9 +364,9 @@ export function AssessmentView({
           'Rank',
           'Student Name',
           'Role',
-          'Proposals Created',
-          'Proposals Committed',
-          'Proposals Rejected',
+          'Submissions Created',
+          'Approved Submissions',
+          'Rejected Submissions',
           'Reviews Cast',
           'Approval Rate (%)',
           'Contribution Share (%)',
@@ -630,8 +630,8 @@ export function AssessmentView({
             </div>
 
             {([
-              { key: 'proposals', label: 'Proposals Created', hint: 'Reward initiative & authorship' },
-              { key: 'commits', label: 'Committed Impact', hint: 'Approved deliverables weighted by complexity' },
+              { key: 'proposals', label: 'Submissions Created', hint: 'Reward initiative & authorship' },
+              { key: 'commits', label: 'Approved Impact', hint: 'Approved deliverables weighted by complexity' },
               { key: 'reviews', label: 'Peer Reviews Cast', hint: 'Reward active governance voting' },
               { key: 'consistency', label: 'Approval Quality', hint: 'Ratio of approved vs. rejected work' },
             ] as const).map((slider) => (

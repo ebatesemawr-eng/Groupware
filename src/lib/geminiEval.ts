@@ -11,6 +11,7 @@ export async function evaluateDeliverableWithGemini(input: {
   content: string;
   rationale?: string;
   requirements?: string;
+  evaluationTarget?: 'submission' | 'master_deliverable';
 }): Promise<{
   score: number; // 0 to 100
   meetsRequirements: boolean;
@@ -18,76 +19,70 @@ export async function evaluateDeliverableWithGemini(input: {
   suggestions: string[];
 }> {
   if (!process.env.GEMINI_API_KEY) {
-    return {
-      score: 85,
-      meetsRequirements: true,
-      critique: 'Gemini API key not configured. Default evaluation applied.',
-      suggestions: ['Configure GEMINI_API_KEY in Settings > Secrets for live AI evaluation.'],
-    };
+    throw new Error('GEMINI_API_KEY is not configured on the server.');
   }
 
-  try {
-    const requirementsBlock = input.requirements?.trim()
-      ? `\nInstructor Task Requirements:\n${input.requirements.trim()}\n`
-      : '';
-    const prompt = `You are an expert professor evaluating a student project deliverable.
+  const requirementsBlock = input.requirements?.trim()
+    ? `\nInstructor Task Requirements:\n${input.requirements.trim()}\n`
+    : '';
+  const targetLabel =
+    input.evaluationTarget === 'master_deliverable'
+      ? 'approved team master deliverable'
+      : 'student project deliverable submission';
+
+  const prompt = `You are an expert professor evaluating an ${targetLabel}.
 Deliverable Title: ${input.deliverableTitle}
-Category: ${input.category}
+Deliverable Type: ${input.category}
 ${requirementsBlock}
-Submitted Content:
+Deliverable Content:
 ${input.content}
 
-Student Rationale / Description:
+Additional Notes / Description:
 ${input.rationale || 'None provided'}
 
-Evaluate strictly whether this submitted deliverable fulfills the instructor task requirements (if provided), academic rigor, completeness, and formatting standards.
+Evaluate strictly whether this ${targetLabel} fulfills the instructor task requirements (if provided), academic rigor, completeness, clarity, and structure.
 Return JSON strictly in this schema:
 {
   "score": number (0 to 100),
   "meetsRequirements": boolean (true if score >= 65 and key requirements are fulfilled),
-  "critique": string (concise professional professor critique referencing requirement fulfillment),
+  "critique": string (concise professional professor critique referencing requirement compliance),
   "suggestions": string[] (array of 2-3 specific recommendations)
 }`;
 
-    const interaction = await ai.interactions.create({
-      model: 'gemini-3.5-flash-lite',
-      input: prompt,
-      store: false,
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: {
-          type: 'object',
-          properties: {
-            score: { type: 'number' },
-            meetsRequirements: { type: 'boolean' },
-            critique: { type: 'string' },
-            suggestions: {
-              type: 'array',
-              items: { type: 'string' },
-            },
+  const interaction = await ai.interactions.create({
+    model: 'gemini-3.5-flash-lite',
+    input: prompt,
+    store: false,
+    response_format: {
+      type: 'text',
+      mime_type: 'application/json',
+      schema: {
+        type: 'object',
+        properties: {
+          score: { type: 'number' },
+          meetsRequirements: { type: 'boolean' },
+          critique: { type: 'string' },
+          suggestions: {
+            type: 'array',
+            items: { type: 'string' },
           },
-          required: ['score', 'meetsRequirements', 'critique', 'suggestions'],
         },
+        required: ['score', 'meetsRequirements', 'critique', 'suggestions'],
       },
-    });
+    },
+  });
 
-    const parsed = JSON.parse(interaction.output_text?.trim() || '{}');
-    return {
-      score: typeof parsed.score === 'number' ? parsed.score : 80,
-      meetsRequirements: typeof parsed.meetsRequirements === 'boolean' ? parsed.meetsRequirements : true,
-      critique: typeof parsed.critique === 'string' ? parsed.critique : 'Deliverable meets basic requirements.',
-      suggestions: Array.isArray(parsed.suggestions) ? parsed.suggestions : [],
-    };
-  } catch (error) {
-    console.error('Gemini evaluation error:', error);
-    return {
-      score: 75,
-      meetsRequirements: true,
-      critique: 'AI evaluation service unavailable. Provisional score assigned.',
-      suggestions: ['Review manually for grading accuracy.'],
-    };
+  const parsed = JSON.parse(interaction.output_text?.trim() || '{}');
+  if (typeof parsed.score !== 'number' || typeof parsed.critique !== 'string') {
+    throw new Error('Gemini returned an unexpected compliance evaluation format.');
   }
+
+  return {
+    score: Math.max(0, Math.min(100, Math.round(parsed.score))),
+    meetsRequirements: Boolean(parsed.meetsRequirements),
+    critique: parsed.critique,
+    suggestions: Array.isArray(parsed.suggestions) ? parsed.suggestions.map(String) : [],
+  };
 }
 
 export interface RosterMatchItem {

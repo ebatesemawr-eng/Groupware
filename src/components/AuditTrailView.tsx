@@ -20,7 +20,7 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   proposal_created: 'Proposal Created',
   vote_approve: 'Vote Approved',
   vote_reject: 'Vote Rejected',
-  proposal_committed: 'Master Committed',
+  proposal_committed: 'Master Published',
   proposal_rejected: 'Proposal Rejected',
   element_initialized: 'Initialized',
   rubric_updated: 'Rubric Updated',
@@ -167,7 +167,7 @@ export function AuditTrailView({ logs, isInstructor }: AuditTrailViewProps) {
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
             {isInstructor
               ? 'Teacher Role: verify SHA-256 chain integrity and export the immutable ledger for grading records.'
-              : 'Student Role (read-only): verify your logged proposals, votes, and commits in the SHA-256 chain.'}
+              : 'Student Role (read-only): verify your logged submissions, votes, and published work in the SHA-256 chain.'}
           </p>
         </div>
 

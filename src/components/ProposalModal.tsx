@@ -29,10 +29,9 @@ interface ProposalModalProps {
   }) => Promise<void>;
 }
 
-const GROUPS: Array<'Universal Deliverables' | 'Science & Analysis' | 'Computing & Technical'> = [
-  'Universal Deliverables',
-  'Science & Analysis',
-  'Computing & Technical',
+const GROUPS: Array<'Documents & Writing' | 'Presentations, Design & Data'> = [
+  'Documents & Writing',
+  'Presentations, Design & Data',
 ];
 
 function isTextFile(file: File): boolean {
@@ -234,10 +233,10 @@ export function ProposalModal({
         <div className="flex items-start justify-between mb-5">
           <div>
             <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
-              Submit Proposal for Peer Review
+              Submit Deliverable for Review
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Changes stay pending until {requiredApprovals} peer approval{requiredApprovals === 1 ? '' : 's'} commit them to the master deliverable.
+              Submissions stay pending until {requiredApprovals} peer approval{requiredApprovals === 1 ? '' : 's'} publish them to the master deliverables.
             </p>
           </div>
           <button
@@ -258,13 +257,17 @@ export function ProposalModal({
                 type="button"
                 disabled={t !== 'create' && elements.length === 0}
                 onClick={() => handleTypeSwitch(t)}
-                className={`flex-1 px-3 py-1.5 text-xs font-medium rounded-md capitalize transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                className={`flex-1 px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                   changeType === t
                     ? 'bg-white dark:bg-[#1c1c1f] text-slate-900 dark:text-white shadow-sm'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
-                {t} Deliverable
+                {t === 'create'
+                  ? 'New Deliverable'
+                  : t === 'modify'
+                    ? 'Update Deliverable'
+                    : 'Archive Deliverable'}
               </button>
             ))}
           </div>
@@ -281,7 +284,7 @@ export function ProposalModal({
                   maxLength={120}
                   value={elementTitle}
                   onChange={(e) => setElementTitle(e.target.value)}
-                  placeholder="Literature Review, Lab Findings, or System Spec"
+                  placeholder="Literature Review, Lab Findings, or Research Report"
                   className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
                 />
               ) : (
@@ -371,14 +374,14 @@ export function ProposalModal({
           {changeType !== 'delete' && (
             <div>
               <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
-                Proposed Deliverable Content
+                Deliverable Content / Written Summary
               </label>
               <textarea
                 rows={5}
                 maxLength={4000}
                 value={proposedContent}
                 onChange={(e) => setProposedContent(e.target.value)}
-                placeholder="Write the updated essay section, lab result, case study summary, or technical specification."
+                placeholder="Write your essay section, lab findings, case study summary, or deliverable notes (or attach documents below)."
                 className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500 leading-relaxed"
               />
             </div>
@@ -487,7 +490,7 @@ export function ProposalModal({
               disabled={busy}
               className="px-4 py-2 text-xs font-medium rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 disabled:opacity-60 transition-colors cursor-pointer"
             >
-              {busy ? 'Submitting...' : 'Submit Proposal'}
+              {busy ? 'Submitting...' : 'Submit Deliverable'}
             </button>
           </div>
         </form>

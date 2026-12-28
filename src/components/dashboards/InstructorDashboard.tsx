@@ -5,7 +5,7 @@ import {
   CheckCircle2,
   Clock,
   Copy,
-  GitPullRequest,
+  FileText,
   GraduationCap,
   ScrollText,
   ShieldAlert,
@@ -82,8 +82,8 @@ export function InstructorDashboard({
 
   const activityChartData = report.members.map((m) => ({
     name: m.displayName.split(' ')[0],
-    Proposals: m.proposalsCreated,
-    Committed: m.proposalsCommitted,
+    Submissions: m.proposalsCreated,
+    Approved: m.proposalsCommitted,
     Reviews: m.reviewsCast,
   }));
 
@@ -351,7 +351,7 @@ export function InstructorDashboard({
               className="w-full py-3 first:pt-1 flex items-center justify-between gap-3 text-left hover:bg-slate-50/70 dark:hover:bg-[#1c1c1f]/30 transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <GitPullRequest className="w-4 h-4 text-sky-500 shrink-0" />
+                <FileText className="w-4 h-4 text-sky-500 shrink-0" />
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-slate-900 dark:text-white">Inspect Pending Proposals</p>
                   <p className="text-xs text-slate-500 dark:text-slate-400">{pendingProposals.length} awaiting student peer quorum</p>
@@ -384,7 +384,7 @@ export function InstructorDashboard({
                 <GraduationCap className="w-4 h-4 text-sky-500 shrink-0" />
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-slate-900 dark:text-white">Manage Classes &amp; Team Locks</p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">{taughtClasses.length} classes · {elements.length} committed deliverables</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">{taughtClasses.length} classes · {elements.length} master deliverables</p>
                 </div>
               </div>
               <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -417,7 +417,7 @@ export function InstructorDashboard({
                 Contribution Share vs. Equal Baseline
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                {workspace.weightProposals}% proposals · {workspace.weightCommits}% commits · {workspace.weightReviews}% reviews · {workspace.weightConsistency}% quality
+                {workspace.weightProposals}% submissions · {workspace.weightCommits}% approved · {workspace.weightReviews}% reviews · {workspace.weightConsistency}% quality
               </p>
             </div>
             <button
@@ -488,7 +488,7 @@ export function InstructorDashboard({
               Participation Breakdown
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Logged proposals, approved commits, and peer reviews by member
+              Logged submissions, approved deliverables, and peer reviews by member
             </p>
           </div>
           <div className="h-[250px] w-full min-w-0 mt-auto">
@@ -506,8 +506,8 @@ export function InstructorDashboard({
                     color: darkMode ? '#F1F5F9' : '#0F172A',
                   }}
                 />
-                <Bar dataKey="Proposals" stackId="a" fill="#6ec9d4" maxBarSize={42} />
-                <Bar dataKey="Committed" stackId="a" fill="#71d167" maxBarSize={42} />
+                <Bar dataKey="Submissions" stackId="a" fill="#6ec9d4" maxBarSize={42} />
+                <Bar dataKey="Approved" stackId="a" fill="#71d167" maxBarSize={42} />
                 <Bar dataKey="Reviews" stackId="a" fill="#64748B" radius={[4, 4, 0, 0]} maxBarSize={42} />
               </BarChart>
             </ResponsiveContainer>

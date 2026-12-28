@@ -100,6 +100,7 @@ const AiEvalRequestSchema = z.object({
   content: z.string().min(1).max(4000),
   rationale: z.string().max(1000).optional(),
   requirements: z.string().max(1500).optional(),
+  evaluationTarget: z.enum(['submission', 'master_deliverable']).optional(),
 });
 
 const AiRosterVerifySchema = z.object({
@@ -130,8 +131,13 @@ app.post('/api/ai/evaluate', async (req, res) => {
     res.status(400).json({ error: 'Invalid AI evaluation payload', details: parsed.error.flatten() });
     return;
   }
-  const result = await evaluateDeliverableWithGemini(parsed.data);
-  res.json(result);
+  try {
+    const result = await evaluateDeliverableWithGemini(parsed.data);
+    res.json(result);
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : 'AI compliance check failed.';
+    res.status(502).json({ error: msg });
+  }
 });
 
 app.post('/api/ai/verify-roster', async (req, res) => {
@@ -219,9 +225,9 @@ app.post('/api/export/csv', (req, res) => {
     'Rank',
     'Student Name',
     'Role',
-    'Proposals Created',
-    'Proposals Committed',
-    'Proposals Rejected',
+    'Submissions Created',
+    'Approved Submissions',
+    'Rejected Submissions',
     'Reviews Cast',
     'Approval Rate (%)',
     'Contribution Share (%)',

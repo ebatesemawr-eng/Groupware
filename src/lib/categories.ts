@@ -3,7 +3,7 @@ import type { ElementCategory, SubjectDomain } from './types.ts';
 export interface CategoryOption {
   value: ElementCategory;
   label: string;
-  group: 'Universal Deliverables' | 'Science & Analysis' | 'Computing & Technical';
+  group: 'Documents & Writing' | 'Presentations, Design & Data';
 }
 
 export interface SubjectDomainOption {
@@ -23,8 +23,8 @@ export const SUBJECT_DOMAINS: SubjectDomainOption[] = [
   {
     value: 'computing',
     label: 'IT, CS & Engineering',
-    defaultCategory: 'architecture',
-    examplePlaceholder: 'Distributed Task Scheduler',
+    defaultCategory: 'documentation',
+    examplePlaceholder: 'Project Technical Documentation',
   },
   {
     value: 'science',
@@ -65,30 +65,37 @@ export const SUBJECT_DOMAINS: SubjectDomainOption[] = [
 ];
 
 export const CATEGORY_OPTIONS: CategoryOption[] = [
-  { value: 'research', label: 'Research', group: 'Universal Deliverables' },
-  { value: 'writing', label: 'Essay / Writing', group: 'Universal Deliverables' },
-  { value: 'report', label: 'Report / Brief', group: 'Universal Deliverables' },
-  { value: 'presentation', label: 'Presentation / Slides', group: 'Universal Deliverables' },
-  { value: 'literature', label: 'Literature Review', group: 'Universal Deliverables' },
-  { value: 'case_study', label: 'Case Study', group: 'Universal Deliverables' },
-  { value: 'design', label: 'Design / Prototype', group: 'Universal Deliverables' },
-  { value: 'media', label: 'Media / Creative', group: 'Universal Deliverables' },
-  { value: 'documentation', label: 'Documentation', group: 'Universal Deliverables' },
-  { value: 'experiment', label: 'Experiment / Lab', group: 'Science & Analysis' },
-  { value: 'methodology', label: 'Methodology', group: 'Science & Analysis' },
-  { value: 'analysis', label: 'Data Analysis', group: 'Science & Analysis' },
-  { value: 'dataset', label: 'Dataset / Survey', group: 'Science & Analysis' },
-  { value: 'architecture', label: 'System Architecture', group: 'Computing & Technical' },
-  { value: 'backend', label: 'Backend / API', group: 'Computing & Technical' },
-  { value: 'frontend', label: 'Frontend / UI', group: 'Computing & Technical' },
-  { value: 'database', label: 'Database Schema', group: 'Computing & Technical' },
-  { value: 'security', label: 'Security & Ethics', group: 'Computing & Technical' },
+  { value: 'research', label: 'Research Paper', group: 'Documents & Writing' },
+  { value: 'writing', label: 'Essay / Written Document', group: 'Documents & Writing' },
+  { value: 'report', label: 'Report / Policy Brief', group: 'Documents & Writing' },
+  { value: 'literature', label: 'Literature Review', group: 'Documents & Writing' },
+  { value: 'documentation', label: 'Project Documentation', group: 'Documents & Writing' },
+  { value: 'case_study', label: 'Case Study', group: 'Documents & Writing' },
+  { value: 'presentation', label: 'Presentation / Slides', group: 'Presentations, Design & Data' },
+  { value: 'design', label: 'Design / Visual Prototype', group: 'Presentations, Design & Data' },
+  { value: 'media', label: 'Media / Creative Work', group: 'Presentations, Design & Data' },
+  { value: 'experiment', label: 'Lab / Field Study', group: 'Presentations, Design & Data' },
+  { value: 'methodology', label: 'Methodology & Protocol', group: 'Presentations, Design & Data' },
+  { value: 'analysis', label: 'Data Analysis', group: 'Presentations, Design & Data' },
+  { value: 'dataset', label: 'Dataset / Survey', group: 'Presentations, Design & Data' },
 ];
 
 export const ALL_ELEMENT_CATEGORIES: ElementCategory[] = CATEGORY_OPTIONS.map((c) => c.value);
 
+const LEGACY_CATEGORY_LABELS: Record<string, string> = {
+  architecture: 'Project Specification',
+  backend: 'Technical Report',
+  frontend: 'Visual Layout',
+  database: 'Data Model Document',
+  security: 'Compliance & Ethics Review',
+};
+
 export function getCategoryLabel(value: string): string {
-  return CATEGORY_OPTIONS.find((c) => c.value === value)?.label ?? value.replace(/_/g, ' ');
+  return (
+    CATEGORY_OPTIONS.find((c) => c.value === value)?.label ??
+    LEGACY_CATEGORY_LABELS[value] ??
+    value.replace(/_/g, ' ')
+  );
 }
 
 export function getSubjectLabel(value?: SubjectDomain): string {

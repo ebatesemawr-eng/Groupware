@@ -11,7 +11,7 @@ import {
   Calculator,
   CheckCheck,
   Clock,
-  GitPullRequest,
+  FileText,
   GraduationCap,
   LayoutDashboard,
   LogOut,
@@ -94,7 +94,7 @@ type ActiveView = 'overview' | 'classes' | 'proposals' | 'assessment' | 'leaderb
 const TEACHER_NAV_ITEMS: { id: ActiveView; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'classes', label: 'My Classes', icon: GraduationCap },
-  { id: 'proposals', label: 'Review Queue', icon: GitPullRequest },
+  { id: 'proposals', label: 'Review Queue', icon: FileText },
   { id: 'assessment', label: 'Grading Engine', icon: Calculator },
   { id: 'leaderboard', label: 'Class Rankings', icon: Trophy },
   { id: 'audit', label: 'Audit Ledger', icon: ScrollText },
@@ -103,7 +103,7 @@ const TEACHER_NAV_ITEMS: { id: ActiveView; label: string; icon: typeof LayoutDas
 const STUDENT_NAV_ITEMS: { id: ActiveView; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'overview', label: 'My Progress', icon: LayoutDashboard },
   { id: 'classes', label: 'Enrolled Classes', icon: GraduationCap },
-  { id: 'proposals', label: 'Proposals & Votes', icon: GitPullRequest },
+  { id: 'proposals', label: 'Proposals & Votes', icon: FileText },
   { id: 'assessment', label: 'My Grades', icon: Calculator },
   { id: 'leaderboard', label: 'Team Standings', icon: Trophy },
   { id: 'audit', label: 'Activity Proof', icon: ScrollText },
@@ -758,7 +758,7 @@ export default function App() {
       existingElement,
     });
     if (res.newStatus === 'committed') {
-      showToast(`Quorum reached! "${proposal.title}" is now committed to the master database.`);
+      showToast(`Quorum reached! "${proposal.title}" is now published to master deliverables.`);
     } else if (res.newStatus === 'rejected') {
       showToast(`Majority rejected "${proposal.title}".`);
     } else {
@@ -806,7 +806,7 @@ export default function App() {
     });
     showToast(
       decision === 'approve'
-        ? `AI Verified: Approved "${proposal.title}" and committed deliverable to master.`
+        ? `AI Verified: Approved "${proposal.title}" and published deliverable to master.`
         : `AI Failed: Rejected "${proposal.title}".`,
     );
   };

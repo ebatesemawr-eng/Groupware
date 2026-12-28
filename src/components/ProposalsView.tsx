@@ -5,9 +5,9 @@ import {
   ClipboardCheck,
   Download,
   Eye,
-  FileCode2,
   FileText,
-  GitPullRequest,
+  FolderCheck,
+  Inbox,
   Paperclip,
   Plus,
   Search,
@@ -18,7 +18,6 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { formatFileSize, getCategoryLabel } from '../lib/categories.ts';
-import { computeTextDiff } from '../lib/diff.ts';
 import { fetchProposalAttachments, fetchProposalVotes } from '../lib/groupwareService.ts';
 import type {
   AssessedMemberResult,
@@ -77,7 +76,7 @@ export function ProposalsView({
 }: ProposalsViewProps) {
   const [section, setSection] = useState<'proposals' | 'elements'>('proposals');
   const [statusFilter, setStatusFilter] = useState<'all' | ProposalStatus>('all');
-  const [diffMode, setDiffMode] = useState<'unified' | 'split'>('unified');
+  const [contentViewMode, setContentViewMode] = useState<'document' | 'compare'>('document');
   const [search, setSearch] = useState('');
   const [votes, setVotes] = useState<ProposalVote[]>([]);
   const [attachments, setAttachments] = useState<ProposalAttachment[]>([]);
@@ -93,14 +92,23 @@ export function ProposalsView({
   const [requirementsInput, setRequirementsInput] = useState(workspaceDescription);
   const [evaluatingAi, setEvaluatingAi] = useState(false);
   const [aiResult, setAiResult] = useState<AiEvaluationResult | null>(null);
+  const [aiError, setAiError] = useState<string | null>(null);
   const [resolving, setResolving] = useState(false);
   const [markInput, setMarkInput] = useState('');
   const [feedbackInput, setFeedbackInput] = useState('');
   const [savingMark, setSavingMark] = useState(false);
   const [gradeStatusMsg, setGradeStatusMsg] = useState<string | null>(null);
 
+  // Instructor AI compliance check state for Master Deliverables
+  const [masterAiResults, setMasterAiResults] = useState<Record<string, AiEvaluationResult>>({});
+  const [masterAiLoadingId, setMasterAiLoadingId] = useState<string | null>(null);
+  const [masterAiRunningAll, setMasterAiRunningAll] = useState(false);
+  const [masterAiErrorById, setMasterAiErrorById] = useState<Record<string, string>>({});
+
   useEffect(() => {
     setRequirementsInput(workspaceDescription);
+    setMasterAiResults({});
+    setMasterAiErrorById({});
   }, [workspaceId, workspaceDescription]);
 
   const filtered = proposals.filter((p) => {
@@ -135,6 +143,8 @@ export function ProposalsView({
 
   useEffect(() => {
     setAiResult(null);
+    setAiError(null);
+    setContentViewMode('document');
     setGradeStatusMsg(null);
     if (!activeProposal) {
       setMarkInput('');
@@ -172,14 +182,6 @@ export function ProposalsView({
     };
   }, [workspaceId, activeProposal?.id, activeProposal?.approvalCount, activeProposal?.rejectionCount, isInstructor]);
 
-  const diffLines = useMemo(
-    () =>
-      activeProposal
-        ? computeTextDiff(activeProposal.previousContent, activeProposal.proposedContent)
-        : [],
-    [activeProposal?.id, activeProposal?.previousContent, activeProposal?.proposedContent],
-  );
-
   const userHasVoted = activeProposal ? votes.some((v) => v.voterUid === currentUid) : false;
   const isAuthor = activeProposal ? activeProposal.proposerId === currentUid : false;
 
@@ -206,32 +208,90 @@ export function ProposalsView({
     if (!activeProposal || !isInstructor) return;
     setEvaluatingAi(true);
     setAiResult(null);
+    setAiError(null);
     try {
+      const attachmentNames = attachments.map((a) => a.fileName).join(', ');
+      const rationaleWithDocs = [
+        activeProposal.rationale?.trim(),
+        attachmentNames ? `Attached documents: ${attachmentNames}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n')
+        .slice(0, 1000);
+
       const res = await fetch('/api/ai/evaluate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           deliverableTitle: activeProposal.title,
-          category: activeProposal.category,
+          category: getCategoryLabel(activeProposal.category),
           content: activeProposal.proposedContent,
-          rationale: activeProposal.rationale,
+          rationale: rationaleWithDocs || undefined,
           requirements: requirementsInput.trim() || undefined,
+          evaluationTarget: 'submission',
         }),
       });
+      const body = (await res.json().catch(() => ({}))) as AiEvaluationResult & { error?: string };
       if (!res.ok) {
-        throw new Error('Evaluation request failed');
+        throw new Error(body.error || 'AI compliance check failed.');
       }
-      const data = (await res.json()) as AiEvaluationResult;
-      setAiResult(data);
-    } catch {
-      setAiResult({
-        score: 70,
-        meetsRequirements: true,
-        critique: 'AI check completed with provisional score. Review content manually before final grading.',
-        suggestions: [],
-      });
+      setAiResult(body);
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : 'Unable to run AI compliance check.');
     } finally {
       setEvaluatingAi(false);
+    }
+  };
+
+  const evaluateMasterDeliverable = async (el: ProjectElement) => {
+    setMasterAiLoadingId(el.id);
+    setMasterAiErrorById((prev) => {
+      const next = { ...prev };
+      delete next[el.id];
+      return next;
+    });
+    try {
+      const res = await fetch('/api/ai/evaluate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          deliverableTitle: el.title,
+          category: getCategoryLabel(el.category),
+          content: el.content,
+          rationale: `Master deliverable v${el.version} maintained by ${el.lastModifiedByName}.`,
+          requirements: requirementsInput.trim() || undefined,
+          evaluationTarget: 'master_deliverable',
+        }),
+      });
+      const body = (await res.json().catch(() => ({}))) as AiEvaluationResult & { error?: string };
+      if (!res.ok) {
+        throw new Error(body.error || 'AI compliance check failed.');
+      }
+      setMasterAiResults((prev) => ({ ...prev, [el.id]: body }));
+    } catch (err) {
+      setMasterAiErrorById((prev) => ({
+        ...prev,
+        [el.id]: err instanceof Error ? err.message : 'Unable to analyze master deliverable.',
+      }));
+    } finally {
+      setMasterAiLoadingId((curr) => (curr === el.id ? null : curr));
+    }
+  };
+
+  const handleRunMasterAiCheck = async (el: ProjectElement) => {
+    if (!isInstructor) return;
+    await evaluateMasterDeliverable(el);
+  };
+
+  const handleRunAllMasterAiChecks = async () => {
+    if (!isInstructor || elements.length === 0) return;
+    setMasterAiRunningAll(true);
+    try {
+      for (const el of elements) {
+        await evaluateMasterDeliverable(el);
+      }
+    } finally {
+      setMasterAiRunningAll(false);
     }
   };
 
@@ -283,84 +343,69 @@ export function ProposalsView({
   const gradedStudentCount = gradedMembers.filter((m) => m.instructorFinalMark !== undefined).length;
 
   // ============================================================================
-  // SHARED DIFF + ATTACHMENTS BLOCKS
+  // SHARED DOCUMENT CONTENT & ATTACHMENTS BLOCKS
   // ============================================================================
-  const renderDiffViewer = () => {
+  const renderDeliverableViewer = () => {
     if (!activeProposal) return null;
+    const hasPriorVersion =
+      activeProposal.changeType === 'modify' && Boolean(activeProposal.previousContent?.trim());
+
     return (
       <div>
         <div className="flex items-center justify-between mb-2">
           <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
-            {isInstructor ? 'Submitted Content vs Master' : 'Change Comparison'}
+            Deliverable Content
           </p>
-          <div className="flex items-center gap-1 p-0.5 rounded-md bg-slate-100 dark:bg-[#0a0a0b]">
-            <button
-              type="button"
-              onClick={() => setDiffMode('unified')}
-              className={`px-2.5 py-1 text-[11px] font-medium rounded cursor-pointer ${
-                diffMode === 'unified'
-                  ? 'bg-white dark:bg-[#1c1c1f] text-slate-900 dark:text-white shadow-sm'
-                  : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              Diff View
-            </button>
-            <button
-              type="button"
-              onClick={() => setDiffMode('split')}
-              className={`px-2.5 py-1 text-[11px] font-medium rounded cursor-pointer ${
-                diffMode === 'split'
-                  ? 'bg-white dark:bg-[#1c1c1f] text-slate-900 dark:text-white shadow-sm'
-                  : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              Side-by-Side
-            </button>
-          </div>
+          {hasPriorVersion && (
+            <div className="flex items-center gap-1 p-0.5 rounded-md bg-slate-100 dark:bg-[#0a0a0b]">
+              <button
+                type="button"
+                onClick={() => setContentViewMode('document')}
+                className={`px-2.5 py-1 text-[11px] font-medium rounded cursor-pointer ${
+                  contentViewMode === 'document'
+                    ? 'bg-white dark:bg-[#1c1c1f] text-slate-900 dark:text-white shadow-sm'
+                    : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                Document View
+              </button>
+              <button
+                type="button"
+                onClick={() => setContentViewMode('compare')}
+                className={`px-2.5 py-1 text-[11px] font-medium rounded cursor-pointer ${
+                  contentViewMode === 'compare'
+                    ? 'bg-white dark:bg-[#1c1c1f] text-slate-900 dark:text-white shadow-sm'
+                    : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                Compare Versions
+              </button>
+            </div>
+          )}
         </div>
 
-        {diffMode === 'unified' ? (
-          <div className="rounded-lg border border-slate-200 dark:border-[#202023] bg-slate-50 dark:bg-[#0a0a0b] overflow-hidden text-xs font-mono leading-relaxed divide-y divide-slate-100 dark:divide-[#202023]/70">
-            {diffLines.length === 0 ? (
-              <p className="p-4 text-slate-500">No text content changes.</p>
-            ) : (
-              diffLines.map((line, i) => (
-                <div
-                  key={i}
-                  className={`px-3 py-1.5 flex items-start gap-2.5 whitespace-pre-wrap break-words ${
-                    line.type === 'added'
-                      ? 'bg-emerald-500/12 text-emerald-800 dark:text-emerald-200'
-                      : line.type === 'removed'
-                        ? 'bg-rose-500/12 text-rose-800 dark:text-rose-200 line-through decoration-rose-500/50'
-                        : 'text-slate-600 dark:text-slate-400'
-                  }`}
-                >
-                  <span className="w-4 shrink-0 select-none font-bold opacity-70">
-                    {line.type === 'added' ? '+' : line.type === 'removed' ? '−' : ' '}
-                  </span>
-                  <span className="min-w-0 flex-1">{line.text}</span>
-                </div>
-              ))
-            )}
-          </div>
-        ) : (
+        {contentViewMode === 'compare' && hasPriorVersion ? (
           <div className="grid sm:grid-cols-2 gap-3">
             <div>
               <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1.5">
-                Current Master Content
+                Previous Master Version
               </p>
-              <div className="p-3.5 rounded-lg border border-rose-500/20 bg-rose-500/5 text-xs font-mono leading-relaxed text-slate-700 dark:text-slate-300 whitespace-pre-wrap break-words min-h-[110px]">
-                {activeProposal.previousContent || 'New deliverable (no prior version)'}
+              <div className="p-4 rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50/70 dark:bg-[#0a0a0b] text-xs sm:text-sm leading-relaxed text-slate-600 dark:text-slate-300 whitespace-pre-wrap break-words min-h-[120px]">
+                {activeProposal.previousContent}
               </div>
             </div>
             <div>
-              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1.5">
-                Submitted Content
+              <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 mb-1.5">
+                Submitted Revision
               </p>
-              <div className="p-3.5 rounded-lg border border-emerald-500/25 bg-emerald-500/5 text-xs font-mono leading-relaxed text-slate-900 dark:text-slate-100 whitespace-pre-wrap break-words min-h-[110px]">
+              <div className="p-4 rounded-lg border border-emerald-500/25 bg-emerald-500/5 text-xs sm:text-sm leading-relaxed text-slate-900 dark:text-slate-100 whitespace-pre-wrap break-words min-h-[120px]">
                 {activeProposal.proposedContent}
               </div>
             </div>
+          </div>
+        ) : (
+          <div className="p-4 rounded-lg border border-slate-200 dark:border-[#202023] bg-slate-50/80 dark:bg-[#0a0a0b] text-xs sm:text-sm leading-relaxed text-slate-800 dark:text-slate-200 whitespace-pre-wrap break-words">
+            {activeProposal.proposedContent || 'No written summary provided; inspect attached documents above.'}
           </div>
         )}
       </div>
@@ -478,7 +523,7 @@ export function ProposalsView({
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              Approved Master Work ({elements.length})
+              Master Deliverables ({elements.length})
             </button>
           </div>
 
@@ -524,46 +569,147 @@ export function ProposalsView({
         {section === 'elements' ? (
           elements.length === 0 ? (
             <div className="rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-12 text-center">
-              <FileCode2 className="w-7 h-7 text-slate-400 mx-auto mb-3" />
+              <FolderCheck className="w-7 h-7 text-slate-400 mx-auto mb-3" />
               <p className="text-sm font-medium text-slate-900 dark:text-white mb-1">
                 No approved master deliverables yet
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Approved student submissions will be committed here for inspection.
+                Approved student submissions will be published here as master deliverables for inspection.
               </p>
             </div>
           ) : (
-            <div className="grid md:grid-cols-2 gap-4">
-              {elements.map((el) => (
-                <div
-                  key={el.id}
-                  className="rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-5 flex flex-col justify-between"
-                >
+            <div className="space-y-5">
+              {/* Instructor AI Compliance Requirements Panel for Master Deliverables */}
+              <div className="rounded-xl border border-sky-500/30 bg-sky-500/5 p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <div className="flex items-center gap-2 text-xs font-mono text-slate-500 dark:text-slate-400 mb-2">
-                      <span>{getCategoryLabel(el.category)}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>v{el.version}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>Weight {el.complexityWeight}</span>
-                    </div>
-                    <h3 className="font-display text-base font-semibold text-slate-900 dark:text-white mb-2">
-                      {el.title}
-                    </h3>
-                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-wrap break-words bg-slate-50 dark:bg-[#0a0a0b] p-3 rounded-lg border border-slate-100 dark:border-[#202023]/80">
-                      {el.content}
+                    <h2 className="inline-flex items-center gap-1.5 text-sm font-semibold text-sky-700 dark:text-sky-300">
+                      <Sparkles className="w-4 h-4 text-sky-500" />
+                      AI Master Deliverable Compliance Check
+                    </h2>
+                    <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                      Analyze published master deliverables with Gemini AI to verify completeness and alignment with course requirements.
                     </p>
                   </div>
-                  <div className="flex items-center justify-between mt-4 pt-3 border-t border-slate-100 dark:border-[#202023]/80 text-xs">
-                    <span className="text-slate-500 dark:text-slate-400">
-                      Author: {el.lastModifiedByName}
-                    </span>
-                    <span className="text-[11px] font-mono text-sky-600 dark:text-sky-400">
-                      Committed Deliverable
-                    </span>
-                  </div>
+                  <button
+                    type="button"
+                    disabled={masterAiRunningAll || masterAiLoadingId !== null}
+                    onClick={() => void handleRunAllMasterAiChecks()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    {masterAiRunningAll ? 'Analyzing All Deliverables...' : 'Analyze All Master Deliverables'}
+                  </button>
                 </div>
-              ))}
+
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-300 mb-1">
+                    Task / Master Deliverable Requirements (checked by Gemini AI)
+                  </label>
+                  <textarea
+                    rows={2}
+                    maxLength={1500}
+                    value={requirementsInput}
+                    onChange={(e) => setRequirementsInput(e.target.value)}
+                    placeholder="Specify required sections, evidence, citations, formatting, or learning outcomes for the master deliverables..."
+                    className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500 resize-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid md:grid-cols-2 gap-4">
+                {elements.map((el) => {
+                  const elAi = masterAiResults[el.id];
+                  const elErr = masterAiErrorById[el.id];
+                  const isBusy = masterAiLoadingId === el.id;
+
+                  return (
+                    <div
+                      key={el.id}
+                      className="rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-5 flex flex-col justify-between gap-4"
+                    >
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 text-xs font-mono text-slate-500 dark:text-slate-400">
+                            <span>{getCategoryLabel(el.category)}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>v{el.version}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>Weight {el.complexityWeight}</span>
+                          </div>
+                          <span className="text-[11px] font-mono text-sky-600 dark:text-sky-400">
+                            Master Deliverable
+                          </span>
+                        </div>
+
+                        <h3 className="font-display text-base font-semibold text-slate-900 dark:text-white">
+                          {el.title}
+                        </h3>
+
+                        <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-wrap break-words bg-slate-50 dark:bg-[#0a0a0b] p-3.5 rounded-lg border border-slate-100 dark:border-[#202023]/80">
+                          {el.content}
+                        </p>
+
+                        {elErr && (
+                          <div className="p-3 rounded-lg border border-rose-500/30 bg-rose-500/10 text-xs text-rose-700 dark:text-rose-300">
+                            {elErr}
+                          </div>
+                        )}
+
+                        {elAi && (
+                          <div
+                            className={`p-3.5 rounded-xl border text-xs space-y-2 ${
+                              elAi.meetsRequirements
+                                ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-950 dark:text-emerald-100'
+                                : 'border-amber-500/35 bg-amber-500/10 text-amber-950 dark:text-amber-100'
+                            }`}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2 font-mono font-semibold">
+                              <span>Compliance Score: {elAi.score} / 100</span>
+                              <span className="inline-flex items-center gap-1">
+                                {elAi.meetsRequirements ? (
+                                  <>
+                                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                                    Fulfills Requirements
+                                  </>
+                                ) : (
+                                  <>
+                                    <XCircle className="w-3.5 h-3.5 text-amber-500" />
+                                    Missing Requirements
+                                  </>
+                                )}
+                              </span>
+                            </div>
+                            <p className="leading-relaxed">{elAi.critique}</p>
+                            {elAi.suggestions.length > 0 && (
+                              <ul className="list-disc list-inside space-y-0.5 opacity-90">
+                                {elAi.suggestions.map((s, idx) => (
+                                  <li key={idx}>{s}</li>
+                                ))}
+                              </ul>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-[#202023]/80 text-xs">
+                        <span className="text-slate-500 dark:text-slate-400">
+                          Author: {el.lastModifiedByName}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={isBusy || masterAiRunningAll}
+                          onClick={() => void handleRunMasterAiCheck(el)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 disabled:opacity-60 transition-colors cursor-pointer"
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          {isBusy ? 'Analyzing...' : elAi ? 'Re-check with AI' : 'Analyze Compliance with AI'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )
         ) : (
@@ -572,7 +718,7 @@ export function ProposalsView({
             <div className="lg:col-span-5 rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] divide-y divide-slate-100 dark:divide-[#202023]/80">
               {filtered.length === 0 ? (
                 <div className="p-10 text-center">
-                  <GitPullRequest className="w-6 h-6 text-slate-400 mx-auto mb-2.5" />
+                  <Inbox className="w-6 h-6 text-slate-400 mx-auto mb-2.5" />
                   <p className="text-sm text-slate-600 dark:text-slate-400">
                     No student submissions match your current filter.
                   </p>
@@ -679,7 +825,7 @@ export function ProposalsView({
                         }`}
                       >
                         {activeProposal.status === 'committed'
-                          ? 'Approved & Committed'
+                          ? 'Approved & Published'
                           : activeProposal.status === 'rejected'
                             ? 'Rejected'
                             : 'Awaiting Instructor Review'}
@@ -741,6 +887,12 @@ export function ProposalsView({
                       />
                     </div>
 
+                    {aiError && (
+                      <div className="p-3 rounded-lg border border-rose-500/30 bg-rose-500/10 text-xs text-rose-700 dark:text-rose-300">
+                        {aiError}
+                      </div>
+                    )}
+
                     {aiResult && (
                       <div
                         className={`p-4 rounded-xl border text-xs space-y-3 ${
@@ -794,7 +946,7 @@ export function ProposalsView({
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 disabled:opacity-60 cursor-pointer"
                               >
                                 <Check className="w-3.5 h-3.5" />
-                                Approve &amp; Commit
+                                Approve &amp; Publish
                               </button>
                               <button
                                 type="button"
@@ -840,9 +992,9 @@ export function ProposalsView({
                     )}
                   </div>
 
-                  {/* 2. Submitted Content & Attached Documents */}
-                  {renderDiffViewer()}
+                  {/* 2. Attached Documents & Deliverable Content */}
                   {renderAttachments()}
+                  {renderDeliverableViewer()}
 
                   {/* 3. Instructor Mark Contribution Card */}
                   {onGradeStudent && (
@@ -992,7 +1144,7 @@ export function ProposalsView({
             Proposals &amp; Peer Votes
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-            Submit proposals with supporting documents and vote on teammates&apos; changes. Majority approval commits work automatically.
+            Submit deliverables with supporting documents and vote on teammates&apos; submissions. Majority approval publishes work automatically.
           </p>
         </div>
 
@@ -1002,7 +1154,7 @@ export function ProposalsView({
           className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
-          Submit Proposal
+          Submit Deliverable
         </button>
       </div>
 
@@ -1018,7 +1170,7 @@ export function ProposalsView({
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            Proposals ({proposals.length})
+            Submissions ({proposals.length})
           </button>
           <button
             type="button"
@@ -1041,7 +1193,7 @@ export function ProposalsView({
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search proposals..."
+                placeholder="Search submissions..."
                 className="pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500 w-48"
               />
             </div>
@@ -1052,13 +1204,19 @@ export function ProposalsView({
                   key={st}
                   type="button"
                   onClick={() => setStatusFilter(st)}
-                  className={`px-2.5 py-1 text-xs font-medium capitalize rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                     statusFilter === st
                       ? 'bg-white dark:bg-[#1c1c1f] text-slate-900 dark:text-white shadow-sm'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  {st}
+                  {st === 'all'
+                    ? 'All'
+                    : st === 'pending'
+                      ? 'Pending'
+                      : st === 'committed'
+                        ? 'Approved'
+                        : 'Rejected'}
                 </button>
               ))}
             </div>
@@ -1069,19 +1227,19 @@ export function ProposalsView({
       {section === 'elements' ? (
         elements.length === 0 ? (
           <div className="rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-12 text-center">
-            <FileCode2 className="w-7 h-7 text-slate-400 mx-auto mb-3" />
+            <FolderCheck className="w-7 h-7 text-slate-400 mx-auto mb-3" />
             <p className="text-sm font-medium text-slate-900 dark:text-white mb-1">
               No master deliverables yet
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400 mb-5">
-              Create your first proposal to add a peer-reviewed deliverable to this workspace.
+              Submit your first deliverable proposal to add peer-reviewed work to this workspace.
             </p>
             <button
               type="button"
               onClick={() => onOpenNewProposal()}
               className="px-4 py-2 text-xs font-medium rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 transition-colors cursor-pointer"
             >
-              Propose First Deliverable
+              Submit First Deliverable
             </button>
           </div>
         ) : (
@@ -1102,13 +1260,13 @@ export function ProposalsView({
                   <h3 className="font-display text-base font-semibold text-slate-900 dark:text-white mb-2">
                     {el.title}
                   </h3>
-                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-wrap break-words bg-slate-50 dark:bg-[#0a0a0b] p-3 rounded-lg border border-slate-100 dark:border-[#202023]/80">
+                  <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-wrap break-words bg-slate-50 dark:bg-[#0a0a0b] p-3.5 rounded-lg border border-slate-100 dark:border-[#202023]/80">
                     {el.content}
                   </p>
                 </div>
                 <div className="flex items-center justify-between mt-4 pt-3 border-t border-slate-100 dark:border-[#202023]/80 text-xs">
                   <span className="text-slate-500 dark:text-slate-400">
-                    Last committed by {el.lastModifiedByName}
+                    Last updated by {el.lastModifiedByName}
                   </span>
                   <button
                     type="button"
@@ -1128,9 +1286,9 @@ export function ProposalsView({
           <div className="lg:col-span-5 rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] divide-y divide-slate-100 dark:divide-[#202023]/80">
             {filtered.length === 0 ? (
               <div className="p-10 text-center">
-                <GitPullRequest className="w-6 h-6 text-slate-400 mx-auto mb-2.5" />
+                <Inbox className="w-6 h-6 text-slate-400 mx-auto mb-2.5" />
                 <p className="text-sm text-slate-600 dark:text-slate-400">
-                  No proposals match your current filter.
+                  No submissions match your current filter.
                 </p>
               </div>
             ) : (
@@ -1138,7 +1296,7 @@ export function ProposalsView({
                 const isSelected = activeProposal?.id === p.id;
                 const statusLabel =
                   p.status === 'committed'
-                    ? 'Committed'
+                    ? 'Approved'
                     : p.status === 'rejected'
                       ? 'Rejected'
                       : 'Pending Review';
@@ -1193,11 +1351,11 @@ export function ProposalsView({
             )}
           </div>
 
-          {/* Right Diff & Peer Voting Inspector */}
+          {/* Right Deliverable & Peer Voting Inspector */}
           <div className="lg:col-span-7 rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-6">
             {!activeProposal ? (
               <div className="py-16 text-center text-sm text-slate-500 dark:text-slate-400">
-                Select a proposal from the queue to inspect changes and cast your vote.
+                Select a submission from the queue to inspect documents and cast your vote.
               </div>
             ) : (
               <div className="space-y-6">
@@ -1219,7 +1377,7 @@ export function ProposalsView({
                       }
                     >
                       {activeProposal.status === 'committed'
-                        ? 'Committed to Master'
+                        ? 'Published to Master'
                         : activeProposal.status === 'rejected'
                           ? 'Rejected'
                           : 'Pending Quorum'}
@@ -1229,7 +1387,7 @@ export function ProposalsView({
                     {activeProposal.title}
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
-                    Proposed by {activeProposal.proposerName} on {activeProposal.elementTitle}
+                    Submitted by {activeProposal.proposerName} for {activeProposal.elementTitle}
                   </p>
                   {activeProposal.rationale && (
                     <p className="text-sm text-slate-600 dark:text-slate-300 mt-4 leading-relaxed">
@@ -1264,8 +1422,8 @@ export function ProposalsView({
                   </div>
                 </div>
 
-                {renderDiffViewer()}
                 {renderAttachments()}
+                {renderDeliverableViewer()}
 
                 {activeProposal.status === 'pending' && isAuthor && (
                   <div className="flex items-start gap-2.5 p-3.5 rounded-lg border border-sky-500/25 bg-sky-500/8 text-xs text-sky-700 dark:text-sky-300">

@@ -3,7 +3,7 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock,
-  GitPullRequest,
+  FileText,
   Plus,
   Users,
 } from 'lucide-react';
@@ -157,7 +157,7 @@ export function TeamLeadDashboard({
             onClick={() => onNavigate('proposals')}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-700 dark:text-slate-200 hover:border-amber-500/50 transition-colors cursor-pointer whitespace-nowrap"
           >
-            <GitPullRequest className="w-3.5 h-3.5 text-amber-500" />
+            <FileText className="w-3.5 h-3.5 text-amber-500" />
             Review Queue ({needsMyVote.length})
           </button>
         </div>
@@ -199,7 +199,7 @@ export function TeamLeadDashboard({
             {elements.length}
           </p>
           <p className="text-xs text-emerald-600 dark:text-emerald-400 mt-1.5">
-            {workspace.committedCount} committed edits
+            {workspace.committedCount} approved revisions
           </p>
         </div>
 
@@ -279,7 +279,7 @@ export function TeamLeadDashboard({
                 Quorum Bottlenecks
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Follow up on open proposals so deliverables merge to the master record.
+                Follow up on open submissions so deliverables publish to the master record.
               </p>
             </div>
             <button
@@ -360,7 +360,7 @@ export function TeamLeadDashboard({
                       {(m.standing === 'below_baseline' || m.reviewsCast === 0) && (
                         <AlertTriangle className="w-3 h-3 text-amber-500 shrink-0" />
                       )}
-                      <span>{m.proposalsCommitted} committed · {m.reviewsCast} reviews</span>
+                      <span>{m.proposalsCommitted} approved · {m.reviewsCast} reviews</span>
                     </p>
                   </div>
                 </div>

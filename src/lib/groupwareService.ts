@@ -670,7 +670,7 @@ export async function castVoteOnProposal(input: {
 
       const commitLogId = generateSafeId('log');
       const commitSummary = sanitizeStr(
-        `Committed "${proposal.title}" to ${proposal.elementTitle} (v${nextVersion})`,
+        `Published "${proposal.title}" to ${proposal.elementTitle} (v${nextVersion})`,
         300,
       );
       const commitDigest = await computeAuditDigestClient({
@@ -703,7 +703,7 @@ export async function castVoteOnProposal(input: {
         workspaceId: workspace.id,
         actorName: voterName,
         type: 'proposal_committed',
-        message: sanitizeStr(`Majority reached (${nextApprovals}/${proposal.requiredApprovals}): committed "${proposal.title}".`, 240),
+        message: sanitizeStr(`Majority reached (${nextApprovals}/${proposal.requiredApprovals}): published "${proposal.title}".`, 240),
         proposalId: proposal.id,
         createdAt: serverTimestamp(),
       });
@@ -749,7 +749,7 @@ export async function castVoteOnProposal(input: {
           : `Proposal declined · ${workspace.courseCode}`,
       message:
         newStatus === 'committed'
-          ? `"${proposal.title}" reached peer quorum and committed to master.`
+          ? `"${proposal.title}" reached peer quorum and was published to master deliverables.`
           : `"${proposal.title}" was declined during peer review.`,
       actorName: voterName,
       workspaceId: workspace.id,

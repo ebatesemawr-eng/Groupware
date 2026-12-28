@@ -3,7 +3,7 @@ import {
   Calculator,
   CheckCircle2,
   Clock,
-  GitPullRequest,
+  FileText,
   Plus,
   ScrollText,
 } from 'lucide-react';
@@ -211,7 +211,7 @@ export function StudentDashboard({
         </button>
 
         <div className="p-5">
-          <p className="text-xs text-slate-500 dark:text-slate-400 mb-2">My Committed Work</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mb-2">My Approved Work</p>
           <p className="font-mono text-3xl font-semibold tabular-nums text-slate-900 dark:text-white">
             {myCommitted}
           </p>
@@ -289,7 +289,7 @@ export function StudentDashboard({
               className="w-full py-3 first:pt-1 flex items-center justify-between gap-3 text-left hover:bg-slate-50/70 dark:hover:bg-[#1c1c1f]/30 transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <GitPullRequest className={`w-4 h-4 shrink-0 ${peerPending.length > 0 ? 'text-amber-500' : 'text-emerald-500'}`} />
+                <FileText className={`w-4 h-4 shrink-0 ${peerPending.length > 0 ? 'text-amber-500' : 'text-emerald-500'}`} />
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-slate-900 dark:text-white">Review Teammates&apos; Proposals</p>
                   <p className="text-xs text-slate-500 dark:text-slate-400">

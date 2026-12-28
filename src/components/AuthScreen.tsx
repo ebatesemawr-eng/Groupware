@@ -22,9 +22,9 @@ const ASSESSMENT_PILLARS = [
     detail: 'Weighted by deliverable complexity and approved documentation attachments.',
   },
   {
-    label: 'Committed Merges',
+    label: 'Approved Deliverables',
     weight: '25%',
-    detail: 'Counts only work approved by majority team quorum and committed to master.',
+    detail: 'Counts only work approved by majority team quorum and published to master deliverables.',
   },
   {
     label: 'Peer Reviews Cast',
@@ -64,13 +64,13 @@ const WORKFLOW_STEPS = [
     number: '02.',
     title: 'Democratic Peer Review & Quorum',
     description:
-      'Every teammate receives a real-time alert to review the before-and-after diff and submit an immutable approve or request-changes vote.',
+      'Every teammate receives a real-time alert to inspect the submitted document and submit an immutable approve or request-changes vote.',
   },
   {
     number: '03.',
-    title: 'Atomic Commit & Hash-Chained Ledger',
+    title: 'Atomic Publication & Hash-Chained Ledger',
     description:
-      'Once majority approval is reached, the system commits the revision atomically and logs a SHA-256 linked audit entry that cannot be deleted.',
+      'Once majority approval is reached, the system publishes the deliverable atomically and logs a SHA-256 linked audit entry that cannot be deleted.',
   },
   {
     number: '04.',
@@ -339,9 +339,9 @@ export function AuthScreen() {
         <div className="relative z-10 border-t border-white/10 bg-[#0a0a0b]/70 backdrop-blur-sm">
           <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-12 py-5 grid sm:grid-cols-3 gap-6 text-sm">
             <div>
-              <p className="font-medium text-white">Propose-Approve-Commit</p>
+              <p className="font-medium text-white">Propose-Review-Publish</p>
               <p className="text-xs text-slate-300/80 mt-0.5">
-                Majority quorum required before any master change is saved.
+                Majority quorum required before any master deliverable is updated.
               </p>
             </div>
             <div>
@@ -371,7 +371,7 @@ export function AuthScreen() {
               </h2>
               <p className="text-sm sm:text-base text-slate-400 leading-relaxed mb-8">
                 Instead of punishing honest teammates or relying on vague end-of-term surveys,
-                GROUPWARE verifies every review, commit, and revision as students build together.
+                GROUPWARE verifies every review, submission, and revision as students build together.
               </p>
             </div>
 
@@ -379,7 +379,7 @@ export function AuthScreen() {
               {!reviewFailed ? (
                 <img
                   src={REVIEW_PHOTO}
-                  alt="Two engineering students collaborating side by side to review system architecture on a laptop"
+                  alt="Two university students collaborating side by side to review project documents"
                   referrerPolicy="no-referrer"
                   onError={() => setReviewFailed(true)}
                   className="w-full h-full object-cover"
@@ -391,7 +391,7 @@ export function AuthScreen() {
               )}
               <div className="absolute inset-0 bg-gradient-to-t from-[#0a0a0b]/70 via-transparent to-transparent" />
               <p className="absolute bottom-3.5 left-4 right-4 text-xs text-slate-200 font-medium">
-                Peer reviewers evaluate architecture changes together before commit.
+                Peer reviewers evaluate deliverable revisions together before publication.
               </p>
             </div>
           </div>
@@ -544,7 +544,7 @@ export function AuthScreen() {
                 <li>Join any course in seconds with your teacher&apos;s <span className="font-mono text-white">CLS-</span> code or link.</li>
                 <li>Join an open group, enter a <span className="font-mono text-white">GRP-</span> code, or lead a team workspace.</li>
                 <li>Submit proposals with supporting documents instead of overwriting teammates.</li>
-                <li>Review before-and-after diffs and cast immutable approve or revision votes.</li>
+                <li>Inspect deliverable documents and cast immutable approve or revision votes.</li>
                 <li>Track your real-time contribution share, rank, and projected final mark.</li>
               </ul>
             </div>

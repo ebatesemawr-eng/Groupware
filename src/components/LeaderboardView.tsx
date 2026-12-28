@@ -78,7 +78,7 @@ export function LeaderboardView({
                 <tr className="border-b border-slate-100 dark:border-[#202023]/80 text-[11px] font-mono text-slate-500 dark:text-slate-400">
                   <th className="py-3 pl-6 pr-3 font-medium">Student Name</th>
                   <th className="py-3 px-3 font-medium">Assigned Role</th>
-                  <th className="py-3 px-3 font-medium text-right">Proposals (Created / Committed)</th>
+                  <th className="py-3 px-3 font-medium text-right">Submissions (Created / Approved)</th>
                   <th className="py-3 px-3 font-medium text-right">Reviews Cast</th>
                   <th className="py-3 pl-3 pr-6 font-medium text-right">Current Mark</th>
                 </tr>
@@ -233,7 +233,7 @@ export function LeaderboardView({
                   <p className="text-sm font-semibold text-slate-900 dark:text-white">
                     {m.proposalsCommitted}
                   </p>
-                  <p className="text-[11px] font-sans text-slate-500">Committed</p>
+                  <p className="text-[11px] font-sans text-slate-500">Approved</p>
                 </div>
                 <div>
                   <p className="text-sm font-semibold text-slate-900 dark:text-white">
