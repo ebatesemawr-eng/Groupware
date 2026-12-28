@@ -23,6 +23,7 @@ import {
   Plus,
   RefreshCw,
   ScrollText,
+  Settings,
   Sun,
   Trophy,
   UserCheck,
@@ -41,6 +42,7 @@ import { LeaderboardView } from './components/LeaderboardView.tsx';
 import { OverviewView } from './components/OverviewView.tsx';
 import { ProposalModal } from './components/ProposalModal.tsx';
 import { ProposalsView } from './components/ProposalsView.tsx';
+import { SettingsView } from './components/SettingsView.tsx';
 import { TeacherProfileModal } from './components/TeacherProfileModal.tsx';
 import { VerifyEmailScreen } from './components/VerifyEmailScreen.tsx';
 import { WorkspaceModal } from './components/WorkspaceModal.tsx';
@@ -101,7 +103,7 @@ import type {
   WorkspaceMember,
 } from './lib/types.ts';
 
-type ActiveView = 'overview' | 'classes' | 'proposals' | 'assessment' | 'leaderboard' | 'audit';
+type ActiveView = 'overview' | 'classes' | 'proposals' | 'assessment' | 'leaderboard' | 'audit' | 'settings';
 
 const TEACHER_NAV_ITEMS: { id: ActiveView; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
@@ -1019,7 +1021,10 @@ export default function App() {
     (isInstructor ? 'instructor' : 'member');
   const isTeamLead = activeMode === 'student' && myTeamRole === 'lead';
   const navItems = activeMode === 'instructor' ? TEACHER_NAV_ITEMS : STUDENT_NAV_ITEMS;
-  const activeNavLabel = navItems.find((n) => n.id === activeView)?.label || navItems[0].label;
+  const activeNavLabel =
+    activeView === 'settings'
+      ? 'Settings'
+      : navItems.find((n) => n.id === activeView)?.label || navItems[0].label;
   const needsMyVoteCount = proposals.filter((p) => p.status === 'pending' && p.proposerId !== user.uid).length;
 
   const taughtClassesList = classes.filter((c) => c.instructorId === user.uid);
@@ -1297,36 +1302,22 @@ export default function App() {
                   </span>
                 </button>
 
-                {activeMode === 'instructor' && isInstructorAccount && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setProfileMenuOpen(false);
-                      setShowEditProfileModal(true);
-                    }}
-                    className="w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c1c1f] transition-colors cursor-pointer"
-                  >
-                    <Pencil className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
-                    <span>Edit Instructor Bio</span>
-                  </button>
-                )}
-
                 <button
                   type="button"
                   role="menuitem"
                   onClick={() => {
-                    setDarkMode((prev) => !prev);
                     setProfileMenuOpen(false);
+                    setMobileMenuOpen(false);
+                    setActiveView('settings');
                   }}
-                  className="w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c1c1f] transition-colors cursor-pointer"
+                  className={`w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-xl transition-colors cursor-pointer ${
+                    activeView === 'settings'
+                      ? 'bg-slate-100 dark:bg-[#1c1c1f] text-slate-900 dark:text-white'
+                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c1c1f]'
+                  }`}
                 >
-                  {darkMode ? (
-                    <Sun className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
-                  ) : (
-                    <Moon className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
-                  )}
-                  <span>{darkMode ? 'Light Appearance' : 'Dark Appearance'}</span>
+                  <Settings className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
+                  <span>Settings</span>
                 </button>
               </div>
 
@@ -1415,7 +1406,9 @@ export default function App() {
             </button>
             <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 truncate">
               <span className="hidden sm:inline font-mono">
-                {activeView === 'classes' ? 'GROUPWARE' : activeWorkspace?.courseCode || 'Workspaces'}
+                {activeView === 'classes' || activeView === 'settings'
+                  ? 'GROUPWARE'
+                  : activeWorkspace?.courseCode || 'Workspaces'}
               </span>
               <span className="hidden sm:inline" aria-hidden="true">/</span>
               <span className="font-medium text-slate-900 dark:text-white whitespace-nowrap">
@@ -1708,6 +1701,16 @@ export default function App() {
                 ))}
               </div>
             </div>
+          ) : activeView === 'settings' ? (
+            <SettingsView
+              activeMode={activeMode}
+              isInstructorAccount={isInstructorAccount}
+              onSwitchMode={handleModeSwitch}
+              onSyncData={async () => {
+                await Promise.all([refreshClasses(), refreshProfile()]);
+              }}
+              onToast={showToast}
+            />
           ) : activeView === 'classes' ? (
             <ClassesView
               currentUid={user.uid}
