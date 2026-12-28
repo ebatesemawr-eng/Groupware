@@ -1705,7 +1705,6 @@ export default function App() {
             <SettingsView
               activeMode={activeMode}
               isInstructorAccount={isInstructorAccount}
-              onSwitchMode={handleModeSwitch}
               onSyncData={async () => {
                 await Promise.all([refreshClasses(), refreshProfile()]);
               }}
@@ -1719,7 +1718,6 @@ export default function App() {
               isGlobalAdmin={isGlobalAdmin}
               isInstructorAccount={isInstructorAccount}
               activeMode={activeMode}
-              onSwitchToInstructor={() => handleModeSwitch('instructor')}
               classes={classes}
               selectedClassId={selectedClassId}
               initialDetailTab={initialClassDetailTab}

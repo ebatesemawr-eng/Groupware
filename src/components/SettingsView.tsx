@@ -16,7 +16,6 @@ import { Avatar } from './Avatar.tsx';
 interface SettingsViewProps {
   activeMode: 'instructor' | 'student';
   isInstructorAccount: boolean;
-  onSwitchMode: (mode: 'instructor' | 'student') => Promise<void>;
   onSyncData: () => Promise<void>;
   onToast: (message: string) => void;
 }
@@ -24,7 +23,6 @@ interface SettingsViewProps {
 export function SettingsView({
   activeMode,
   isInstructorAccount,
-  onSwitchMode,
   onSyncData,
   onToast,
 }: SettingsViewProps) {
@@ -257,17 +255,10 @@ export function SettingsView({
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
               {activeMode === 'instructor'
-                ? 'Showing only classes and workspaces you teach.'
-                : 'Showing only classes and teams you joined as a student.'}
+                ? 'Showing only classes and workspaces you teach. Switch roles anytime from your profile menu.'
+                : 'Showing only classes and teams you joined as a student. Switch roles anytime from your profile menu.'}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => void onSwitchMode(nextMode)}
-            className="px-4 py-2 text-xs font-semibold rounded-full border border-slate-200 dark:border-[#2a2a2d] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c1c1f] transition-colors cursor-pointer whitespace-nowrap shrink-0"
-          >
-            {activeMode === 'instructor' ? 'Switch to Student Mode' : 'Switch to Instructor Mode'}
-          </button>
         </div>
 
         <div className="border-t border-slate-100 dark:border-[#202023] pt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
