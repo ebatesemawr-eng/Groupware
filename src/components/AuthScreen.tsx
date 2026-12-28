@@ -345,9 +345,9 @@ export function AuthScreen() {
               </p>
             </div>
             <div>
-              <p className="font-medium text-white">SHA-256 Audit Ledger</p>
+              <p className="font-medium text-white">Verified Activity History</p>
               <p className="text-xs text-slate-300/80 mt-0.5">
-                Append-only hash chain verifies every contribution event.
+                Every contribution, edit, and approval is safely recorded and cannot be altered.
               </p>
             </div>
             <div>
@@ -589,13 +589,6 @@ export function AuthScreen() {
             <a href="#workflow" className="hover:text-slate-300 transition-colors">Workflow</a>
             <a href="#assessment" className="hover:text-slate-300 transition-colors">Assessment</a>
             <a href="#security" className="hover:text-slate-300 transition-colors">Security</a>
-            <a
-              href="/GROUPWARE_Project_Knowledge.pdf"
-              download="GROUPWARE_Project_Knowledge.pdf"
-              className="text-sky-400 hover:text-sky-300 transition-colors"
-            >
-              Project Guide (PDF)
-            </a>
           </div>
           <span>GROUPWARE · Fair Team Governance</span>
         </div>

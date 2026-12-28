@@ -14,6 +14,7 @@ function friendlyModalError(err: unknown, fallback: string): string {
 interface WorkspaceModalProps {
   initialTab?: 'create' | 'join';
   allowJoin?: boolean;
+  allowCreate?: boolean;
   onClose: () => void;
   onCreate: (payload: {
     title: string;
@@ -30,11 +31,17 @@ interface WorkspaceModalProps {
 export function WorkspaceModal({
   initialTab = 'create',
   allowJoin = true,
+  allowCreate = true,
   onClose,
   onCreate,
   onJoin,
 }: WorkspaceModalProps) {
-  const [tab, setTab] = useState<'create' | 'join'>(allowJoin ? initialTab : 'create');
+  const defaultTab: 'create' | 'join' = !allowCreate
+    ? 'join'
+    : !allowJoin
+      ? 'create'
+      : initialTab;
+  const [tab, setTab] = useState<'create' | 'join'>(defaultTab);
   const [title, setTitle] = useState('');
   const [courseCode, setCourseCode] = useState('');
   const [subjectDomain, setSubjectDomain] = useState<SubjectDomain>('general');
@@ -120,7 +127,7 @@ export function WorkspaceModal({
       >
         <div className="flex items-center justify-between mb-5">
           <h2 id="ws-modal-title" className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
-            {allowJoin ? 'Class & Team Workspace' : 'New Team Workspace'}
+            {!allowCreate ? 'Join Class or Team' : allowJoin ? 'Class & Team Workspace' : 'New Team Workspace'}
           </h2>
           <button
             type="button"
@@ -132,7 +139,7 @@ export function WorkspaceModal({
           </button>
         </div>
 
-        {allowJoin && (
+        {allowJoin && allowCreate && (
           <div className="flex items-center gap-1 p-1 rounded-full bg-slate-100 dark:bg-[#0a0a0b] border border-slate-200/70 dark:border-[#2a2a2d] mb-5">
             <button
               type="button"
@@ -165,7 +172,7 @@ export function WorkspaceModal({
           </div>
         )}
 
-        {tab === 'create' ? (
+        {allowCreate && tab === 'create' ? (
           <form onSubmit={handleCreateSubmit} className="space-y-4">
             <div>
               <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
