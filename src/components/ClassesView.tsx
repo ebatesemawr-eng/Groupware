@@ -204,10 +204,8 @@ export function ClassesView({
 
   // Live subcollections for selected class
   const activeClass = classes.find((c) => c.id === selectedClassId) || null;
-  // Teacher controls require owning the class (or global admin) AND being in Instructor mode
-  const isClassOwner = Boolean(
-    activeClass && (activeClass.instructorId === currentUid || isGlobalAdmin),
-  );
+  // Teacher controls strictly require owning the class AND being in Instructor mode
+  const isClassOwner = Boolean(activeClass && activeClass.instructorId === currentUid);
   const isClassInstructor = Boolean(isClassOwner && activeMode === 'instructor');
   const [confirmLeave, setConfirmLeave] = useState(false);
 
@@ -309,7 +307,7 @@ export function ClassesView({
       (e) => handleFirestoreError(e, OperationType.LIST, `${base}/tasks`),
     );
     let u4: (() => void) | undefined;
-    if (isClassOwner) {
+    if (isClassInstructor) {
       u4 = onSnapshot(
         query(collection(db, `${base}/joinRequests`), orderBy('createdAt', 'desc'), limit(100)),
         (s) => setClassJoinRequests(s.docs.map((d) => d.data() as ClassJoinRequest)),
@@ -324,7 +322,7 @@ export function ClassesView({
       u3();
       if (u4) u4();
     };
-  }, [activeClass?.id, isClassOwner]);
+  }, [activeClass?.id, isClassInstructor]);
 
   const pendingJoinRequests = useMemo(
     () => classJoinRequests.filter((r) => r.status === 'pending'),

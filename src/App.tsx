@@ -7,9 +7,11 @@ import {
   query,
 } from 'firebase/firestore';
 import {
+  ArrowLeftRight,
   Bell,
   Calculator,
   CheckCheck,
+  ChevronRight,
   Clock,
   FileText,
   GraduationCap,
@@ -19,6 +21,7 @@ import {
   Moon,
   Pencil,
   Plus,
+  RefreshCw,
   ScrollText,
   Sun,
   Trophy,
@@ -186,7 +189,27 @@ export default function App() {
     loading: false,
   });
   const [notifOpen, setNotifOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const profileMenuRef = useRef<HTMLDivElement | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!profileMenuOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(e.target as Node)) {
+        setProfileMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setProfileMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [profileMenuOpen]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 60000);
@@ -630,8 +653,7 @@ export default function App() {
       (activeMembershipRole === 'instructor' ||
         (activeMembershipRole !== 'member' &&
           activeMembershipRole !== 'lead' &&
-          activeWorkspace.instructorId === user.uid) ||
-        isGlobalAdmin),
+          activeWorkspace.instructorId === user.uid)),
   );
   // In Student Mode, instructors experience the authentic learner/team-member view
   const effectiveIsInstructor = activeMode === 'instructor' && isInstructor;
@@ -760,13 +782,16 @@ export default function App() {
     subjectDomain: SubjectDomain;
   }) => {
     if (!user) return;
+    if (activeMode !== 'instructor') {
+      throw new Error('Only instructors can create a workspace. Switch to Instructor mode first.');
+    }
     const wsId = await createWorkspace({
       uid: user.uid,
-      displayName: profile?.displayName || user.displayName || (activeMode === 'instructor' ? 'Instructor' : 'Team Lead'),
+      displayName: profile?.displayName || user.displayName || 'Instructor',
       photoURL: user.photoURL || undefined,
       ...payload,
       weights: { proposals: 40, commits: 25, reviews: 25, consistency: 10 },
-      creatorRole: activeMode === 'instructor' ? 'instructor' : 'lead',
+      creatorRole: 'instructor',
     });
     await refreshWorkspacesAndSelect(wsId);
     showToast(`Created workspace ${payload.courseCode}.`);
@@ -976,8 +1001,11 @@ export default function App() {
     setWorkspaceModalOpen(false);
     setShowEditProfileModal(false);
     setNotifOpen(false);
+    setProfileMenuOpen(false);
     setSelectedProposalId(null);
     setSelectedClassId(null);
+    setActiveWorkspaceId(null);
+    setActiveWorkspace(null);
     await setUserRoleMode(mode, { markSelected: true, elevateRole: mode === 'instructor' });
     showToast(
       mode === 'instructor'
@@ -1200,16 +1228,150 @@ export default function App() {
           })}
         </nav>
 
-        {/* Signed-in User Footer */}
-        <div className="p-4 border-t border-slate-200 dark:border-[#2a2a2d]">
-          <div className="flex items-center gap-3 mb-3">
-            <Avatar
-              name={profile?.displayName || user.displayName || 'User'}
-              src={user.photoURL || undefined}
-              size="sm"
-            />
-            <div className="min-w-0 flex-1">
-              <p className="text-xs font-medium text-slate-900 dark:text-white truncate">
+        {/* Signed-in User Profile Card & Popover Menu */}
+        <div ref={profileMenuRef} className="relative p-3 border-t border-slate-200 dark:border-[#2a2a2d]">
+          {profileMenuOpen && (
+            <div
+              role="menu"
+              aria-label="Account and settings menu"
+              className="gw-popover-in absolute bottom-full left-3 right-3 mb-2 z-50 rounded-2xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] shadow-2xl overflow-hidden"
+            >
+              {/* Popover Header */}
+              <div className="flex items-center gap-3 px-4 py-3.5 border-b border-slate-100 dark:border-[#202023]">
+                <Avatar
+                  name={profile?.displayName || user.displayName || 'User'}
+                  src={user.photoURL || undefined}
+                  size="sm"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                    {profile?.displayName || user.displayName || 'Authenticated User'}
+                  </p>
+                  <p className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" aria-hidden="true" />
+                    <span className="truncate">
+                      {activeMode === 'instructor'
+                        ? 'Instructor'
+                        : isTeamLead
+                          ? 'Team Lead'
+                          : 'Student'}{' '}
+                      · Synced
+                    </span>
+                  </p>
+                </div>
+              </div>
+
+              {/* Popover Actions */}
+              <div className="p-1.5 space-y-0.5">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setProfileMenuOpen(false);
+                    void (async () => {
+                      await Promise.all([
+                        refreshClasses(),
+                        refreshProfile(),
+                      ]);
+                      showToast('Workspace data refreshed.');
+                    })();
+                  }}
+                  className="w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c1c1f] transition-colors cursor-pointer"
+                >
+                  <RefreshCw className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
+                  <span>Sync Workspace Data</span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    const nextMode = activeMode === 'instructor' ? 'student' : 'instructor';
+                    void handleModeSwitch(nextMode);
+                  }}
+                  className="w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c1c1f] transition-colors cursor-pointer"
+                >
+                  <ArrowLeftRight className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
+                  <span>
+                    {activeMode === 'instructor' ? 'Switch to Student Mode' : 'Switch to Instructor Mode'}
+                  </span>
+                </button>
+
+                {activeMode === 'instructor' && isInstructorAccount && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setProfileMenuOpen(false);
+                      setShowEditProfileModal(true);
+                    }}
+                    className="w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c1c1f] transition-colors cursor-pointer"
+                  >
+                    <Pencil className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
+                    <span>Edit Instructor Bio</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setDarkMode((prev) => !prev);
+                    setProfileMenuOpen(false);
+                  }}
+                  className="w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c1c1f] transition-colors cursor-pointer"
+                >
+                  {darkMode ? (
+                    <Sun className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
+                  ) : (
+                    <Moon className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
+                  )}
+                  <span>{darkMode ? 'Light Appearance' : 'Dark Appearance'}</span>
+                </button>
+              </div>
+
+              {/* Popover Sign Out */}
+              <div className="p-1.5 border-t border-slate-100 dark:border-[#202023]">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setProfileMenuOpen(false);
+                    void logOut();
+                  }}
+                  className="w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-xl text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
+                >
+                  <LogOut className="w-4 h-4 shrink-0" />
+                  <span>Sign Out</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setProfileMenuOpen((prev) => !prev)}
+            aria-expanded={profileMenuOpen}
+            aria-haspopup="menu"
+            className={`w-full flex items-center gap-3 px-2.5 py-2 rounded-xl border transition-all cursor-pointer active:scale-[0.98] ${
+              profileMenuOpen
+                ? 'border-sky-500/60 bg-slate-100 dark:bg-[#1c1c1f] ring-2 ring-sky-500/20'
+                : 'border-slate-200 dark:border-[#2a2a2d] bg-slate-50/70 dark:bg-[#141416] hover:bg-slate-100 dark:hover:bg-[#1c1c1f]'
+            }`}
+          >
+            <div className="relative shrink-0">
+              <Avatar
+                name={profile?.displayName || user.displayName || 'User'}
+                src={user.photoURL || undefined}
+                size="sm"
+              />
+              <span
+                className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#141416]"
+                aria-hidden="true"
+              />
+            </div>
+            <div className="min-w-0 flex-1 text-left">
+              <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
                 {profile?.displayName || user.displayName || 'Authenticated User'}
               </p>
               <p
@@ -1221,36 +1383,20 @@ export default function App() {
                       : 'text-emerald-600 dark:text-emerald-400'
                 }`}
               >
-                {isGlobalAdmin
-                  ? `Admin · ${activeMode === 'instructor' ? 'Teacher Role' : isTeamLead ? 'Team Lead' : 'Student Role'}`
-                  : activeMode === 'instructor'
-                    ? 'Teacher · Full Control'
-                    : isTeamLead
-                      ? 'Team Lead · Coordinator'
-                      : 'Student · Contributor'}
+                {activeMode === 'instructor'
+                  ? 'Instructor'
+                  : isTeamLead
+                    ? 'Team Lead'
+                    : 'Student'}
               </p>
             </div>
-          </div>
-          <div className="space-y-1.5">
-            {activeMode === 'instructor' && isInstructorAccount && (
-              <button
-                type="button"
-                onClick={() => setShowEditProfileModal(true)}
-                className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold rounded-full border border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/20 transition-colors cursor-pointer"
-              >
-                <Pencil className="w-3.5 h-3.5" />
-                Edit Instructor Bio
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => void logOut()}
-              className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold rounded-full border border-slate-200 dark:border-[#2a2a2d] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1c1c1f] transition-colors cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              Sign Out
-            </button>
-          </div>
+            <ChevronRight
+              className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-150 ${
+                profileMenuOpen ? '-rotate-90 text-sky-500' : ''
+              }`}
+              aria-hidden="true"
+            />
+          </button>
         </div>
       </aside>
 
@@ -1279,40 +1425,6 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {/* Top Nav Bar Role Switcher (Student | Instructor) */}
-            <div
-              role="group"
-              aria-label="Switch active role"
-              className="flex items-center gap-0.5 p-1 rounded-full bg-slate-100 dark:bg-[#141416] border border-slate-200 dark:border-[#2a2a2d]"
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  if (activeMode !== 'student') void handleModeSwitch('student');
-                }}
-                className={`px-3 sm:px-3.5 py-1 text-[11px] rounded-full transition-colors cursor-pointer whitespace-nowrap ${
-                  activeMode === 'student'
-                    ? 'bg-emerald-500 text-[#0a0a0b] font-bold'
-                    : 'text-slate-600 dark:text-[#9a9a9d] hover:text-slate-900 dark:hover:text-[#ededee] font-semibold'
-                }`}
-              >
-                Student
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (activeMode !== 'instructor') void handleModeSwitch('instructor');
-                }}
-                className={`px-3 sm:px-3.5 py-1 text-[11px] rounded-full transition-colors cursor-pointer whitespace-nowrap ${
-                  activeMode === 'instructor'
-                    ? 'bg-sky-500 text-[#0a0a0b] font-bold'
-                    : 'text-slate-600 dark:text-[#9a9a9d] hover:text-slate-900 dark:hover:text-[#ededee] font-semibold'
-                }`}
-              >
-                Instructor
-              </button>
-            </div>
-
             <button
               type="button"
               onClick={() => setDarkMode((prev) => !prev)}
@@ -1633,7 +1745,7 @@ export default function App() {
               <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed mb-8 max-w-lg mx-auto">
                 {activeMode === 'instructor'
                   ? 'Create a class with shareable student codes or open a governed project workspace.'
-                  : 'Enter a class, team, or workspace invite code (CLS-, GRP-, GW-), open your enrolled classes, or start a new team workspace.'}
+                  : 'Enter a class, team, or workspace invite code (CLS-, GRP-, GW-) or open your enrolled classes.'}
               </p>
 
               <div className="flex flex-wrap items-center justify-center gap-3">
@@ -1649,13 +1761,15 @@ export default function App() {
                   <GraduationCap className="w-4 h-4" />
                   {activeMode === 'instructor' ? 'Open My Classes' : 'Open Enrolled Classes'}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setWorkspaceModalOpen('create')}
-                  className="px-5 py-2.5 text-sm font-medium rounded-lg border border-slate-300 dark:border-[#2a2a2d] text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c1c1f]/60 transition-colors cursor-pointer"
-                >
-                  Create Workspace
-                </button>
+                {activeMode === 'instructor' && (
+                  <button
+                    type="button"
+                    onClick={() => setWorkspaceModalOpen('create')}
+                    className="px-5 py-2.5 text-sm font-medium rounded-lg border border-slate-300 dark:border-[#2a2a2d] text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c1c1f]/60 transition-colors cursor-pointer"
+                  >
+                    Create Workspace
+                  </button>
+                )}
                 {activeMode === 'student' && (
                   <button
                     type="button"
@@ -1740,8 +1854,9 @@ export default function App() {
       {/* Modals */}
       {workspaceModalOpen && (
         <WorkspaceModal
-          initialTab={activeMode === 'instructor' ? 'create' : workspaceModalOpen}
+          initialTab={activeMode === 'instructor' ? 'create' : 'join'}
           allowJoin={activeMode === 'student'}
+          allowCreate={activeMode === 'instructor'}
           onClose={() => setWorkspaceModalOpen(false)}
           onCreate={handleCreateWorkspace}
           onJoin={handleJoinWorkspace}
