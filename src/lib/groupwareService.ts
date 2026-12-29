@@ -688,23 +688,7 @@ export async function createProposal(input: {
     );
   }
 
-  // Notify instructor and teammates via persistent per-user notifications
-  const isFinal = Boolean(input.isFinalSubmission);
-  if (workspace.instructorId && workspace.instructorId !== input.proposerUid) {
-    void sendUserNotification({
-      userId: workspace.instructorId,
-      targetMode: 'instructor',
-      type: isFinal ? 'final_submitted' : 'proposal_submitted',
-      title: isFinal
-        ? `Final submission · ${workspace.courseCode}`
-        : `New student submission · ${workspace.courseCode}`,
-      message: `${cleanProposerName} submitted "${cleanTitle}" (${cleanElementTitle}).`,
-      actorName: cleanProposerName,
-      workspaceId: workspace.id,
-      proposalId,
-    });
-  }
-
+  // All student submissions go strictly to teammates for peer review; teachers only see Master Deliverables
   void getDocs(query(collection(db, 'workspaces', workspace.id, 'members'), limit(30)))
     .then((snap) => {
       snap.docs.forEach((d) => {
@@ -713,10 +697,8 @@ export async function createProposal(input: {
           void sendUserNotification({
             userId: m.uid,
             targetMode: 'student',
-            type: isFinal ? 'final_submitted' : 'proposal_submitted',
-            title: isFinal
-              ? `Final submission posted · ${workspace.courseCode}`
-              : `Teammate submitted work · ${workspace.courseCode}`,
+            type: 'proposal_submitted',
+            title: `Teammate submitted work · ${workspace.courseCode}`,
             message: `${cleanProposerName} submitted "${cleanTitle}" for peer review.`,
             actorName: cleanProposerName,
             workspaceId: workspace.id,
@@ -739,7 +721,7 @@ export async function castVoteOnProposal(input: {
   decision: VoteDecision;
   comment: string;
   existingElement?: ProjectElement | null;
-}): Promise<{ newStatus: 'pending'; peerQuorumReached: boolean }> {
+}): Promise<{ newStatus: 'pending' | 'committed' | 'rejected'; peerQuorumReached: boolean }> {
   const { workspace, proposal, voterUid, decision } = input;
   if (input.isInstructor) {
     throw new Error('Teachers cannot cast peer votes on student proposals.');
@@ -751,21 +733,33 @@ export async function castVoteOnProposal(input: {
   const voterName = sanitizeStr(input.voterName, 80);
   const voteRef = doc(db, 'workspaces', workspace.id, 'proposals', proposal.id, 'votes', voterUid);
   const voterMemberRef = doc(db, 'workspaces', workspace.id, 'members', voterUid);
+  const proposerMemberRef = doc(db, 'workspaces', workspace.id, 'members', proposal.proposerId);
 
-  const [existingVote, voterMemberSnap] = await Promise.all([
+  const [existingVote, voterMemberSnap, proposerMemberSnap] = await Promise.all([
     getDoc(voteRef).catch((e) => {
       handleFirestoreError(e, OperationType.GET, voteRef.path);
     }),
     getDoc(voterMemberRef).catch(() => null),
+    getDoc(proposerMemberRef).catch(() => null),
   ]);
   if (existingVote && existingVote.exists()) {
     throw new Error('You have already submitted an immutable vote on this proposal.');
   }
   const hasVoterMember = Boolean(voterMemberSnap && voterMemberSnap.exists());
+  const hasProposerMember = Boolean(proposerMemberSnap && proposerMemberSnap.exists());
 
   const nextApprovals = proposal.approvalCount + (decision === 'approve' ? 1 : 0);
   const nextRejections = proposal.rejectionCount + (decision === 'reject' ? 1 : 0);
-  const peerQuorumReached = nextApprovals >= proposal.requiredApprovals;
+  const approveQuorumReached = nextApprovals >= proposal.requiredApprovals;
+  const rejectQuorumReached = nextRejections >= proposal.requiredApprovals;
+  const shouldAutoCommit = approveQuorumReached;
+  const shouldAutoReject = !shouldAutoCommit && rejectQuorumReached;
+  const newStatus: 'pending' | 'committed' | 'rejected' = shouldAutoCommit
+    ? 'committed'
+    : shouldAutoReject
+      ? 'rejected'
+      : 'pending';
+  const peerQuorumReached = approveQuorumReached;
 
   const prevHash = await getLatestAuditHash(workspace.id);
   const voteLogId = generateSafeId('log');
@@ -785,6 +779,27 @@ export async function castVoteOnProposal(input: {
     prevHash,
   });
 
+  const outcomeLogId = shouldAutoCommit || shouldAutoReject ? generateSafeId('log') : '';
+  const outcomeAction: AuditAction = shouldAutoCommit ? 'proposal_committed' : 'proposal_rejected';
+  const outcomeSummary = sanitizeStr(
+    shouldAutoCommit
+      ? `Peer quorum (${nextApprovals}/${proposal.requiredApprovals}) approved and published "${proposal.title}"`
+      : `Peer quorum (${nextRejections}/${proposal.requiredApprovals}) rejected "${proposal.title}"`,
+    300,
+  );
+  const outcomeDigest = outcomeLogId
+    ? await computeAuditDigestClient({
+        id: outcomeLogId,
+        workspaceId: workspace.id,
+        actorId: voterUid,
+        action: outcomeAction,
+        targetId: shouldAutoCommit ? proposal.elementId : proposal.id,
+        summary: outcomeSummary,
+        weightPoints: shouldAutoCommit ? proposal.complexityWeight * 4 : 5,
+        prevHash: voteDigest,
+      })
+    : '';
+
   const notifId = generateSafeId('notif');
 
   try {
@@ -797,17 +812,21 @@ export async function castVoteOnProposal(input: {
       proposalId: proposal.id,
       workspaceId: workspace.id,
       decision,
-      comment: sanitizeStr(input.comment || `${decision === 'approve' ? 'Approved' : 'Requested changes'}.`, 600),
+      comment: sanitizeStr(input.comment || `${decision === 'approve' ? 'Approved' : 'Rejected'}.`, 600),
       createdAt: serverTimestamp(),
     });
 
-    // 2. Update peer review counters only (students always wait for instructor approval)
-    batch.update(doc(db, 'workspaces', workspace.id, 'proposals', proposal.id), {
+    // 2. Update proposal counters (auto-commit/reject regular proposals on peer quorum; finals wait for instructor)
+    const proposalUpdate: Record<string, unknown> = {
       approvalCount: nextApprovals,
       rejectionCount: nextRejections,
-      status: 'pending',
+      status: newStatus,
       updatedAt: serverTimestamp(),
-    });
+    };
+    if (shouldAutoCommit || shouldAutoReject) {
+      proposalUpdate.resolvedAt = serverTimestamp();
+    }
+    batch.update(doc(db, 'workspaces', workspace.id, 'proposals', proposal.id), proposalUpdate);
 
     // 3. Increment voter's peer-review contribution counter (create member doc safely if missing)
     if (hasVoterMember) {
@@ -849,47 +868,161 @@ export async function castVoteOnProposal(input: {
       createdAt: serverTimestamp(),
     });
 
-    // 5. Team notification noting peer progress and pending instructor sign-off
-    batch.set(doc(db, 'workspaces', workspace.id, 'notifications', notifId), {
-      id: notifId,
-      workspaceId: workspace.id,
-      actorName: voterName,
-      type: 'vote_cast',
-      message: sanitizeStr(
-        peerQuorumReached
-          ? `Peer quorum met (${nextApprovals}/${proposal.requiredApprovals}) on "${proposal.title}". Waiting for instructor approval.`
-          : `Voted ${decision} on "${proposal.title}" (${nextApprovals}/${proposal.requiredApprovals} peer approvals · waiting for instructor approval).`,
-        240,
-      ),
-      proposalId: proposal.id,
-      createdAt: serverTimestamp(),
-    });
+    // 5. Auto-publish or auto-reject regular proposals when peer quorum is reached
+    if (shouldAutoCommit) {
+      const elementRef = doc(db, 'workspaces', workspace.id, 'elements', proposal.elementId);
+      const nextVersion = (input.existingElement?.version ?? 0) + 1;
+      if (proposal.changeType === 'delete' && input.existingElement) {
+        batch.update(elementRef, {
+          content: '[Archived via peer-approved deletion proposal]',
+          version: nextVersion,
+          lastModifiedBy: proposal.proposerId,
+          lastModifiedByName: proposal.proposerName,
+          lastProposalId: proposal.id,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        batch.set(elementRef, {
+          id: proposal.elementId,
+          workspaceId: workspace.id,
+          title: sanitizeStr(proposal.elementTitle, 120),
+          category: proposal.category,
+          content: sanitizeStr(proposal.proposedContent, 4000),
+          version: nextVersion,
+          complexityWeight: proposal.complexityWeight,
+          lastModifiedBy: proposal.proposerId,
+          lastModifiedByName: proposal.proposerName,
+          lastProposalId: proposal.id,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      batch.update(doc(db, 'workspaces', workspace.id), {
+        committedCount: increment(1),
+        updatedAt: serverTimestamp(),
+      });
+      if (hasProposerMember) {
+        batch.update(proposerMemberRef, {
+          proposalsCommitted: increment(1),
+          weightedImpact: increment(proposal.complexityWeight),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      batch.set(doc(db, 'workspaces', workspace.id, 'auditLogs', outcomeLogId), {
+        id: outcomeLogId,
+        workspaceId: workspace.id,
+        actorId: voterUid,
+        actorName: voterName,
+        action: 'proposal_committed',
+        targetType: 'element',
+        targetId: proposal.elementId,
+        summary: outcomeSummary,
+        weightPoints: proposal.complexityWeight * 4,
+        prevHash: voteDigest,
+        digest: outcomeDigest,
+        createdAt: serverTimestamp(),
+      });
+      batch.set(doc(db, 'workspaces', workspace.id, 'notifications', notifId), {
+        id: notifId,
+        workspaceId: workspace.id,
+        actorName: voterName,
+        type: 'proposal_committed',
+        message: sanitizeStr(
+          `Peer quorum reached (${nextApprovals}/${proposal.requiredApprovals}) — "${proposal.title}" is now published to Master Deliverables.`,
+          240,
+        ),
+        proposalId: proposal.id,
+        createdAt: serverTimestamp(),
+      });
+    } else if (shouldAutoReject) {
+      if (hasProposerMember) {
+        batch.update(proposerMemberRef, {
+          proposalsRejected: increment(1),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      batch.set(doc(db, 'workspaces', workspace.id, 'auditLogs', outcomeLogId), {
+        id: outcomeLogId,
+        workspaceId: workspace.id,
+        actorId: voterUid,
+        actorName: voterName,
+        action: 'proposal_rejected',
+        targetType: 'proposal',
+        targetId: proposal.id,
+        summary: outcomeSummary,
+        weightPoints: 5,
+        prevHash: voteDigest,
+        digest: outcomeDigest,
+        createdAt: serverTimestamp(),
+      });
+      batch.set(doc(db, 'workspaces', workspace.id, 'notifications', notifId), {
+        id: notifId,
+        workspaceId: workspace.id,
+        actorName: voterName,
+        type: 'proposal_rejected',
+        message: sanitizeStr(
+          `Peer quorum (${nextRejections}/${proposal.requiredApprovals}) rejected "${proposal.title}".`,
+          240,
+        ),
+        proposalId: proposal.id,
+        createdAt: serverTimestamp(),
+      });
+    } else {
+      batch.set(doc(db, 'workspaces', workspace.id, 'notifications', notifId), {
+        id: notifId,
+        workspaceId: workspace.id,
+        actorName: voterName,
+        type: 'vote_cast',
+        message: sanitizeStr(
+          `Voted ${decision} on "${proposal.title}" (${nextApprovals}/${proposal.requiredApprovals} peer approvals to publish).`,
+          240,
+        ),
+        proposalId: proposal.id,
+        createdAt: serverTimestamp(),
+      });
+    }
 
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `workspaces/${workspace.id}/proposals/${proposal.id}`);
   }
 
-  // Notify instructor once peer review crosses quorum threshold
-  if (
-    workspace.instructorId &&
-    workspace.instructorId !== voterUid &&
-    proposal.approvalCount < proposal.requiredApprovals &&
-    peerQuorumReached
-  ) {
+  // Notify proposer when peer quorum finalizes a proposal
+  if ((shouldAutoCommit || shouldAutoReject) && proposal.proposerId !== voterUid) {
     void sendUserNotification({
-      userId: workspace.instructorId,
-      targetMode: 'instructor',
-      type: 'proposal_submitted',
-      title: `Peer review complete · ${workspace.courseCode}`,
-      message: `"${proposal.title}" by ${proposal.proposerName} reached peer quorum (${nextApprovals}/${proposal.requiredApprovals}) and is waiting for your approval.`,
+      userId: proposal.proposerId,
+      targetMode: 'student',
+      type: shouldAutoCommit ? 'proposal_approved' : 'proposal_rejected',
+      title: shouldAutoCommit
+        ? `Peer quorum approved · ${workspace.courseCode}`
+        : `Peer quorum rejected · ${workspace.courseCode}`,
+      message: shouldAutoCommit
+        ? `"${proposal.title}" reached peer quorum (${nextApprovals}/${proposal.requiredApprovals}) and was published to Master Deliverables for instructor review.`
+        : `"${proposal.title}" was rejected by peer review (${nextRejections}/${proposal.requiredApprovals}).`,
       actorName: voterName,
       workspaceId: workspace.id,
       proposalId: proposal.id,
     });
   }
 
-  return { newStatus: 'pending', peerQuorumReached };
+  // Notify instructor ONLY once student peer review approves & publishes a Master Deliverable
+  if (
+    shouldAutoCommit &&
+    workspace.instructorId &&
+    workspace.instructorId !== voterUid
+  ) {
+    void sendUserNotification({
+      userId: workspace.instructorId,
+      targetMode: 'instructor',
+      type: 'final_submitted',
+      title: `Master deliverable ready · ${workspace.courseCode}`,
+      message: `"${proposal.elementTitle}" (by ${proposal.proposerName}) was approved by student peer review and published to Master Deliverables for your review.`,
+      actorName: voterName,
+      workspaceId: workspace.id,
+      proposalId: proposal.elementId,
+    });
+  }
+
+  return { newStatus, peerQuorumReached };
 }
 
 export async function updateWorkspaceRubric(input: {
@@ -1204,6 +1337,9 @@ export async function instructorResolveProposal(input: {
   existingElement?: ProjectElement | null;
 }): Promise<void> {
   const { workspace, proposal, instructorUid, decision } = input;
+  if (!proposal.isFinalSubmission) {
+    throw new Error('Instructors can only review and resolve Final Submissions.');
+  }
   const instructorName = sanitizeStr(input.instructorName, 80);
   const newStatus = decision === 'approve' ? 'committed' : 'rejected';
 

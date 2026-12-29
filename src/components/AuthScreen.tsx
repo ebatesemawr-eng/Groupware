@@ -68,9 +68,9 @@ const WORKFLOW_STEPS = [
   },
   {
     number: '03.',
-    title: 'Instructor Review & Hash-Chained Ledger',
+    title: 'Master Deliverables & Instructor Review',
     description:
-      'After peers review a submission, it stays pending until the instructor approves and publishes it to Master Deliverables, logging a SHA-256 audit entry.',
+      'Individual submissions are approved or rejected strictly by teammates. Once peer quorum approves a proposal, it publishes to Master Deliverables for teacher review, AI compliance check, and grading.',
   },
   {
     number: '04.',

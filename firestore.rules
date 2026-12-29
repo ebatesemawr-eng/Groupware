@@ -1148,7 +1148,7 @@ service cloud.firestore {
               ])) ||
             (isWorkspaceMember(workspaceId) &&
               incoming().diff(existing()).affectedKeys().hasOnly([
-                'memberCount', 'proposalCount', 'updatedAt'
+                'memberCount', 'proposalCount', 'committedCount', 'updatedAt'
               ]))
           );
       allow delete: if isVerified() && isValidId(workspaceId) && (existing().instructorId == request.auth.uid || isAdmin());
@@ -1246,6 +1246,18 @@ service cloud.firestore {
               memberId == request.auth.uid &&
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'proposalsCreated', 'reviewsCast', 'updatedAt'
+              ])) ||
+            // Peer-quorum commit/rejection counter increment on proposer's member record
+            (isWorkspaceMember(workspaceId) &&
+              memberId != request.auth.uid &&
+              incoming().proposalsCommitted >= existing().proposalsCommitted &&
+              incoming().proposalsCommitted <= existing().proposalsCommitted + 1 &&
+              incoming().proposalsRejected >= existing().proposalsRejected &&
+              incoming().proposalsRejected <= existing().proposalsRejected + 1 &&
+              incoming().weightedImpact >= existing().weightedImpact &&
+              incoming().weightedImpact <= existing().weightedImpact + 5 &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'proposalsCommitted', 'proposalsRejected', 'weightedImpact', 'updatedAt'
               ]))
           );
         allow delete: if isVerified() && isValidId(workspaceId) && isValidId(memberId) &&
@@ -1258,13 +1270,13 @@ service cloud.firestore {
         allow create: if isVerified() &&
           isValidId(workspaceId) &&
           isValidId(elementId) &&
-          isWorkspaceInstructorRole(workspaceId) &&
+          isWorkspaceMember(workspaceId) &&
           isValidElement(incoming(), workspaceId, elementId) &&
           incoming().updatedAt == request.time;
         allow update: if isVerified() &&
           isValidId(workspaceId) &&
           isValidId(elementId) &&
-          isWorkspaceInstructorRole(workspaceId) &&
+          isWorkspaceMember(workspaceId) &&
           isValidElement(incoming(), workspaceId, elementId) &&
           incoming().id == existing().id &&
           incoming().workspaceId == existing().workspaceId &&
@@ -1279,8 +1291,14 @@ service cloud.firestore {
       }
 
       match /proposals/{proposalId} {
-        allow get: if isValidId(workspaceId) && isValidId(proposalId) && isWorkspaceMember(workspaceId);
-        allow list: if isWorkspaceMember(workspaceId);
+        // Student proposals & submitted files are peer-only; teachers ONLY review Master Deliverables
+        allow get: if isValidId(workspaceId) && isValidId(proposalId) && (
+          isAdmin() ||
+          (isWorkspaceMember(workspaceId) && !isWorkspaceInstructorRole(workspaceId))
+        );
+        allow list: if isAdmin() || (
+          isWorkspaceMember(workspaceId) && !isWorkspaceInstructorRole(workspaceId)
+        );
         allow create: if isVerified() &&
           isValidId(workspaceId) &&
           isValidId(proposalId) &&
@@ -1308,17 +1326,24 @@ service cloud.firestore {
           incoming().updatedAt == request.time &&
           (
             isAdmin() ||
-            (existing().status == 'pending' &&
-              isWorkspaceInstructorRole(workspaceId) &&
-              incoming().diff(existing()).affectedKeys().hasOnly([
-                'approvalCount', 'rejectionCount', 'status', 'resolvedAt', 'updatedAt'
-              ])) ||
+            // Pending vote count update
             (existing().status == 'pending' &&
               incoming().status == 'pending' &&
               !('resolvedAt' in incoming()) &&
               isWorkspaceMember(workspaceId) &&
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'approvalCount', 'rejectionCount', 'updatedAt'
+              ])) ||
+            // Peer-quorum auto-commit or auto-reject for all student proposals
+            (existing().status == 'pending' &&
+              isWorkspaceMember(workspaceId) &&
+              incoming().resolvedAt == request.time &&
+              (
+                (incoming().status == 'committed' && incoming().approvalCount >= existing().requiredApprovals) ||
+                (incoming().status == 'rejected' && incoming().rejectionCount >= existing().requiredApprovals)
+              ) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'approvalCount', 'rejectionCount', 'status', 'resolvedAt', 'updatedAt'
               ]))
           );
         allow delete: if isVerified() && isValidId(workspaceId) && isValidId(proposalId) &&

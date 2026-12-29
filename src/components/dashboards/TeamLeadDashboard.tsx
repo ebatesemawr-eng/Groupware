@@ -139,7 +139,7 @@ export function TeamLeadDashboard({
             {workspace.title}
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1.5">
-            Coordinate peer reviews, clear review bottlenecks, and ensure deliverables are ready for instructor approval.
+            Coordinate team Approve / Reject reviews so approved proposals publish to Master Deliverables for instructor review.
           </p>
         </div>
 

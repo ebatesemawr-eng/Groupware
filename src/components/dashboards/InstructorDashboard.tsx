@@ -78,7 +78,6 @@ export function InstructorDashboard({
     return () => window.clearInterval(timer);
   }, []);
 
-  const pendingProposals = proposals.filter((p) => p.status === 'pending');
   const taughtClasses = classes.filter((c) => c.instructorId === currentUid);
   const totalEnrolledStudents = taughtClasses.reduce((sum, c) => sum + (c.studentCount || 0), 0);
   const atRiskMembers = report.members.filter(
@@ -164,12 +163,12 @@ export function InstructorDashboard({
           onClick={() => onNavigate('proposals')}
           className="p-5 text-left hover:bg-slate-50/70 dark:hover:bg-[#1c1c1f]/30 transition-colors cursor-pointer"
         >
-          <p className="text-xs text-slate-500 dark:text-slate-400 mb-2">Review Queue</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mb-2">Master Deliverables</p>
           <p className="font-mono text-3xl font-semibold tabular-nums text-sky-600 dark:text-sky-400">
-            {pendingProposals.length}
+            {elements.length}
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
-            pending · {workspace.proposalCount} total
+            approved by teams for review
           </p>
         </button>
 
@@ -432,8 +431,8 @@ export function InstructorDashboard({
               <div className="flex items-center gap-3 min-w-0">
                 <FileText className="w-4 h-4 text-sky-500 shrink-0" />
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-slate-900 dark:text-white">Inspect Pending Proposals</p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">{pendingProposals.length} awaiting your approval</p>
+                  <p className="text-sm font-medium text-slate-900 dark:text-white">Review Master Deliverables</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">{elements.length} approved by teams for review</p>
                 </div>
               </div>
               <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -599,52 +598,43 @@ export function InstructorDashboard({
         <div className="lg:col-span-7 rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-6">
           <div className="flex items-center justify-between mb-4">
             <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
-              Incoming Review Queue
+              Master Deliverables for Review
             </h2>
             <button
               type="button"
               onClick={() => onNavigate('proposals')}
               className="inline-flex items-center gap-1 text-xs font-medium text-sky-600 dark:text-sky-400 hover:underline cursor-pointer whitespace-nowrap"
             >
-              View All <ArrowRight className="w-3.5 h-3.5" />
+              Open Desk <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
 
-          {pendingProposals.length === 0 ? (
+          {elements.length === 0 ? (
             <p className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">
-              All proposals have been evaluated and resolved.
+              No student-approved Master Deliverables published yet.
             </p>
           ) : (
             <div className="divide-y divide-slate-100 dark:divide-[#202023]/80">
-              {pendingProposals.slice(0, 4).map((p) => {
-                const progress = Math.min(100, Math.round((p.approvalCount / p.requiredApprovals) * 100));
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => onSelectProposal(p.id)}
-                    className="w-full text-left py-3.5 first:pt-1 last:pb-1 hover:bg-slate-50/70 dark:hover:bg-[#1c1c1f]/30 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
-                        {p.title}
-                      </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                        {p.elementTitle} · by {p.proposerName} · Weight {p.complexityWeight}
-                      </p>
-                    </div>
-                    <div className="shrink-0 sm:w-36">
-                      <div className="flex items-center justify-between text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300 mb-1.5">
-                        <span>{p.approvalCount}/{p.requiredApprovals}</span>
-                        <span>{progress}%</span>
-                      </div>
-                      <div className="h-1.5 rounded-full bg-slate-200 dark:bg-[#1c1c1f] overflow-hidden">
-                        <div className="h-full bg-sky-500 rounded-full" style={{ width: `${progress}%` }} />
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
+              {elements.slice(0, 4).map((el) => (
+                <button
+                  key={el.id}
+                  type="button"
+                  onClick={() => onSelectProposal(el.id)}
+                  className="w-full text-left py-3.5 first:pt-1 last:pb-1 hover:bg-slate-50/70 dark:hover:bg-[#1c1c1f]/30 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
+                      {el.title}
+                    </p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                      Author: {el.lastModifiedByName} · v{el.version} · Weight {el.complexityWeight}
+                    </p>
+                  </div>
+                  <span className="text-xs font-mono font-semibold text-emerald-600 dark:text-emerald-400 shrink-0">
+                    Approved by Team
+                  </span>
+                </button>
+              ))}
             </div>
           )}
         </div>

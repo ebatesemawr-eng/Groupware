@@ -19,7 +19,6 @@ import {
   LogOut,
   Menu,
   Moon,
-  Pencil,
   Plus,
   RefreshCw,
   ScrollText,
@@ -68,7 +67,6 @@ import {
   createWorkspace,
   deleteWorkspaceMember,
   fetchUserWorkspaces,
-  instructorResolveProposal,
   isLegacyDemoWorkspaceId,
   rejectWorkspaceJoinRequest,
   saveInstructorStudentGrades,
@@ -108,7 +106,7 @@ type ActiveView = 'overview' | 'classes' | 'proposals' | 'assessment' | 'leaderb
 const TEACHER_NAV_ITEMS: { id: ActiveView; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'classes', label: 'My Classes', icon: GraduationCap },
-  { id: 'proposals', label: 'Review Queue', icon: FileText },
+  { id: 'proposals', label: 'Master Deliverables', icon: FileText },
   { id: 'assessment', label: 'Grading Engine', icon: Calculator },
   { id: 'leaderboard', label: 'Class Rankings', icon: Trophy },
   { id: 'audit', label: 'Audit Ledger', icon: ScrollText },
@@ -546,13 +544,6 @@ export default function App() {
       (err) => handleFirestoreError(err, OperationType.LIST, elementsPath),
     );
 
-    const proposalsPath = `${wsPath}/proposals`;
-    const unsubProposals = onSnapshot(
-      query(collection(db, proposalsPath), orderBy('createdAt', 'desc'), limit(50)),
-      (snap) => setProposals(snap.docs.map((d) => d.data() as Proposal)),
-      (err) => handleFirestoreError(err, OperationType.LIST, proposalsPath),
-    );
-
     const auditPath = `${wsPath}/auditLogs`;
     const unsubAudit = onSnapshot(
       query(collection(db, auditPath), orderBy('createdAt', 'desc'), limit(60)),
@@ -571,11 +562,41 @@ export default function App() {
       unsubWs();
       unsubMembers();
       unsubElements();
-      unsubProposals();
       unsubAudit();
       unsubNotifs();
     };
   }, [authReady, user?.uid, user?.emailVerified, activeWorkspaceId]);
+
+  const activeMembershipRoleForQuery = activeWorkspaceId
+    ? memberships.find((m) => m.workspaceId === activeWorkspaceId)?.teamRole
+    : undefined;
+  const activeWsForQuery = activeWorkspaceId
+    ? workspaces.find((w) => w.id === activeWorkspaceId)
+    : undefined;
+  const isInstructorOnWorkspace = Boolean(
+    user &&
+      activeWorkspaceId &&
+      (activeMode === 'instructor' ||
+        activeMembershipRoleForQuery === 'instructor' ||
+        (activeMembershipRoleForQuery !== 'member' &&
+          activeMembershipRoleForQuery !== 'lead' &&
+          activeWsForQuery?.instructorId === user.uid)),
+  );
+
+  // Student proposals & submitted files are peer-only; teachers only read Master Deliverables
+  useEffect(() => {
+    if (!authReady || !user || !user.emailVerified || !activeWorkspaceId || isInstructorOnWorkspace) {
+      setProposals([]);
+      return;
+    }
+    const proposalsPath = `workspaces/${activeWorkspaceId}/proposals`;
+    const unsubProposals = onSnapshot(
+      query(collection(db, proposalsPath), orderBy('createdAt', 'desc'), limit(50)),
+      (snap) => setProposals(snap.docs.map((d) => d.data() as Proposal)),
+      (err) => handleFirestoreError(err, OperationType.LIST, proposalsPath),
+    );
+    return () => unsubProposals();
+  }, [authReady, user?.uid, user?.emailVerified, activeWorkspaceId, isInstructorOnWorkspace]);
 
   const memberInputs: AssessmentMemberInput[] = useMemo(
     () =>
@@ -645,7 +666,6 @@ export default function App() {
     }
   }, [loadingWorkspaces, user?.uid, activeMode, visibleWorkspaces, activeWorkspaceId]);
 
-  const pendingCount = proposals.filter((p) => p.status === 'pending').length;
   const activeMembershipRole = activeWorkspace
     ? memberships.find((m) => m.workspaceId === activeWorkspace.id)?.teamRole
     : undefined;
@@ -659,6 +679,19 @@ export default function App() {
   );
   // In Student Mode, instructors experience the authentic learner/team-member view
   const effectiveIsInstructor = activeMode === 'instructor' && isInstructor;
+  const visibleProposals = useMemo(
+    () => (effectiveIsInstructor ? [] : proposals),
+    [effectiveIsInstructor, proposals],
+  );
+  const visibleWorkspaceNotifications = useMemo(
+    () =>
+      activeMode === 'instructor'
+        ? notifications.filter(
+            (n) => n.type === 'proposal_committed' || n.type === 'rubric_changed',
+          )
+        : notifications,
+    [activeMode, notifications],
+  );
 
   // Live pending workspace join requests for instructors
   useEffect(() => {
@@ -870,9 +903,7 @@ export default function App() {
         ? ` with ${payload.attachments.length} document${payload.attachments.length === 1 ? '' : 's'}`
         : '';
     showToast(
-      payload.isFinalSubmission
-        ? `Final submission sent${docNote}. Teammates and your instructor were notified.`
-        : `Proposal submitted${docNote} and team notified for peer review.`,
+      `Proposal submitted${docNote}. Teammates were notified for Approve / Reject peer review.`,
     );
   };
 
@@ -892,10 +923,12 @@ export default function App() {
       comment,
       existingElement,
     });
-    if (res.peerQuorumReached) {
-      showToast(`Peer review complete! "${proposal.title}" is now awaiting instructor approval.`);
+    if (res.newStatus === 'committed') {
+      showToast(`Peer quorum reached! "${proposal.title}" is now published to Master Deliverables for instructor review.`);
+    } else if (res.newStatus === 'rejected') {
+      showToast(`Peer quorum rejected "${proposal.title}".`);
     } else {
-      showToast(`Recorded your ${decision} vote. Instructor approval is required to publish.`);
+      showToast(`Recorded your ${decision} vote. Approved work publishes automatically to Master Deliverables once quorum is met.`);
     }
   };
 
@@ -919,29 +952,6 @@ export default function App() {
     if (!activeWorkspace) return;
     await updateMemberRole(activeWorkspace.id, memberUid, role);
     showToast('Member role updated.');
-  };
-
-  const handleInstructorResolve = async (
-    proposal: Proposal,
-    decision: 'approve' | 'reject',
-    critique?: string,
-  ) => {
-    if (!user || !activeWorkspace || !effectiveIsInstructor) return;
-    const existingElement = elements.find((el) => el.id === proposal.elementId) || null;
-    await instructorResolveProposal({
-      workspace: activeWorkspace,
-      proposal,
-      instructorUid: user.uid,
-      instructorName: profile?.displayName || user.displayName || 'Instructor',
-      decision,
-      aiCritique: critique,
-      existingElement,
-    });
-    showToast(
-      decision === 'approve'
-        ? `AI Verified: Approved "${proposal.title}" and published deliverable to master.`
-        : `AI Failed: Rejected "${proposal.title}".`,
-    );
   };
 
   const handleSaveFinalMarks = async (
@@ -1025,7 +1035,7 @@ export default function App() {
     activeView === 'settings'
       ? 'Settings'
       : navItems.find((n) => n.id === activeView)?.label || navItems[0].label;
-  const needsMyVoteCount = proposals.filter((p) => p.status === 'pending' && p.proposerId !== user.uid).length;
+  const needsMyVoteCount = visibleProposals.filter((p) => p.status === 'pending' && p.proposerId !== user.uid).length;
 
   const taughtClassesList = classes.filter((c) => c.instructorId === user.uid);
   const pendingApprovalClasses = taughtClassesList
@@ -1038,7 +1048,11 @@ export default function App() {
     (sum, entry) => sum + entry.requests.length,
     0,
   );
-  const modeUserNotifications = userNotifications.filter((n) => n.targetMode === activeMode);
+  const modeUserNotifications = userNotifications.filter((n) => {
+    if (n.targetMode !== activeMode) return false;
+    if (activeMode === 'instructor' && n.type === 'proposal_submitted') return false;
+    return true;
+  });
   const unreadModeNotifCount = modeUserNotifications.filter((n) => !n.read).length;
 
   const approachingDeadlines =
@@ -1197,7 +1211,7 @@ export default function App() {
                 ? totalPendingApprovals
                 : item.id === 'proposals'
                   ? activeMode === 'instructor'
-                    ? pendingCount
+                    ? 0
                     : myTeamRole === 'instructor'
                       ? 0
                       : needsMyVoteCount
@@ -1559,7 +1573,7 @@ export default function App() {
                     )}
 
                     {/* Mode-isolated Direct Notifications */}
-                    {modeUserNotifications.length === 0 && notifications.length === 0 ? (
+                    {modeUserNotifications.length === 0 && visibleWorkspaceNotifications.length === 0 ? (
                       <p className="text-xs text-slate-500 py-5 text-center">
                         {activeMode === 'instructor' && totalPendingApprovals > 0
                           ? 'No extra submission alerts yet.'
@@ -1624,7 +1638,7 @@ export default function App() {
                                 </p>
                                 {n.type === 'final_submitted' && (
                                   <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 text-[10px] font-mono font-semibold shrink-0">
-                                    FINAL
+                                    MASTER
                                   </span>
                                 )}
                               </div>
@@ -1636,7 +1650,7 @@ export default function App() {
                         ))}
 
                         {activeWorkspace &&
-                          notifications.map((n) => (
+                          visibleWorkspaceNotifications.map((n) => (
                             <button
                               key={n.id}
                               type="button"
@@ -1788,7 +1802,7 @@ export default function App() {
               classes={classes}
               studentTasks={studentTasks}
               report={liveReport}
-              proposals={proposals}
+              proposals={visibleProposals}
               elements={elements}
               auditLogs={auditLogs}
               darkMode={darkMode}
@@ -1814,12 +1828,11 @@ export default function App() {
               gradedMembers={liveReport.members}
               currentUid={user.uid}
               isInstructor={effectiveIsInstructor}
-              proposals={proposals}
+              proposals={visibleProposals}
               elements={elements}
               selectedProposalId={selectedProposalId}
               onSelectProposal={setSelectedProposalId}
               onVote={handleVote}
-              onInstructorResolve={handleInstructorResolve}
               onGradeStudent={handleGradeSingleStudent}
               onOpenNewProposal={(el) => {
                 if (activeMode !== 'instructor' && myTeamRole !== 'instructor') {
