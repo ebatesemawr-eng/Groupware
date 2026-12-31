@@ -22,7 +22,6 @@ import {
   LogOut,
   Menu,
   Moon,
-  Plus,
   RefreshCw,
   ScrollText,
   Send,
@@ -1804,17 +1803,6 @@ export default function App() {
                 </div>
               )}
             </div>
-
-            {activeWorkspace && activeMode === 'student' && myTeamRole !== 'instructor' && (
-              <button
-                type="button"
-                onClick={() => setProposalModalState({ open: true, element: null })}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-full text-[#0a0a0b] bg-emerald-500 hover:bg-emerald-400 transition-all cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Proposal</span>
-              </button>
-            )}
           </div>
         </header>
 
