@@ -11,7 +11,7 @@ export async function evaluateDeliverableWithGemini(input: {
   content: string;
   rationale?: string;
   requirements?: string;
-  evaluationTarget?: 'submission' | 'master_deliverable';
+  evaluationTarget: 'master_deliverable';
 }): Promise<{
   score: number; // 0 to 100
   meetsRequirements: boolean;
@@ -25,10 +25,7 @@ export async function evaluateDeliverableWithGemini(input: {
   const requirementsBlock = input.requirements?.trim()
     ? `\nInstructor Task Requirements:\n${input.requirements.trim()}\n`
     : '';
-  const targetLabel =
-    input.evaluationTarget === 'master_deliverable'
-      ? 'approved team master deliverable'
-      : 'student project deliverable submission';
+  const targetLabel = 'student-approved team master deliverable';
 
   const prompt = `You are an expert professor evaluating an ${targetLabel}.
 Deliverable Title: ${input.deliverableTitle}

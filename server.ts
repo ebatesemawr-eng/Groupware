@@ -393,7 +393,7 @@ const AiEvalRequestSchema = z.object({
   content: z.string().min(1).max(4000),
   rationale: z.string().max(1000).optional(),
   requirements: z.string().max(1500).optional(),
-  evaluationTarget: z.enum(['submission', 'master_deliverable']).optional(),
+  evaluationTarget: z.literal('master_deliverable'),
 });
 
 const AiRosterVerifySchema = z.object({

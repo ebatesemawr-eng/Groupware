@@ -1,8 +1,12 @@
 import {
   ArrowRight,
+  CheckCircle2,
   Eye,
   EyeOff,
+  KeyRound,
   Lock,
+  Mail,
+  RefreshCw,
   Scale,
   ShieldCheck,
   Users,
@@ -71,9 +75,9 @@ const WORKFLOW_STEPS = [
   },
   {
     number: '03.',
-    title: 'Instructor Review & Hash-Chained Ledger',
+    title: 'Master Deliverables & Instructor Review',
     description:
-      'After peers review a submission, it stays pending until the instructor approves and publishes it to Master Deliverables, logging a SHA-256 audit entry.',
+      'Individual submissions are approved or rejected strictly by teammates. Once peer quorum approves a proposal, it publishes to Master Deliverables for teacher review, AI compliance check, and grading.',
   },
   {
     number: '04.',
@@ -102,16 +106,18 @@ export function AuthScreen() {
     signUpWithEmail,
     signInWithEmail,
     resetPassword,
+    verifyPasswordReset,
+    confirmNewPassword,
     authError,
     clearAuthError,
   } = useAuth();
 
-  const [authModal, setAuthModal] = useState<null | 'login' | 'signup' | 'forgot'>(null);
+  const [authModal, setAuthModal] = useState<null | 'login' | 'signup' | 'forgot' | 'reset_confirm'>(null);
   const [submitting, setSubmitting] = useState(false);
   const [heroFailed, setHeroFailed] = useState(false);
   const [reviewFailed, setReviewFailed] = useState(false);
 
-  // Account creation & login form fields
+  // Account creation, login & password reset form fields
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -148,6 +154,48 @@ export function AuthScreen() {
       return false;
     }
   };
+  const [resetSentTo, setResetSentTo] = useState('');
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [resetCode, setResetCode] = useState<string | null>(null);
+  const [resetCodeEmail, setResetCodeEmail] = useState<string | null>(null);
+  const [verifyingResetCode, setVerifyingResetCode] = useState(false);
+  const [passwordResetDoneMsg, setPasswordResetDoneMsg] = useState<string | null>(null);
+
+  // Detect Firebase password reset email action links (?mode=resetPassword&oobCode=...)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const mode = params.get('mode');
+    const code = params.get('oobCode');
+    if (mode !== 'resetPassword' || !code) return;
+
+    setResetCode(code);
+    setAuthModal('reset_confirm');
+    setVerifyingResetCode(true);
+    setLocalError(null);
+    clearAuthError();
+
+    void verifyPasswordReset(code)
+      .then((verifiedEmail) => {
+        setResetCodeEmail(verifiedEmail);
+        setEmail(verifiedEmail);
+      })
+      .catch((err) => {
+        setLocalError(err instanceof Error ? err.message : 'Invalid or expired reset link.');
+      })
+      .finally(() => {
+        setVerifyingResetCode(false);
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Countdown timer for resending password reset email
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendCooldown]);
 
   // Close modal on Escape
   useEffect(() => {
@@ -166,10 +214,28 @@ export function AuthScreen() {
 
   const pwStrength = getPasswordStrength(password);
 
+  const clearResetQueryParams = () => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('oobCode') || url.searchParams.has('mode')) {
+      url.searchParams.delete('mode');
+      url.searchParams.delete('oobCode');
+      url.searchParams.delete('apiKey');
+      url.searchParams.delete('lang');
+      window.history.replaceState({}, '', url.pathname + (url.search || '') + url.hash);
+    }
+  };
+
   const openModal = (mode: 'login' | 'signup' | 'forgot') => {
     clearAuthError();
     setLocalError(null);
     setResetSent(false);
+    if (mode !== 'login') {
+      setPasswordResetDoneMsg(null);
+    }
+    if (mode === 'forgot') {
+      setPassword('');
+      setConfirmPassword('');
+    }
     resetCaptcha();
     setAuthModal(mode);
   };
@@ -179,6 +245,11 @@ export function AuthScreen() {
     clearAuthError();
     setLocalError(null);
     setResetSent(false);
+    if (authModal === 'reset_confirm') {
+      clearResetQueryParams();
+      setResetCode(null);
+      setResetCodeEmail(null);
+    }
     resetCaptcha();
     setAuthModal(null);
   };
@@ -193,10 +264,63 @@ export function AuthScreen() {
     }
   };
 
+  const sendResetLink = async (targetEmail: string) => {
+    const cleanEmail = targetEmail.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setLocalError('Enter a valid email address.');
+      return;
+    }
+    setLocalError(null);
+    clearAuthError();
+    setSubmitting(true);
+    try {
+      await resetPassword(cleanEmail);
+      setResetSentTo(cleanEmail);
+      setResetSent(true);
+      setResendCooldown(60);
+    } catch {
+      // Displayed via authError
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleEmailSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setLocalError(null);
     clearAuthError();
+    setPasswordResetDoneMsg(null);
+
+    if (authModal === 'reset_confirm') {
+      if (!resetCode) {
+        setLocalError('Reset link code is missing. Request a new password reset email.');
+        return;
+      }
+      if (password.length < 6) {
+        setLocalError('New password must be at least 6 characters.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setLocalError('Passwords do not match.');
+        return;
+      }
+      setSubmitting(true);
+      try {
+        await confirmNewPassword(resetCode, password);
+        clearResetQueryParams();
+        setResetCode(null);
+        setResetCodeEmail(null);
+        setPassword('');
+        setConfirmPassword('');
+        setPasswordResetDoneMsg('Your password has been updated. You can now log in with your new password.');
+        setAuthModal('login');
+      } catch {
+        // Displayed via authError
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       setLocalError('Enter a valid email address.');
@@ -208,19 +332,10 @@ export function AuthScreen() {
         setLocalError('Please complete the security check first.');
         return;
       }
-      setSubmitting(true);
-      try {
-        const verified = await verifyCaptchaOnServer(captchaToken);
-        if (!verified) return;
-        await resetPassword(email);
-        setResetSent(true);
-        resetCaptcha();
-      } catch {
-        resetCaptcha();
-        // Displayed via authError
-      } finally {
-        setSubmitting(false);
-      }
+      const verified = await verifyCaptchaOnServer(captchaToken);
+      if (!verified) return;
+      await sendResetLink(email);
+      resetCaptcha();
       return;
     }
 
@@ -674,7 +789,7 @@ export function AuthScreen() {
               </button>
             </div>
 
-            {authModal !== 'forgot' && (
+            {authModal !== 'forgot' && authModal !== 'reset_confirm' && (
               <div className="flex items-center gap-1 p-1 rounded-full bg-[#0a0a0b] border border-[#2a2a2d] mb-5">
                 <button
                   type="button"
@@ -706,16 +821,126 @@ export function AuthScreen() {
                 ? 'Create your account'
                 : authModal === 'forgot'
                   ? 'Reset your password'
-                  : 'Welcome back'}
+                  : authModal === 'reset_confirm'
+                    ? 'Set a new password'
+                    : 'Welcome back'}
             </h2>
             <p className="text-xs text-slate-400 leading-relaxed mb-5">
               {authModal === 'signup'
                 ? 'Enter your details below to create your GROUPWARE account.'
                 : authModal === 'forgot'
-                  ? 'Enter your email address and we will send a password reset link.'
-                  : 'Log in to access your team workspaces, proposals, and grade standings.'}
+                  ? 'Enter the email address linked to your account and we will send you a secure password reset link.'
+                  : authModal === 'reset_confirm'
+                    ? resetCodeEmail
+                      ? `Choose a new password for ${resetCodeEmail}.`
+                      : 'Verifying your password reset link...'
+                    : 'Log in to access your team workspaces, proposals, and grade standings.'}
             </p>
 
+            {passwordResetDoneMsg && authModal === 'login' && (
+              <div className="mb-4 p-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-xs text-emerald-300 leading-relaxed flex items-start gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-400" />
+                <span>{passwordResetDoneMsg}</span>
+              </div>
+            )}
+
+            {authModal === 'forgot' && resetSent ? (
+              <div className="space-y-4">
+                <div className="p-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-center space-y-2">
+                  <div className="w-10 h-10 rounded-full bg-emerald-500/20 flex items-center justify-center mx-auto">
+                    <Mail className="w-5 h-5 text-emerald-400" />
+                  </div>
+                  <p className="text-sm font-semibold text-white">Check your email</p>
+                  <p className="text-xs text-emerald-200/90 leading-relaxed">
+                    We sent a password reset link to{' '}
+                    <span className="font-semibold text-white">{resetSentTo || email}</span>.
+                    Open the email and click the link to choose a new password.
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    Didn&apos;t see it? Check your spam or junk folder.
+                  </p>
+                </div>
+
+                {activeError && (
+                  <div className="p-3 rounded-lg border border-rose-500/30 bg-rose-500/10 text-xs text-rose-300 leading-relaxed">
+                    {activeError}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  disabled={submitting || resendCooldown > 0}
+                  onClick={() => void sendResetLink(resetSentTo || email)}
+                  className="w-full flex items-center justify-center gap-2 py-2.5 rounded-full border border-[#2a2a2d] bg-[#0a0a0b] text-white font-semibold text-xs hover:bg-[#1c1c1f] disabled:opacity-55 transition-colors cursor-pointer"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${submitting ? 'animate-spin' : ''}`} />
+                  <span>
+                    {submitting
+                      ? 'Sending...'
+                      : resendCooldown > 0
+                        ? `Resend link in ${resendCooldown}s`
+                        : 'Resend reset link'}
+                  </span>
+                </button>
+
+                <div className="flex items-center justify-center gap-4 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearAuthError();
+                      setLocalError(null);
+                      setResetSent(false);
+                    }}
+                    className="text-slate-400 hover:text-white transition-colors cursor-pointer"
+                  >
+                    Use a different email
+                  </button>
+                  <span className="text-slate-700" aria-hidden="true">·</span>
+                  <button
+                    type="button"
+                    onClick={() => openModal('login')}
+                    className="text-sky-400 hover:underline font-medium cursor-pointer"
+                  >
+                    Back to Log In
+                  </button>
+                </div>
+              </div>
+            ) : authModal === 'reset_confirm' && verifyingResetCode ? (
+              <div className="py-8 flex flex-col items-center justify-center gap-3 text-xs text-slate-400">
+                <RefreshCw className="w-5 h-5 animate-spin text-sky-400" />
+                <span>Checking your password reset link...</span>
+              </div>
+            ) : authModal === 'reset_confirm' && !resetCodeEmail ? (
+              <div className="space-y-4">
+                <div className="p-3 rounded-lg border border-rose-500/30 bg-rose-500/10 text-xs text-rose-300 leading-relaxed">
+                  {activeError || 'This password reset link is invalid or has expired.'}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearResetQueryParams();
+                    setResetCode(null);
+                    openModal('forgot');
+                  }}
+                  className="w-full py-2.5 rounded-full bg-[#71d167] text-[#0a0a0b] font-bold text-sm hover:bg-[#80da77] transition-colors cursor-pointer"
+                >
+                  Request a New Reset Link
+                </button>
+                <p className="text-center text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearResetQueryParams();
+                      setResetCode(null);
+                      openModal('login');
+                    }}
+                    className="text-sky-400 hover:underline font-medium cursor-pointer"
+                  >
+                    Back to Log In
+                  </button>
+                </p>
+              </div>
+            ) : (
             <form onSubmit={handleEmailSubmit} className="space-y-4">
               {authModal === 'signup' && (
                 <div>
@@ -739,6 +964,7 @@ export function AuthScreen() {
                 </div>
               )}
 
+              {authModal !== 'reset_confirm' && (
               <div>
                 <label
                   htmlFor="gw-email"
@@ -758,6 +984,7 @@ export function AuthScreen() {
                   className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-700 bg-[#0a0a0b] text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-400 transition-colors"
                 />
               </div>
+              )}
 
               {authModal !== 'forgot' && (
                 <div>
@@ -766,13 +993,13 @@ export function AuthScreen() {
                       htmlFor="gw-password"
                       className="text-xs font-medium text-slate-300"
                     >
-                      Password
+                      {authModal === 'reset_confirm' ? 'New Password' : 'Password'}
                     </label>
                     {authModal === 'login' && (
                       <button
                         type="button"
                         onClick={() => openModal('forgot')}
-                        className="text-[11px] text-sky-400 hover:underline cursor-pointer"
+                        className="text-[11px] font-medium text-sky-400 hover:underline cursor-pointer"
                       >
                         Forgot password?
                       </button>
@@ -784,10 +1011,18 @@ export function AuthScreen() {
                       type={showPassword ? 'text' : 'password'}
                       required
                       minLength={6}
-                      autoComplete={authModal === 'signup' ? 'new-password' : 'current-password'}
+                      autoComplete={
+                        authModal === 'signup' || authModal === 'reset_confirm'
+                          ? 'new-password'
+                          : 'current-password'
+                      }
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder={authModal === 'signup' ? 'Minimum 6 characters' : 'Enter your password'}
+                      placeholder={
+                        authModal === 'signup' || authModal === 'reset_confirm'
+                          ? 'Minimum 6 characters'
+                          : 'Enter your password'
+                      }
                       className="w-full pl-3.5 pr-10 py-2.5 text-sm rounded-lg border border-slate-700 bg-[#0a0a0b] text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-400 transition-colors"
                     />
                     <button
@@ -800,7 +1035,7 @@ export function AuthScreen() {
                     </button>
                   </div>
 
-                  {authModal === 'signup' && password.length > 0 && (
+                  {(authModal === 'signup' || authModal === 'reset_confirm') && password.length > 0 && (
                     <div className="mt-2 space-y-1">
                       <div className="grid grid-cols-4 gap-1">
                         {[1, 2, 3, 4].map((level) => (
@@ -820,13 +1055,13 @@ export function AuthScreen() {
                 </div>
               )}
 
-              {authModal === 'signup' && (
+              {(authModal === 'signup' || authModal === 'reset_confirm') && (
                 <div>
                   <label
                     htmlFor="gw-confirm"
                     className="block text-xs font-medium text-slate-300 mb-1.5"
                   >
-                    Confirm Password
+                    {authModal === 'reset_confirm' ? 'Confirm New Password' : 'Confirm Password'}
                   </label>
                   <div className="relative">
                     <input
@@ -852,37 +1087,43 @@ export function AuthScreen() {
                 </div>
               )}
 
-              <TurnstileWidget
-                siteKey={TURNSTILE_SITE_KEY}
-                resetKey={captchaResetKey}
-                onVerify={(token) => {
-                  setCaptchaToken(token);
-                  setLocalError((prev) =>
-                    prev === 'Please complete the security check first.' ? null : prev,
-                  );
-                }}
-                onExpire={() => setCaptchaToken(null)}
-                onError={(msg) => {
-                  setCaptchaToken(null);
-                  setLocalError(msg);
-                }}
-              />
-
-              {activeError && (
-                <div className="p-3 rounded-lg border border-rose-500/30 bg-rose-500/10 text-xs text-rose-300 leading-relaxed">
-                  {activeError}
-                </div>
+              {authModal !== 'reset_confirm' && (
+                <TurnstileWidget
+                  siteKey={TURNSTILE_SITE_KEY}
+                  resetKey={captchaResetKey}
+                  onVerify={(token) => {
+                    setCaptchaToken(token);
+                    setLocalError((prev) =>
+                      prev === 'Please complete the security check first.' ? null : prev,
+                    );
+                  }}
+                  onExpire={() => setCaptchaToken(null)}
+                  onError={(msg) => {
+                    setCaptchaToken(null);
+                    setLocalError(msg);
+                  }}
+                />
               )}
 
-              {resetSent && authModal === 'forgot' && (
-                <div className="p-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-xs text-emerald-300 leading-relaxed">
-                  Password reset link sent to {email}. Check your inbox and spam folder.
+              {activeError && (
+                <div className="p-3 rounded-lg border border-rose-500/30 bg-rose-500/10 text-xs text-rose-300 leading-relaxed space-y-1.5">
+                  <p>{activeError}</p>
+                  {authModal === 'login' && /incorrect email or password/i.test(activeError) && (
+                    <button
+                      type="button"
+                      onClick={() => openModal('forgot')}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-400 hover:underline cursor-pointer"
+                    >
+                      <KeyRound className="w-3 h-3" />
+                      Reset your password
+                    </button>
+                  )}
                 </div>
               )}
 
               <button
                 type="submit"
-                disabled={submitting || !captchaToken}
+                disabled={submitting || (authModal !== 'reset_confirm' && !captchaToken)}
                 className="w-full py-2.5 rounded-full bg-[#71d167] text-[#0a0a0b] font-bold text-sm hover:bg-[#80da77] disabled:opacity-60 transition-colors cursor-pointer"
               >
                 {submitting
@@ -890,16 +1131,21 @@ export function AuthScreen() {
                     ? 'Creating Account...'
                     : authModal === 'forgot'
                       ? 'Sending Reset Link...'
-                      : 'Logging In...'
+                      : authModal === 'reset_confirm'
+                        ? 'Updating Password...'
+                        : 'Logging In...'
                   : authModal === 'signup'
                     ? 'Create Account'
                     : authModal === 'forgot'
                       ? 'Send Reset Link'
-                      : 'Log In'}
+                      : authModal === 'reset_confirm'
+                        ? 'Update Password'
+                        : 'Log In'}
               </button>
             </form>
+            )}
 
-            {authModal !== 'forgot' && (
+            {authModal !== 'forgot' && authModal !== 'reset_confirm' && (
               <>
                 <div className="relative my-5 flex items-center justify-center">
                   <div className="absolute inset-0 flex items-center">
@@ -939,6 +1185,7 @@ export function AuthScreen() {
               </>
             )}
 
+            {!(authModal === 'forgot' && resetSent) && authModal !== 'reset_confirm' && (
             <p className="mt-5 text-center text-xs text-slate-400">
               {authModal === 'signup' ? (
                 <>
@@ -972,6 +1219,7 @@ export function AuthScreen() {
                 </>
               )}
             </p>
+            )}
           </div>
         </div>
       )}
