@@ -88,7 +88,7 @@ const WORKFLOW_STEPS = [
 ];
 
 function getPasswordStrength(pw: string): { score: number; label: string; color: string } {
-  if (!pw) return { score: 0, label: '', color: 'bg-slate-700' };
+  if (!pw) return { score: 0, label: '', color: 'bg-slate-200' };
   let score = 0;
   if (pw.length >= 6) score += 1;
   if (pw.length >= 10) score += 1;
@@ -96,8 +96,8 @@ function getPasswordStrength(pw: string): { score: number; label: string; color:
   if (/[^A-Za-z0-9]/.test(pw)) score += 1;
   if (score <= 1) return { score: 1, label: 'Weak', color: 'bg-rose-500' };
   if (score === 2) return { score: 2, label: 'Fair', color: 'bg-amber-500' };
-  if (score === 3) return { score: 3, label: 'Good', color: 'bg-sky-400' };
-  return { score: 4, label: 'Strong', color: 'bg-emerald-500' };
+  if (score === 3) return { score: 3, label: 'Good', color: 'bg-sky-500' };
+  return { score: 4, label: 'Strong', color: 'bg-emerald-600' };
 }
 
 export function AuthScreen() {
@@ -395,39 +395,39 @@ export function AuthScreen() {
   const activeError = localError || authError;
 
   return (
-    <div className="min-h-screen bg-[#0a0a0b] text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-white text-slate-900 flex flex-col">
       {/* Top Bar Contract: 3 zones — Logo / 4 links / Separate Log In & Sign Up */}
-      <header className="sticky top-0 z-40 h-16 px-5 sm:px-8 lg:px-12 border-b border-white/10 bg-[#0a0a0b]/80 backdrop-blur-md">
+      <header className="sticky top-0 z-40 h-16 px-5 sm:px-8 lg:px-12 border-b border-slate-200/80 bg-white/85 backdrop-blur-md">
         <div className="max-w-7xl mx-auto h-full flex items-center justify-between gap-8">
           <a
             href="#top"
-            className="text-white hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
+            className="text-slate-900 hover:opacity-80 transition-opacity whitespace-nowrap shrink-0"
           >
             <GroupwareLogo size="md" />
           </a>
 
-          <nav className="hidden md:flex items-center gap-7 text-sm text-slate-300">
+          <nav className="hidden md:flex items-center gap-7 text-sm text-slate-600">
             <a
               href="#workflow"
-              className="hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0"
             >
               Workflow
             </a>
             <a
               href="#assessment"
-              className="hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0"
             >
               Assessment
             </a>
             <a
               href="#security"
-              className="hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0"
             >
               Security
             </a>
             <a
               href="#teams"
-              className="hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0"
             >
               For Teams
             </a>
@@ -437,14 +437,14 @@ export function AuthScreen() {
             <button
               type="button"
               onClick={() => openModal('login')}
-              className="px-4 py-2 text-xs font-semibold rounded-full border border-[#2a2a2d] bg-[#141416] text-[#ededee] hover:bg-[#1c1c1f] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="px-4 py-2 text-xs font-semibold rounded-full border border-slate-300 bg-white text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               Log In
             </button>
             <button
               type="button"
               onClick={() => openModal('signup')}
-              className="px-4 py-2 text-xs font-bold rounded-full bg-[#71d167] text-[#0a0a0b] hover:bg-[#80da77] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="px-4 py-2 text-xs font-bold rounded-full bg-[#71d167] text-[#0a0a0b] hover:bg-[#5ec254] shadow-[0_2px_0_#4aa735] active:translate-y-[1px] active:shadow-none transition-all cursor-pointer whitespace-nowrap shrink-0"
             >
               Sign Up
             </button>
@@ -455,7 +455,7 @@ export function AuthScreen() {
       {/* Full-Bleed Hero with Students Helping Each Other */}
       <section
         id="top"
-        className="relative min-h-[82vh] flex flex-col justify-between overflow-hidden border-b border-slate-800/80"
+        className="relative min-h-[82vh] flex flex-col justify-between overflow-hidden border-b border-slate-200"
       >
         {!heroFailed ? (
           <img
@@ -466,21 +466,21 @@ export function AuthScreen() {
             className="absolute inset-0 w-full h-full object-cover object-center"
           />
         ) : (
-          <div className="absolute inset-0 bg-gradient-to-br from-[#0B1526] via-[#0a0a0b] to-[#0A1D1B]" />
+          <div className="absolute inset-0 bg-gradient-to-br from-emerald-50 via-white to-sky-50" />
         )}
 
-        <div className="absolute inset-0 bg-gradient-to-r from-[#0a0a0b]/92 via-[#0a0a0b]/68 to-[#0a0a0b]/38" />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#0a0a0b] via-transparent to-[#0a0a0b]/45" />
+        <div className="absolute inset-0 bg-gradient-to-r from-white/95 via-white/85 to-white/40" />
+        <div className="absolute inset-0 bg-gradient-to-t from-white via-transparent to-white/60" />
 
         <div className="relative z-10 max-w-7xl w-full mx-auto px-5 sm:px-8 lg:px-12 pt-20 pb-16 sm:pt-28 sm:pb-20 my-auto">
           <div className="max-w-2xl">
-            <p className="text-xs font-mono text-[#71d167] mb-4 tracking-wide">
+            <p className="text-xs font-mono font-semibold text-emerald-700 mb-4 tracking-wide">
               Academic Team Governance · Automated Assessment
             </p>
-            <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-semibold tracking-tight text-white leading-[1.06] mb-6 [text-wrap:balance]">
+            <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-semibold tracking-tight text-slate-900 leading-[1.06] mb-6 [text-wrap:balance]">
               Every student&apos;s work, seen and graded fairly.
             </h1>
-            <p className="text-base sm:text-lg text-slate-200/90 leading-relaxed mb-9 max-w-xl">
+            <p className="text-base sm:text-lg text-slate-700 leading-relaxed mb-9 max-w-xl">
               Built for courses and project teams. Teachers create classes with shareable codes and
               supervise without competing, while students collaborate, peer-review changes, and earn
               verified individual marks.
@@ -490,7 +490,7 @@ export function AuthScreen() {
               <button
                 type="button"
                 onClick={() => openModal('signup')}
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#71d167] text-[#0a0a0b] font-bold text-sm hover:bg-[#80da77] transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#71d167] text-[#0a0a0b] font-bold text-sm hover:bg-[#5ec254] shadow-[0_2px_0_#4aa735] active:translate-y-[1px] active:shadow-none transition-all cursor-pointer whitespace-nowrap"
               >
                 <span>Create Free Account</span>
                 <ArrowRight className="w-4 h-4" />
@@ -498,7 +498,7 @@ export function AuthScreen() {
               <button
                 type="button"
                 onClick={() => openModal('login')}
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-full border border-[#2a2a2d] bg-[#141416]/85 backdrop-blur-sm text-white font-semibold text-sm hover:bg-[#1c1c1f] transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-full border border-slate-300 bg-white/90 backdrop-blur-sm text-slate-900 font-semibold text-sm hover:bg-white transition-colors cursor-pointer whitespace-nowrap"
               >
                 Log In to Workspace
               </button>
@@ -506,23 +506,23 @@ export function AuthScreen() {
           </div>
         </div>
 
-        <div className="relative z-10 border-t border-white/10 bg-[#0a0a0b]/70 backdrop-blur-sm">
+        <div className="relative z-10 border-t border-slate-200/80 bg-white/80 backdrop-blur-md">
           <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-12 py-5 grid sm:grid-cols-3 gap-6 text-sm">
             <div>
-              <p className="font-medium text-white">Propose-Review-Publish</p>
-              <p className="text-xs text-slate-300/80 mt-0.5">
+              <p className="font-semibold text-slate-900">Propose-Review-Publish</p>
+              <p className="text-xs text-slate-600 mt-0.5">
                 Majority quorum required before any master deliverable is updated.
               </p>
             </div>
             <div>
-              <p className="font-medium text-white">Verified Activity History</p>
-              <p className="text-xs text-slate-300/80 mt-0.5">
+              <p className="font-semibold text-slate-900">Verified Activity History</p>
+              <p className="text-xs text-slate-600 mt-0.5">
                 Every contribution, edit, and approval is safely recorded and cannot be altered.
               </p>
             </div>
             <div>
-              <p className="font-medium text-white">Reconciled Auto-Grading</p>
-              <p className="text-xs text-slate-300/80 mt-0.5">
+              <p className="font-semibold text-slate-900">Reconciled Auto-Grading</p>
+              <p className="text-xs text-slate-600 mt-0.5">
                 Distributed marks sum exactly to the assignment weight.
               </p>
             </div>
@@ -535,17 +535,17 @@ export function AuthScreen() {
         <div className="grid lg:grid-cols-12 gap-12 lg:gap-16 items-stretch">
           <div className="lg:col-span-5 flex flex-col justify-between">
             <div>
-              <p className="text-xs font-mono text-sky-400 mb-3">How It Works</p>
-              <h2 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-white leading-[1.12] mb-4 [text-wrap:balance]">
+              <p className="text-xs font-mono font-semibold text-sky-700 mb-3">How It Works</p>
+              <h2 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-slate-900 leading-[1.12] mb-4 [text-wrap:balance]">
                 Collaboration stays supportive. Accountability stays automatic.
               </h2>
-              <p className="text-sm sm:text-base text-slate-400 leading-relaxed mb-8">
+              <p className="text-sm sm:text-base text-slate-600 leading-relaxed mb-8">
                 Instead of punishing honest teammates or relying on vague end-of-term surveys,
                 GROUPWARE verifies every review, submission, and revision as students build together.
               </p>
             </div>
 
-            <div className="relative rounded-xl overflow-hidden border border-slate-800/80 aspect-[4/3] bg-[#141416]">
+            <div className="relative rounded-xl overflow-hidden border border-slate-200 aspect-[4/3] bg-slate-100 shadow-sm">
               {!reviewFailed ? (
                 <img
                   src={REVIEW_PHOTO}
@@ -555,28 +555,28 @@ export function AuthScreen() {
                   className="w-full h-full object-cover"
                 />
               ) : (
-                <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#0E1729] to-[#0A1F1C]">
-                  <Users className="w-10 h-10 text-sky-400/60" />
+                <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-sky-50 to-emerald-50">
+                  <Users className="w-10 h-10 text-sky-700/60" />
                 </div>
               )}
-              <div className="absolute inset-0 bg-gradient-to-t from-[#0a0a0b]/70 via-transparent to-transparent" />
-              <p className="absolute bottom-3.5 left-4 right-4 text-xs text-slate-200 font-medium">
+              <div className="absolute inset-0 bg-gradient-to-t from-slate-900/75 via-slate-900/15 to-transparent" />
+              <p className="absolute bottom-3.5 left-4 right-4 text-xs text-white font-medium">
                 Peer reviewers evaluate deliverable revisions together before publication.
               </p>
             </div>
           </div>
 
-          <div className="lg:col-span-7 flex flex-col justify-center divide-y divide-slate-800/90 border-t border-b border-slate-800/90">
+          <div className="lg:col-span-7 flex flex-col justify-center divide-y divide-slate-200 border-t border-b border-slate-200">
             {WORKFLOW_STEPS.map((step) => (
               <div key={step.number} className="py-7 grid sm:grid-cols-12 gap-3 sm:gap-6 items-start">
-                <span className="sm:col-span-2 font-mono text-sm text-sky-400 tabular-nums">
+                <span className="sm:col-span-2 font-mono text-sm font-semibold text-sky-700 tabular-nums">
                   {step.number}
                 </span>
                 <div className="sm:col-span-10">
-                  <h3 className="font-display text-lg font-semibold text-white mb-2">
+                  <h3 className="font-display text-lg font-semibold text-slate-900 mb-2">
                     {step.title}
                   </h3>
-                  <p className="text-sm text-slate-400 leading-relaxed max-w-xl">
+                  <p className="text-sm text-slate-600 leading-relaxed max-w-xl">
                     {step.description}
                   </p>
                 </div>
@@ -589,48 +589,48 @@ export function AuthScreen() {
       {/* Section 02: Automated Assessment Engine */}
       <section
         id="assessment"
-        className="border-t border-b border-slate-800/80 bg-[#0c0c0d] py-20 lg:py-24"
+        className="border-t border-b border-slate-200 bg-slate-50 py-20 lg:py-24"
       >
         <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-12 grid lg:grid-cols-12 gap-12 items-start">
           <div className="lg:col-span-5">
-            <p className="text-xs font-mono text-emerald-400 mb-3">Automated Assessment Engine</p>
-            <h2 className="font-display text-3xl font-semibold tracking-tight text-white leading-[1.14] mb-4 [text-wrap:balance]">
+            <p className="text-xs font-mono font-semibold text-emerald-700 mb-3">Automated Assessment Engine</p>
+            <h2 className="font-display text-3xl font-semibold tracking-tight text-slate-900 leading-[1.14] mb-4 [text-wrap:balance]">
               Every mark is calculated strictly from real team activity.
             </h2>
-            <p className="text-sm text-slate-400 leading-relaxed mb-8">
+            <p className="text-sm text-slate-600 leading-relaxed mb-8">
               Once your class joins and starts submitting and reviewing proposals, instructors can
               adjust rubric weights, total marks, and equity curves live inside the Grading Engine.
             </p>
 
-            <div className="space-y-4 border-t border-slate-800 pt-6">
+            <div className="space-y-4 border-t border-slate-200 pt-6">
               {EQUITY_CURVES.map((curve) => (
                 <div key={curve.title}>
-                  <p className="text-sm font-medium text-white">{curve.title}</p>
-                  <p className="text-xs text-slate-400 mt-1 leading-relaxed">{curve.detail}</p>
+                  <p className="text-sm font-semibold text-slate-900">{curve.title}</p>
+                  <p className="text-xs text-slate-600 mt-1 leading-relaxed">{curve.detail}</p>
                 </div>
               ))}
             </div>
           </div>
 
-          <div className="lg:col-span-7 rounded-xl border border-slate-800 bg-[#0a0a0b] overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between text-xs text-slate-400">
-              <span className="font-medium text-slate-200">Default Rubric Pillars</span>
+          <div className="lg:col-span-7 rounded-xl border border-slate-200 bg-white overflow-hidden shadow-sm">
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between text-xs text-slate-500">
+              <span className="font-semibold text-slate-900">Default Rubric Pillars</span>
               <span className="font-mono">Configurable per workspace</span>
             </div>
-            <div className="divide-y divide-slate-800/80">
+            <div className="divide-y divide-slate-200">
               {ASSESSMENT_PILLARS.map((pillar) => (
                 <div key={pillar.label} className="px-6 py-5 flex items-start justify-between gap-6">
                   <div className="min-w-0">
-                    <h3 className="text-sm font-semibold text-white">{pillar.label}</h3>
-                    <p className="text-xs text-slate-400 mt-1 leading-relaxed">{pillar.detail}</p>
+                    <h3 className="text-sm font-semibold text-slate-900">{pillar.label}</h3>
+                    <p className="text-xs text-slate-600 mt-1 leading-relaxed">{pillar.detail}</p>
                   </div>
-                  <span className="font-mono text-lg font-semibold tabular-nums text-emerald-400 shrink-0">
+                  <span className="font-mono text-lg font-semibold tabular-nums text-emerald-700 shrink-0">
                     {pillar.weight}
                   </span>
                 </div>
               ))}
             </div>
-            <div className="px-6 py-4 border-t border-slate-800 bg-[#0c0c0d]/60 text-xs text-slate-400 leading-relaxed">
+            <div className="px-6 py-4 border-t border-slate-200 bg-slate-50/80 text-xs text-slate-600 leading-relaxed">
               Includes largest-remainder activity suggestions, CSV grade export, and teacher-only official final mark approval.
             </div>
           </div>
@@ -640,39 +640,39 @@ export function AuthScreen() {
       {/* Section 03: Security Foundations */}
       <section id="security" className="max-w-7xl w-full mx-auto px-5 sm:px-8 lg:px-12 py-20">
         <div className="max-w-2xl mb-12">
-          <p className="text-xs font-mono text-sky-400 mb-3">Built on Firebase Security</p>
-          <h2 className="font-display text-3xl font-semibold tracking-tight text-white [text-wrap:balance]">
+          <p className="text-xs font-mono font-semibold text-sky-700 mb-3">Built on Firebase Security</p>
+          <h2 className="font-display text-3xl font-semibold tracking-tight text-slate-900 [text-wrap:balance]">
             Protected from manipulation at the database layer.
           </h2>
         </div>
 
-        <div className="grid md:grid-cols-3 border border-slate-800 rounded-xl bg-[#0c0c0d] divide-y md:divide-y-0 md:divide-x divide-slate-800">
+        <div className="grid md:grid-cols-3 border border-slate-200 rounded-xl bg-white shadow-sm divide-y md:divide-y-0 md:divide-x divide-slate-200">
           <div className="p-7">
-            <Lock className="w-5 h-5 text-sky-400 mb-4" />
-            <h3 className="font-display text-base font-semibold text-white mb-2">
+            <Lock className="w-5 h-5 text-sky-700 mb-4" />
+            <h3 className="font-display text-base font-semibold text-slate-900 mb-2">
               Private Profile Isolation
             </h3>
-            <p className="text-sm text-slate-400 leading-relaxed">
+            <p className="text-sm text-slate-600 leading-relaxed">
               Email addresses remain strictly isolated inside owner-only profile records and are
               never exposed to team roster or leaderboard queries.
             </p>
           </div>
           <div className="p-7">
-            <ShieldCheck className="w-5 h-5 text-emerald-400 mb-4" />
-            <h3 className="font-display text-base font-semibold text-white mb-2">
+            <ShieldCheck className="w-5 h-5 text-emerald-700 mb-4" />
+            <h3 className="font-display text-base font-semibold text-slate-900 mb-2">
               One Immutable Vote Per Member
             </h3>
-            <p className="text-sm text-slate-400 leading-relaxed">
+            <p className="text-sm text-slate-600 leading-relaxed">
               Votes are keyed directly to each authenticated user ID and permanently locked once
               cast, eliminating duplicate voting or tampering.
             </p>
           </div>
           <div className="p-7">
-            <Scale className="w-5 h-5 text-amber-400 mb-4" />
-            <h3 className="font-display text-base font-semibold text-white mb-2">
+            <Scale className="w-5 h-5 text-amber-700 mb-4" />
+            <h3 className="font-display text-base font-semibold text-slate-900 mb-2">
               Append-Only Audit Trail
             </h3>
-            <p className="text-sm text-slate-400 leading-relaxed">
+            <p className="text-sm text-slate-600 leading-relaxed">
               Firestore rules block updates and deletes on every audit log. Instructors can verify
               the complete SHA-256 hash chain with one click.
             </p>
@@ -681,38 +681,38 @@ export function AuthScreen() {
       </section>
 
       {/* Section 04: Dedicated Teacher & Student Roles + Final CTA */}
-      <section id="teams" className="border-t border-[#202023] bg-[#0c0c0d] py-20 lg:py-24">
+      <section id="teams" className="border-t border-slate-200 bg-slate-50 py-20 lg:py-24">
         <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-12">
           <div className="max-w-2xl mb-12">
-            <p className="text-xs font-mono text-[#71d167] mb-3">Clear Separation of Roles</p>
-            <h2 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-white leading-[1.12] [text-wrap:balance]">
+            <p className="text-xs font-mono font-semibold text-emerald-700 mb-3">Clear Separation of Roles</p>
+            <h2 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-slate-900 leading-[1.12] [text-wrap:balance]">
               Built for how teachers supervise and how students collaborate.
             </h2>
           </div>
 
           <div className="grid md:grid-cols-2 gap-6 mb-16">
-            <div className="rounded-2xl border border-[#2a2a2d] bg-[#141416] p-7">
-              <p className="text-xs font-mono text-[#6ec9d4] mb-2">Teacher Mode</p>
-              <h3 className="font-display text-xl font-semibold text-white mb-4">
+            <div className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
+              <p className="text-xs font-mono font-semibold text-sky-700 mb-2">Teacher Mode</p>
+              <h3 className="font-display text-xl font-semibold text-slate-900 mb-4">
                 Supervise &amp; grade without competing
               </h3>
-              <ul className="space-y-2.5 text-sm text-[#b8b8bb] leading-relaxed">
+              <ul className="space-y-2.5 text-sm text-slate-600 leading-relaxed">
                 <li>Create an account directly with your name, email, and password.</li>
-                <li>Create classes and share one-click <span className="font-mono text-white">CLS-</span> codes or links.</li>
+                <li>Create classes and share one-click <span className="font-mono font-semibold text-slate-900">CLS-</span> codes or links.</li>
                 <li>Set team size caps, lock groups, or auto-assign unassigned students.</li>
                 <li>Tune rubric weights, monitor free-rider flags, and export CSV or PDF reports.</li>
                 <li>Read-only oversight on proposals — teachers never vote or take student marks.</li>
               </ul>
             </div>
 
-            <div className="rounded-2xl border border-[#2a2a2d] bg-[#141416] p-7">
-              <p className="text-xs font-mono text-[#71d167] mb-2">Student Mode</p>
-              <h3 className="font-display text-xl font-semibold text-white mb-4">
+            <div className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
+              <p className="text-xs font-mono font-semibold text-emerald-700 mb-2">Student Mode</p>
+              <h3 className="font-display text-xl font-semibold text-slate-900 mb-4">
                 Build together with verified credit
               </h3>
-              <ul className="space-y-2.5 text-sm text-[#b8b8bb] leading-relaxed">
-                <li>Join any course in seconds with your teacher&apos;s <span className="font-mono text-white">CLS-</span> code or link.</li>
-                <li>Join an open group, enter a <span className="font-mono text-white">GRP-</span> code, or lead a team workspace.</li>
+              <ul className="space-y-2.5 text-sm text-slate-600 leading-relaxed">
+                <li>Join any course in seconds with your teacher&apos;s <span className="font-mono font-semibold text-slate-900">CLS-</span> code or link.</li>
+                <li>Join an open group, enter a <span className="font-mono font-semibold text-slate-900">GRP-</span> code, or lead a team workspace.</li>
                 <li>Submit proposals with supporting documents instead of overwriting teammates.</li>
                 <li>Inspect deliverable documents and cast immutable approve or revision votes.</li>
                 <li>Track your real-time contribution share, rank, and projected final mark.</li>
@@ -720,14 +720,14 @@ export function AuthScreen() {
             </div>
           </div>
 
-          <div className="max-w-3xl mx-auto text-center pt-6 border-t border-[#202023]">
+          <div className="max-w-3xl mx-auto text-center pt-6 border-t border-slate-200">
             <div className="flex justify-center mb-6 pt-8">
               <GroupwareLogo size="lg" showWordmark={false} />
             </div>
-            <h2 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-white mb-4 [text-wrap:balance]">
+            <h2 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-slate-900 mb-4 [text-wrap:balance]">
               Ready to bring fair grading to your next group project?
             </h2>
-            <p className="text-sm sm:text-base text-slate-400 leading-relaxed mb-8 max-w-xl mx-auto">
+            <p className="text-sm sm:text-base text-slate-600 leading-relaxed mb-8 max-w-xl mx-auto">
               Create an account in seconds. Switch between Student and Teacher from your profile menu
               anytime after signing in.
             </p>
@@ -735,14 +735,14 @@ export function AuthScreen() {
               <button
                 type="button"
                 onClick={() => openModal('signup')}
-                className="px-6 py-3 rounded-full bg-[#71d167] text-[#0a0a0b] font-bold text-sm hover:bg-[#80da77] transition-colors cursor-pointer whitespace-nowrap"
+                className="px-6 py-3 rounded-full bg-[#71d167] text-[#0a0a0b] font-bold text-sm hover:bg-[#5ec254] shadow-[0_2px_0_#4aa735] active:translate-y-[1px] active:shadow-none transition-all cursor-pointer whitespace-nowrap"
               >
                 Sign Up Free
               </button>
               <button
                 type="button"
                 onClick={() => openModal('login')}
-                className="px-6 py-3 rounded-full border border-[#2a2a2d] bg-[#141416] text-white font-semibold text-sm hover:bg-[#1c1c1f] transition-colors cursor-pointer whitespace-nowrap"
+                className="px-6 py-3 rounded-full border border-slate-300 bg-white text-slate-900 font-semibold text-sm hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
               >
                 Log In
               </button>
@@ -752,13 +752,13 @@ export function AuthScreen() {
       </section>
 
       {/* Quiet Footer */}
-      <footer className="border-t border-slate-800/80 bg-[#0a0a0b] py-8 px-5 sm:px-8 lg:px-12">
+      <footer className="border-t border-slate-200 bg-white py-8 px-5 sm:px-8 lg:px-12">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
-          <GroupwareLogo size="sm" />
+          <GroupwareLogo size="sm" className="text-slate-900" />
           <div className="flex flex-wrap items-center justify-center gap-6">
-            <a href="#workflow" className="hover:text-slate-300 transition-colors">Workflow</a>
-            <a href="#assessment" className="hover:text-slate-300 transition-colors">Assessment</a>
-            <a href="#security" className="hover:text-slate-300 transition-colors">Security</a>
+            <a href="#workflow" className="hover:text-slate-900 transition-colors">Workflow</a>
+            <a href="#assessment" className="hover:text-slate-900 transition-colors">Assessment</a>
+            <a href="#security" className="hover:text-slate-900 transition-colors">Security</a>
           </div>
           <span>GROUPWARE · Fair Team Governance</span>
         </div>
@@ -767,37 +767,37 @@ export function AuthScreen() {
       {/* Dedicated Professional Sign Up / Log In / Forgot Password Modal */}
       {authModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm overflow-y-auto"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-sm overflow-y-auto"
           onClick={closeModal}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="auth-modal-title"
-            className="w-full max-w-md my-auto rounded-2xl border border-[#2a2a2d] bg-[#141416] p-6 sm:p-7 text-[#ededee] shadow-2xl"
+            className="w-full max-w-md my-auto rounded-2xl border border-slate-200 bg-white p-6 sm:p-7 text-slate-900 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-5">
-              <GroupwareLogo size="sm" />
+              <GroupwareLogo size="sm" className="text-slate-900" />
               <button
                 type="button"
                 onClick={closeModal}
                 aria-label="Close authentication modal"
-                className="p-1.5 rounded-full text-slate-400 hover:text-white hover:bg-[#1c1c1f] transition-colors cursor-pointer"
+                className="p-1.5 rounded-full text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {authModal !== 'forgot' && authModal !== 'reset_confirm' && (
-              <div className="flex items-center gap-1 p-1 rounded-full bg-[#0a0a0b] border border-[#2a2a2d] mb-5">
+              <div className="flex items-center gap-1 p-1 rounded-full bg-slate-100 border border-slate-200 mb-5">
                 <button
                   type="button"
                   onClick={() => openModal('login')}
                   className={`flex-1 py-2 text-xs font-semibold rounded-full transition-colors cursor-pointer ${
                     authModal === 'login'
-                      ? 'bg-[#1c1c1f] text-white'
-                      : 'text-slate-400 hover:text-white'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-500 hover:text-slate-900'
                   }`}
                 >
                   Log In
@@ -807,8 +807,8 @@ export function AuthScreen() {
                   onClick={() => openModal('signup')}
                   className={`flex-1 py-2 text-xs font-semibold rounded-full transition-colors cursor-pointer ${
                     authModal === 'signup'
-                      ? 'bg-[#1c1c1f] text-white'
-                      : 'text-slate-400 hover:text-white'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-500 hover:text-slate-900'
                   }`}
                 >
                   Sign Up
@@ -816,7 +816,7 @@ export function AuthScreen() {
               </div>
             )}
 
-            <h2 id="auth-modal-title" className="font-display text-2xl font-semibold text-white mb-1.5">
+            <h2 id="auth-modal-title" className="font-display text-2xl font-semibold text-slate-900 mb-1.5">
               {authModal === 'signup'
                 ? 'Create your account'
                 : authModal === 'forgot'
@@ -825,7 +825,7 @@ export function AuthScreen() {
                     ? 'Set a new password'
                     : 'Welcome back'}
             </h2>
-            <p className="text-xs text-slate-400 leading-relaxed mb-5">
+            <p className="text-xs text-slate-600 leading-relaxed mb-5">
               {authModal === 'signup'
                 ? 'Enter your details below to create your GROUPWARE account.'
                 : authModal === 'forgot'
@@ -838,31 +838,31 @@ export function AuthScreen() {
             </p>
 
             {passwordResetDoneMsg && authModal === 'login' && (
-              <div className="mb-4 p-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-xs text-emerald-300 leading-relaxed flex items-start gap-2">
-                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-400" />
+              <div className="mb-4 p-3 rounded-lg border border-emerald-200 bg-emerald-50 text-xs text-emerald-800 leading-relaxed flex items-start gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-700" />
                 <span>{passwordResetDoneMsg}</span>
               </div>
             )}
 
             {authModal === 'forgot' && resetSent ? (
               <div className="space-y-4">
-                <div className="p-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-center space-y-2">
-                  <div className="w-10 h-10 rounded-full bg-emerald-500/20 flex items-center justify-center mx-auto">
-                    <Mail className="w-5 h-5 text-emerald-400" />
+                <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50/70 text-center space-y-2">
+                  <div className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center mx-auto">
+                    <Mail className="w-5 h-5 text-emerald-700" />
                   </div>
-                  <p className="text-sm font-semibold text-white">Check your email</p>
-                  <p className="text-xs text-emerald-200/90 leading-relaxed">
+                  <p className="text-sm font-semibold text-slate-900">Check your email</p>
+                  <p className="text-xs text-emerald-800 leading-relaxed">
                     We sent a password reset link to{' '}
-                    <span className="font-semibold text-white">{resetSentTo || email}</span>.
+                    <span className="font-semibold text-slate-900">{resetSentTo || email}</span>.
                     Open the email and click the link to choose a new password.
                   </p>
-                  <p className="text-[11px] text-slate-400">
+                  <p className="text-[11px] text-slate-500">
                     Didn&apos;t see it? Check your spam or junk folder.
                   </p>
                 </div>
 
                 {activeError && (
-                  <div className="p-3 rounded-lg border border-rose-500/30 bg-rose-500/10 text-xs text-rose-300 leading-relaxed">
+                  <div className="p-3 rounded-lg border border-red-200 bg-red-50 text-xs text-red-700 leading-relaxed">
                     {activeError}
                   </div>
                 )}
@@ -871,7 +871,7 @@ export function AuthScreen() {
                   type="button"
                   disabled={submitting || resendCooldown > 0}
                   onClick={() => void sendResetLink(resetSentTo || email)}
-                  className="w-full flex items-center justify-center gap-2 py-2.5 rounded-full border border-[#2a2a2d] bg-[#0a0a0b] text-white font-semibold text-xs hover:bg-[#1c1c1f] disabled:opacity-55 transition-colors cursor-pointer"
+                  className="w-full flex items-center justify-center gap-2 py-2.5 rounded-full border border-slate-300 bg-white text-slate-900 font-semibold text-xs hover:bg-slate-50 disabled:opacity-55 transition-colors cursor-pointer"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${submitting ? 'animate-spin' : ''}`} />
                   <span>
@@ -891,28 +891,28 @@ export function AuthScreen() {
                       setLocalError(null);
                       setResetSent(false);
                     }}
-                    className="text-slate-400 hover:text-white transition-colors cursor-pointer"
+                    className="text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
                   >
                     Use a different email
                   </button>
-                  <span className="text-slate-700" aria-hidden="true">·</span>
+                  <span className="text-slate-300" aria-hidden="true">·</span>
                   <button
                     type="button"
                     onClick={() => openModal('login')}
-                    className="text-sky-400 hover:underline font-medium cursor-pointer"
+                    className="text-sky-700 hover:underline font-medium cursor-pointer"
                   >
                     Back to Log In
                   </button>
                 </div>
               </div>
             ) : authModal === 'reset_confirm' && verifyingResetCode ? (
-              <div className="py-8 flex flex-col items-center justify-center gap-3 text-xs text-slate-400">
-                <RefreshCw className="w-5 h-5 animate-spin text-sky-400" />
+              <div className="py-8 flex flex-col items-center justify-center gap-3 text-xs text-slate-600">
+                <RefreshCw className="w-5 h-5 animate-spin text-sky-700" />
                 <span>Checking your password reset link...</span>
               </div>
             ) : authModal === 'reset_confirm' && !resetCodeEmail ? (
               <div className="space-y-4">
-                <div className="p-3 rounded-lg border border-rose-500/30 bg-rose-500/10 text-xs text-rose-300 leading-relaxed">
+                <div className="p-3 rounded-lg border border-red-200 bg-red-50 text-xs text-red-700 leading-relaxed">
                   {activeError || 'This password reset link is invalid or has expired.'}
                 </div>
                 <button
@@ -922,7 +922,7 @@ export function AuthScreen() {
                     setResetCode(null);
                     openModal('forgot');
                   }}
-                  className="w-full py-2.5 rounded-full bg-[#71d167] text-[#0a0a0b] font-bold text-sm hover:bg-[#80da77] transition-colors cursor-pointer"
+                  className="w-full py-2.5 rounded-full bg-[#71d167] text-[#0a0a0b] font-bold text-sm hover:bg-[#5ec254] shadow-[0_2px_0_#4aa735] active:translate-y-[1px] active:shadow-none transition-all cursor-pointer"
                 >
                   Request a New Reset Link
                 </button>
@@ -934,7 +934,7 @@ export function AuthScreen() {
                       setResetCode(null);
                       openModal('login');
                     }}
-                    className="text-sky-400 hover:underline font-medium cursor-pointer"
+                    className="text-sky-700 hover:underline font-medium cursor-pointer"
                   >
                     Back to Log In
                   </button>
@@ -946,7 +946,7 @@ export function AuthScreen() {
                 <div>
                   <label
                     htmlFor="gw-fullname"
-                    className="block text-xs font-medium text-slate-300 mb-1.5"
+                    className="block text-xs font-medium text-slate-700 mb-1.5"
                   >
                     Full Name
                   </label>
@@ -959,7 +959,7 @@ export function AuthScreen() {
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="Your full name"
-                    className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-700 bg-[#0a0a0b] text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-400 transition-colors"
+                    className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 bg-white text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/15 transition-colors"
                   />
                 </div>
               )}
@@ -968,7 +968,7 @@ export function AuthScreen() {
               <div>
                 <label
                   htmlFor="gw-email"
-                  className="block text-xs font-medium text-slate-300 mb-1.5"
+                  className="block text-xs font-medium text-slate-700 mb-1.5"
                 >
                   Email Address
                 </label>
@@ -981,7 +981,7 @@ export function AuthScreen() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@university.edu"
-                  className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-700 bg-[#0a0a0b] text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-400 transition-colors"
+                  className="w-full px-3.5 py-2.5 text-sm rounded-lg border border-slate-300 bg-white text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/15 transition-colors"
                 />
               </div>
               )}
@@ -991,7 +991,7 @@ export function AuthScreen() {
                   <div className="flex items-center justify-between mb-1.5">
                     <label
                       htmlFor="gw-password"
-                      className="text-xs font-medium text-slate-300"
+                      className="text-xs font-medium text-slate-700"
                     >
                       {authModal === 'reset_confirm' ? 'New Password' : 'Password'}
                     </label>
@@ -999,7 +999,7 @@ export function AuthScreen() {
                       <button
                         type="button"
                         onClick={() => openModal('forgot')}
-                        className="text-[11px] font-medium text-sky-400 hover:underline cursor-pointer"
+                        className="text-[11px] font-medium text-sky-700 hover:underline cursor-pointer"
                       >
                         Forgot password?
                       </button>
@@ -1023,13 +1023,13 @@ export function AuthScreen() {
                           ? 'Minimum 6 characters'
                           : 'Enter your password'
                       }
-                      className="w-full pl-3.5 pr-10 py-2.5 text-sm rounded-lg border border-slate-700 bg-[#0a0a0b] text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-400 transition-colors"
+                      className="w-full pl-3.5 pr-10 py-2.5 text-sm rounded-lg border border-slate-300 bg-white text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/15 transition-colors"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword((prev) => !prev)}
                       aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
                     >
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -1042,13 +1042,13 @@ export function AuthScreen() {
                           <div
                             key={level}
                             className={`h-1 rounded-full transition-colors ${
-                              pwStrength.score >= level ? pwStrength.color : 'bg-slate-800'
+                              pwStrength.score >= level ? pwStrength.color : 'bg-slate-200'
                             }`}
                           />
                         ))}
                       </div>
-                      <p className="text-[11px] text-slate-400">
-                        Strength: <span className="text-slate-200 font-medium">{pwStrength.label}</span>
+                      <p className="text-[11px] text-slate-500">
+                        Strength: <span className="text-slate-800 font-medium">{pwStrength.label}</span>
                       </p>
                     </div>
                   )}
@@ -1059,7 +1059,7 @@ export function AuthScreen() {
                 <div>
                   <label
                     htmlFor="gw-confirm"
-                    className="block text-xs font-medium text-slate-300 mb-1.5"
+                    className="block text-xs font-medium text-slate-700 mb-1.5"
                   >
                     {authModal === 'reset_confirm' ? 'Confirm New Password' : 'Confirm Password'}
                   </label>
@@ -1073,13 +1073,13 @@ export function AuthScreen() {
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="Re-enter your password"
-                      className="w-full pl-3.5 pr-10 py-2.5 text-sm rounded-lg border border-slate-700 bg-[#0a0a0b] text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-400 transition-colors"
+                      className="w-full pl-3.5 pr-10 py-2.5 text-sm rounded-lg border border-slate-300 bg-white text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/15 transition-colors"
                     />
                     <button
                       type="button"
                       onClick={() => setShowConfirmPassword((prev) => !prev)}
                       aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
                     >
                       {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -1091,6 +1091,7 @@ export function AuthScreen() {
                 <TurnstileWidget
                   siteKey={TURNSTILE_SITE_KEY}
                   resetKey={captchaResetKey}
+                  theme="light"
                   onVerify={(token) => {
                     setCaptchaToken(token);
                     setLocalError((prev) =>
@@ -1106,13 +1107,13 @@ export function AuthScreen() {
               )}
 
               {activeError && (
-                <div className="p-3 rounded-lg border border-rose-500/30 bg-rose-500/10 text-xs text-rose-300 leading-relaxed space-y-1.5">
+                <div className="p-3 rounded-lg border border-red-200 bg-red-50 text-xs text-red-700 leading-relaxed space-y-1.5">
                   <p>{activeError}</p>
                   {authModal === 'login' && /incorrect email or password/i.test(activeError) && (
                     <button
                       type="button"
                       onClick={() => openModal('forgot')}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-400 hover:underline cursor-pointer"
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-700 hover:underline cursor-pointer"
                     >
                       <KeyRound className="w-3 h-3" />
                       Reset your password
@@ -1124,7 +1125,7 @@ export function AuthScreen() {
               <button
                 type="submit"
                 disabled={submitting || (authModal !== 'reset_confirm' && !captchaToken)}
-                className="w-full py-2.5 rounded-full bg-[#71d167] text-[#0a0a0b] font-bold text-sm hover:bg-[#80da77] disabled:opacity-60 transition-colors cursor-pointer"
+                className="w-full py-2.5 rounded-full bg-[#71d167] text-[#0a0a0b] font-bold text-sm hover:bg-[#5ec254] shadow-[0_2px_0_#4aa735] active:translate-y-[1px] active:shadow-none disabled:opacity-60 disabled:shadow-none transition-all cursor-pointer"
               >
                 {submitting
                   ? authModal === 'signup'
@@ -1149,9 +1150,9 @@ export function AuthScreen() {
               <>
                 <div className="relative my-5 flex items-center justify-center">
                   <div className="absolute inset-0 flex items-center">
-                    <div className="w-full border-t border-[#202023]" />
+                    <div className="w-full border-t border-slate-200" />
                   </div>
-                  <span className="relative bg-[#141416] px-3 text-[11px] text-slate-500">
+                  <span className="relative bg-white px-3 text-[11px] text-slate-500">
                     or continue with
                   </span>
                 </div>
@@ -1160,7 +1161,7 @@ export function AuthScreen() {
                   type="button"
                   onClick={handleGoogleContinue}
                   disabled={submitting}
-                  className="w-full flex items-center justify-center gap-3 px-4 py-2.5 rounded-full border border-[#2a2a2d] bg-[#0a0a0b] text-white font-semibold text-xs hover:bg-[#1c1c1f] disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap"
+                  className="w-full flex items-center justify-center gap-3 px-4 py-2.5 rounded-full border border-slate-300 bg-white text-slate-900 font-semibold text-xs hover:bg-slate-50 disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                     <path
@@ -1186,14 +1187,14 @@ export function AuthScreen() {
             )}
 
             {!(authModal === 'forgot' && resetSent) && authModal !== 'reset_confirm' && (
-            <p className="mt-5 text-center text-xs text-slate-400">
+            <p className="mt-5 text-center text-xs text-slate-600">
               {authModal === 'signup' ? (
                 <>
                   Already have an account?{' '}
                   <button
                     type="button"
                     onClick={() => openModal('login')}
-                    className="text-sky-400 hover:underline font-medium cursor-pointer"
+                    className="text-sky-700 hover:underline font-medium cursor-pointer"
                   >
                     Log In
                   </button>
@@ -1202,7 +1203,7 @@ export function AuthScreen() {
                 <button
                   type="button"
                   onClick={() => openModal('login')}
-                  className="text-sky-400 hover:underline font-medium cursor-pointer"
+                  className="text-sky-700 hover:underline font-medium cursor-pointer"
                 >
                   Back to Log In
                 </button>
@@ -1212,7 +1213,7 @@ export function AuthScreen() {
                   <button
                     type="button"
                     onClick={() => openModal('signup')}
-                    className="text-sky-400 hover:underline font-medium cursor-pointer"
+                    className="text-sky-700 hover:underline font-medium cursor-pointer"
                   >
                     Create an account
                   </button>
