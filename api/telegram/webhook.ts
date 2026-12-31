@@ -46,7 +46,7 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
 
   const body = parseBody(req.body);
   const message = body.message as
-    | { text?: string; chat?: { id?: number | string; first_name?: string } }
+    | { text?: string; chat?: { id?: number | string; first_name?: string; username?: string } }
     | undefined;
   const chatId = message?.chat?.id !== undefined ? String(message.chat.id) : '';
   const rawText = (message?.text || '').trim();
@@ -60,25 +60,40 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
   const appUrl = (process.env.APP_URL || '').trim();
   const validUrl = /^https?:\/\//i.test(appUrl) ? appUrl : undefined;
   const firstName = message?.chat?.first_name;
+  const username = message?.chat?.username || '';
 
   let text = '';
   let buttonLabel = 'Open GROUPWARE';
+  let buttonUrl = validUrl;
 
   if (command === '/start') {
+    const linkCode = args[0]?.trim();
     const greeting = firstName?.trim() ? `Hi ${firstName.trim()}!` : 'Welcome to GROUPWARE Alerts!';
-    const base = [
-      greeting,
-      '',
-      'This bot sends you instant updates for:',
-      '- Upcoming class and task deadlines',
-      '- New assignments posted by your instructor',
-      '- Join request approvals and final marks',
-      '',
-      'Finish connecting inside GROUPWARE -> Settings -> Verify Connection.',
-    ].join('\n');
-    text = args[0]?.trim()
-      ? `${base}\n\nWe received your link request! Go back to GROUPWARE and tap Verify Connection.`
-      : base;
+    if (linkCode && validUrl) {
+      const returnUrl = new URL(validUrl);
+      returnUrl.searchParams.set('tg_chat_id', chatId);
+      if (username) returnUrl.searchParams.set('tg_user', username);
+      returnUrl.searchParams.set('tg_uid', linkCode);
+      buttonUrl = returnUrl.toString();
+      buttonLabel = 'Return to GROUPWARE (Complete Link)';
+      text = [
+        greeting,
+        '',
+        'You are connected to GROUPWARE Alerts!',
+        'Tap the button below to save your link automatically — no extra verification step needed.',
+      ].join('\n');
+    } else {
+      text = [
+        greeting,
+        '',
+        'This bot sends you instant updates for:',
+        '- Upcoming class and task deadlines',
+        '- New assignments posted by your instructor',
+        '- Join request approvals and final marks',
+        '',
+        'Open GROUPWARE from the button below to link your account in one tap.',
+      ].join('\n');
+    }
   } else if (command === '/help') {
     text = [
       'GROUPWARE Alerts — Help',
@@ -110,9 +125,9 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
     text,
     disable_web_page_preview: true,
   };
-  if (validUrl) {
+  if (buttonUrl) {
     payload.reply_markup = {
-      inline_keyboard: [[{ text: buttonLabel, url: validUrl }]],
+      inline_keyboard: [[{ text: buttonLabel, url: buttonUrl }]],
     };
   }
 
