@@ -17,6 +17,7 @@ const DeadlineItemSchema = z.object({
   courseName: z.string().min(1).max(120),
   taskTitle: z.string().min(1).max(140),
   dueDate: z.string().min(1).max(40),
+  targetMode: z.enum(['student', 'instructor']).optional(),
   appUrl: z.string().max(300).optional(),
   dedupeKey: z.string().min(1).max(160).optional(),
 });
@@ -76,8 +77,9 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
     seen.add(key);
 
     const targetUrl = (item.appUrl || process.env.APP_URL || '').trim();
+    const roleTag = item.targetMode === 'instructor' ? '[Instructor]' : '[Student]';
     const text = [
-      'GROUPWARE Deadline Reminder',
+      `${roleTag} GROUPWARE Deadline Reminder`,
       '',
       `Course: ${item.courseName.trim()}`,
       `Task: ${item.taskTitle.trim()}`,

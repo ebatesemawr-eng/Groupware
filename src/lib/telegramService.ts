@@ -14,6 +14,16 @@ export function shouldSendTelegramEvent(type: string): boolean {
   return TELEGRAM_NOTIFY_EVENT_TYPES.has(type.trim());
 }
 
+export function resolveTelegramRoleTag(input: {
+  targetMode?: 'student' | 'instructor';
+  type?: string;
+}): '[Instructor]' | '[Student]' {
+  if (input.targetMode === 'instructor') return '[Instructor]';
+  if (input.targetMode === 'student') return '[Student]';
+  const t = (input.type || '').trim();
+  return t === 'join_request' || t === 'final_submitted' ? '[Instructor]' : '[Student]';
+}
+
 export interface TelegramSendResult {
   ok: boolean;
   provider: TelegramProvider;
@@ -50,9 +60,11 @@ export function buildDeadlineTelegramMessage(input: {
   taskTitle: string;
   dueDate: string;
   appUrl?: string;
+  targetMode?: 'student' | 'instructor';
 }): string {
+  const roleTag = resolveTelegramRoleTag({ targetMode: input.targetMode, type: 'deadline_reminder' });
   const lines = [
-    `GROUPWARE Deadline Reminder`,
+    `${roleTag} GROUPWARE Deadline Reminder`,
     ``,
     `Course: ${input.courseName.trim()}`,
     `Task: ${input.taskTitle.trim()}`,

@@ -24,6 +24,7 @@ const ALLOWED_EVENTS = new Set([
 const SendEventSchema = z.object({
   chatId: z.string().min(1).max(64),
   type: z.string().min(1).max(64).optional(),
+  targetMode: z.enum(['student', 'instructor']).optional(),
   title: z.string().min(1).max(120),
   message: z.string().min(1).max(400),
   actorName: z.string().max(80).optional(),
@@ -57,7 +58,14 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
     return;
   }
 
-  const lines = [`GROUPWARE: ${parsed.data.title.trim()}`, '', parsed.data.message.trim()];
+  const inferredMode =
+    parsed.data.targetMode === 'instructor' ||
+    parsed.data.type === 'join_request' ||
+    parsed.data.type === 'final_submitted'
+      ? 'instructor'
+      : 'student';
+  const roleTag = inferredMode === 'instructor' ? '[Instructor]' : '[Student]';
+  const lines = [`${roleTag} GROUPWARE: ${parsed.data.title.trim()}`, '', parsed.data.message.trim()];
   if (parsed.data.actorName?.trim()) {
     lines.push('', `By: ${parsed.data.actorName.trim()}`);
   }
