@@ -69,12 +69,28 @@ export function buildDeadlineTelegramMessage(input: {
 
 export function buildTestTelegramMessage(displayName?: string): string {
   const who = displayName?.trim() ? `Hi ${displayName.trim()}, ` : '';
-  return `${who}Telegram deadline reminders are now active on your GROUPWARE account.`;
+  return `${who}Telegram deadline alerts are active on your GROUPWARE account.`;
+}
+
+export function buildWelcomeTelegramMessage(displayName?: string): string {
+  const who = displayName?.trim() ? `Hi ${displayName.trim()}!` : 'Welcome to GROUPWARE Alerts!';
+  return [
+    who,
+    '',
+    'This bot sends you instant updates for:',
+    '- Upcoming class and task deadlines',
+    '- New assignments posted by your instructor',
+    '- Join request approvals and final marks',
+    '',
+    'Finish connecting inside GROUPWARE -> Settings -> Verify Connection.',
+  ].join('\n');
 }
 
 export async function sendTelegramMessage(input: {
   chatId: string;
   text: string;
+  buttonLabel?: string;
+  buttonUrl?: string;
 }): Promise<TelegramSendResult> {
   const chatId = input.chatId.trim();
   const text = input.text.trim();
@@ -109,14 +125,22 @@ export async function sendTelegramMessage(input: {
   }
 
   try {
+    const body: Record<string, unknown> = {
+      chat_id: chatId,
+      text,
+      disable_web_page_preview: true,
+    };
+    const btnUrl = input.buttonUrl?.trim();
+    if (btnUrl && /^https?:\/\//i.test(btnUrl)) {
+      body.reply_markup = {
+        inline_keyboard: [[{ text: input.buttonLabel?.trim() || 'Open GROUPWARE', url: btnUrl }]],
+      };
+    }
+
     const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: chatId,
-        text,
-        disable_web_page_preview: true,
-      }),
+      body: JSON.stringify(body),
     });
     const data = (await res.json()) as {
       ok?: boolean;
