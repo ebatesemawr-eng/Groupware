@@ -16,6 +16,7 @@ import {
 import { useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '../context/AuthContext.tsx';
 import { Avatar } from './Avatar.tsx';
+import { AvatarPicker } from './AvatarPicker.tsx';
 
 interface SettingsViewProps {
   activeMode: 'instructor' | 'student';
@@ -72,7 +73,7 @@ export function SettingsView({
 
   useEffect(() => {
     setDisplayName(profile?.displayName || user?.displayName || '');
-    setPhotoURL(profile?.photoURL || user?.photoURL || '');
+    setPhotoURL(profile?.photoURL !== undefined ? profile.photoURL : user?.photoURL || '');
     setTeaches(profile?.teaches || '');
     setBio(profile?.bio || '');
     setStudentAdvice(profile?.studentAdvice || '');
@@ -111,7 +112,7 @@ export function SettingsView({
     try {
       await updateUserProfile({
         displayName: cleanName.slice(0, 80),
-        photoURL: photoURL.trim().slice(0, 500) || undefined,
+        photoURL: photoURL.trim().slice(0, 500),
       });
       setProfileSaved(true);
       onToast('Profile updated.');
@@ -386,7 +387,7 @@ export function SettingsView({
           <div className="flex items-center gap-4">
             <Avatar
               name={displayName || profile?.displayName || 'User'}
-              src={photoURL.trim() || user?.photoURL || undefined}
+              src={photoURL.trim() || undefined}
               size="lg"
             />
             <div className="min-w-0 flex-1">
@@ -406,7 +407,7 @@ export function SettingsView({
             </div>
           </div>
 
-          <div className="grid sm:grid-cols-2 gap-4 pt-2">
+          <div className="pt-2 space-y-4">
             <div>
               <label
                 htmlFor="settings-display-name"
@@ -423,32 +424,25 @@ export function SettingsView({
                   setProfileSaved(false);
                 }}
                 maxLength={80}
-                className={`w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none ${
+                className={`w-full sm:max-w-sm px-3 py-2 text-base sm:text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none ${
                   activeMode === 'instructor' ? 'focus:border-sky-500' : 'focus:border-emerald-500'
                 }`}
               />
             </div>
 
-            <div>
-              <label
-                htmlFor="settings-photo-url"
-                className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5"
-              >
-                Photo URL <span className="text-slate-400 font-normal">(optional)</span>
-              </label>
-              <input
-                id="settings-photo-url"
-                type="url"
+            <div className="pt-2 border-t border-slate-100 dark:border-[#202023]">
+              <p className="text-xs font-medium text-slate-600 dark:text-slate-400 mb-2.5">
+                Profile Avatar
+              </p>
+              <AvatarPicker
+                name={displayName || profile?.displayName || 'User'}
                 value={photoURL}
-                onChange={(e) => {
-                  setPhotoURL(e.target.value);
+                onChange={(next) => {
+                  setPhotoURL(next);
                   setProfileSaved(false);
                 }}
-                maxLength={500}
-                placeholder="https://..."
-                className={`w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none ${
-                  activeMode === 'instructor' ? 'focus:border-sky-500' : 'focus:border-emerald-500'
-                }`}
+                googlePhotoUrl={user?.providerData.find((p) => p.providerId === 'google.com')?.photoURL || null}
+                accent={activeMode === 'instructor' ? 'sky' : 'emerald'}
               />
             </div>
           </div>

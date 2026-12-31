@@ -415,7 +415,7 @@ export default function App() {
       userId: user.uid,
       displayName: profile.displayName || user.displayName || 'Student',
       email: user.email || profile.email || '',
-      avatarUrl: user.photoURL || '',
+      avatarUrl: profile?.photoURL !== undefined ? profile.photoURL : user.photoURL || '',
     })
       .then(async (res) => {
         if (res.roleApplied === 'instructor') {
@@ -911,7 +911,7 @@ export default function App() {
           workspaceId,
           userId: user.uid,
           displayName: profile?.displayName || user.displayName || (activeMode === 'instructor' ? 'Instructor' : 'Student'),
-          avatarUrl: user.photoURL || '',
+          avatarUrl: profile?.photoURL !== undefined ? profile.photoURL : user.photoURL || '',
           title: meta.title,
           courseCode: meta.courseCode,
           asInstructor: activeMode === 'instructor',
@@ -930,7 +930,7 @@ export default function App() {
       userId: user.uid,
       displayName: profile?.displayName || user.displayName || 'Student',
       email: user.email || profile?.email || '',
-      avatarUrl: user.photoURL || '',
+      avatarUrl: profile?.photoURL !== undefined ? profile.photoURL : user.photoURL || '',
     });
     if (res.roleApplied === 'instructor') {
       await refreshProfile();
@@ -982,7 +982,7 @@ export default function App() {
       workspace: activeWorkspace,
       proposerUid: user.uid,
       proposerName: profile?.displayName || user.displayName || 'Member',
-      proposerPhotoURL: user.photoURL || undefined,
+      proposerPhotoURL: (profile?.photoURL !== undefined ? profile.photoURL : user.photoURL) || undefined,
       isInstructor: false,
       studentCount: Math.max(1, studentCount),
       ...payload,
@@ -1308,7 +1308,7 @@ export default function App() {
               <div className="flex items-center gap-3 px-4 py-3.5 border-b border-slate-100 dark:border-[#202023]">
                 <Avatar
                   name={profile?.displayName || user.displayName || 'User'}
-                  src={user.photoURL || undefined}
+                  src={(profile?.photoURL !== undefined ? profile.photoURL : user.photoURL) || undefined}
                   size="sm"
                 />
                 <div className="min-w-0 flex-1">
@@ -1446,7 +1446,7 @@ export default function App() {
             <div className="relative shrink-0">
               <Avatar
                 name={profile?.displayName || user.displayName || 'User'}
-                src={user.photoURL || undefined}
+                src={(profile?.photoURL !== undefined ? profile.photoURL : user.photoURL) || undefined}
                 size="sm"
               />
               <span
@@ -1834,7 +1834,7 @@ export default function App() {
             <ClassesView
               currentUid={user.uid}
               displayName={profile?.displayName || user.displayName || 'User'}
-              avatarUrl={user.photoURL || ''}
+              avatarUrl={profile?.photoURL !== undefined ? profile.photoURL : user.photoURL || ''}
               isGlobalAdmin={isGlobalAdmin}
               isInstructorAccount={isInstructorAccount}
               activeMode={activeMode}
