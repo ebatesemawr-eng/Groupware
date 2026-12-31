@@ -99,8 +99,70 @@ async function getGoogleAccessToken(sa: ServiceAccount): Promise<string | null> 
 
 type FirestoreFields = Record<
   string,
-  { stringValue?: string; booleanValue?: boolean } | undefined
+  { stringValue?: string; booleanValue?: boolean; integerValue?: string } | undefined
 >;
+
+async function consumeLinkTokenAndLinkUser(
+  sa: ServiceAccount,
+  accessToken: string,
+  linkToken: string,
+  chatId: string,
+  username: string,
+): Promise<{ ok: boolean; displayName?: string; reason?: 'expired' | 'invalid' | 'error' }> {
+  const baseUrl = getFirestoreBaseUrl(sa.project_id);
+  const headers = {
+    Authorization: `Bearer ${accessToken}`,
+    'Content-Type': 'application/json',
+  };
+
+  const tokenUrl = `${baseUrl}/telegramLinkTokens/${encodeURIComponent(linkToken)}`;
+  const tokenRes = await fetch(tokenUrl, { headers: { Authorization: `Bearer ${accessToken}` } });
+  if (!tokenRes.ok) {
+    return { ok: false, reason: tokenRes.status === 404 ? 'invalid' : 'error' };
+  }
+
+  const tokenDoc = (await tokenRes.json()) as { fields?: FirestoreFields };
+  const uid = readString(tokenDoc.fields, 'uid');
+  const expiresAtRaw = tokenDoc.fields?.expiresAtMs?.integerValue;
+  const expiresAtMs = expiresAtRaw ? Number(expiresAtRaw) : 0;
+
+  // Delete token immediately so it is strictly one-time use
+  await fetch(tokenUrl, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${accessToken}` },
+  }).catch(() => {});
+
+  if (!uid) {
+    return { ok: false, reason: 'invalid' };
+  }
+  if (expiresAtMs && Date.now() > expiresAtMs) {
+    return { ok: false, reason: 'expired' };
+  }
+
+  const userUrl =
+    `${baseUrl}/users/${encodeURIComponent(uid)}` +
+    `?updateMask.fieldPaths=telegramChatId&updateMask.fieldPaths=telegramUsername&updateMask.fieldPaths=telegramDeadlinesEnabled`;
+  const patchRes = await fetch(userUrl, {
+    method: 'PATCH',
+    headers,
+    body: JSON.stringify({
+      fields: {
+        telegramChatId: { stringValue: chatId.slice(0, 64) },
+        telegramUsername: { stringValue: username.slice(0, 64) },
+        telegramDeadlinesEnabled: { booleanValue: true },
+      },
+    }),
+  });
+
+  if (!patchRes.ok) {
+    return { ok: false, reason: 'error' };
+  }
+  const userDoc = (await patchRes.json()) as { fields?: FirestoreFields };
+  return {
+    ok: true,
+    displayName: readString(userDoc.fields, 'displayName') || undefined,
+  };
+}
 
 function readString(fields: FirestoreFields | undefined, key: string): string {
   return fields?.[key]?.stringValue?.trim() || '';
@@ -310,19 +372,34 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
   if (command === '/start') {
     const linkCode = args[0]?.trim();
     const greeting = firstName?.trim() ? `Hi ${firstName.trim()}!` : 'Welcome to GROUPWARE Alerts!';
-    if (linkCode && validUrl) {
-      const returnUrl = new URL(validUrl);
-      returnUrl.searchParams.set('tg_chat_id', chatId);
-      if (username) returnUrl.searchParams.set('tg_user', username);
-      returnUrl.searchParams.set('tg_uid', linkCode);
-      buttonUrl = returnUrl.toString();
-      buttonLabel = 'Return to GROUPWARE (Complete Link)';
-      text = [
-        greeting,
-        '',
-        'You are connected to GROUPWARE Alerts!',
-        'Tap the button below to save your link automatically — no extra verification step needed.',
-      ].join('\n');
+    if (linkCode && sa && accessToken) {
+      const linked = await consumeLinkTokenAndLinkUser(sa, accessToken, linkCode, chatId, username);
+      if (linked.ok) {
+        buttonUrl = undefined;
+        text = [
+          `Connected! Welcome${linked.displayName ? `, ${linked.displayName}` : ''}!`,
+          '',
+          'Your Telegram is now linked to GROUPWARE.',
+          'You will automatically receive:',
+          '- Upcoming class and task deadlines',
+          '- New tasks posted by your instructor',
+          '- Join request approvals and final marks',
+          '',
+          'You can close Telegram and go back to GROUPWARE — it updates automatically.',
+        ].join('\n');
+      } else if (linked.reason === 'expired') {
+        text = [
+          'This link has expired (links stay valid for 10 minutes).',
+          '',
+          'Open GROUPWARE -> Profile Menu -> Telegram Alerts to start a fresh link.',
+        ].join('\n');
+      } else {
+        text = [
+          'This link is invalid or was already used.',
+          '',
+          'Open GROUPWARE -> Profile Menu -> Telegram Alerts to connect.',
+        ].join('\n');
+      }
     } else if (linkedUser) {
       buttonUrl = settingsUrl;
       buttonLabel = 'Open Settings';

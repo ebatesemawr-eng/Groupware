@@ -14,7 +14,7 @@ import {
   verifyPasswordResetCode,
   type User,
 } from 'firebase/auth';
-import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { doc, getDoc, onSnapshot, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { auth, db, GLOBAL_ADMIN_EMAIL, googleProvider } from '../lib/firebase.ts';
 import { handleFirestoreError, OperationType } from '../lib/firestoreErrors.ts';
@@ -213,6 +213,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     return unsubscribe;
   }, []);
+
+  // Keep profile synced live so Telegram linking flips to Connected automatically
+  useEffect(() => {
+    if (!user || !user.emailVerified) return;
+    const unsub = onSnapshot(
+      doc(db, 'users', user.uid),
+      (snap) => {
+        if (snap.exists()) {
+          setProfile(snap.data() as UserProfile);
+        }
+      },
+      () => {
+        // Non-blocking live sync fallback
+      },
+    );
+    return () => unsub();
+  }, [user?.uid, user?.emailVerified]);
 
   const clearAuthError = () => setAuthError(null);
 

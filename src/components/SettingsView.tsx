@@ -162,50 +162,35 @@ export function SettingsView({
     }
   };
 
-  const handleVerifyTelegramLink = async () => {
-    const linkCode = user?.uid || '';
-    if (!linkCode) return;
+  const handleConnectTelegram = async () => {
+    if (!user) return;
     setTelegramError(null);
     setTelegramFeedback(null);
     setCheckingTelegramLink(true);
     try {
-      const res = await fetch('/api/telegram/check-link', {
+      const idToken = await user.getIdToken();
+      const res = await fetch('/api/telegram/create-link', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ linkCode }),
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          'Content-Type': 'application/json',
+        },
       });
       const data = (await res.json()) as {
         ok?: boolean;
-        provider?: string;
-        linked?: boolean;
-        chatId?: string;
-        username?: string;
+        deepLink?: string;
+        botUsername?: string;
         error?: string;
       };
-      if (!res.ok || !data.ok) {
-        setTelegramError(data.error || 'Unable to verify Telegram connection.');
+      if (!res.ok || !data.ok || !data.deepLink) {
+        setTelegramError(data.error || 'Unable to start Telegram connection.');
         return;
       }
-      if (!data.linked || !data.chatId) {
-        setTelegramError('No /start message found yet. Open the bot link, tap Start, then try again.');
-        return;
-      }
-      await updateUserProfile({
-        telegramChatId: data.chatId,
-        telegramUsername: data.username || '',
-        telegramDeadlinesEnabled: true,
-      });
-      setTelegramChatId(data.chatId);
-      setTelegramUsername(data.username || '');
-      setTelegramDeadlinesEnabled(true);
-      const msg =
-        data.provider === 'mock'
-          ? 'Telegram connected in mock mode (add TELEGRAM_BOT_TOKEN & TELEGRAM_BOT_USERNAME for live delivery).'
-          : `Connected to Telegram${data.username ? ` (@${data.username})` : ''}!`;
-      setTelegramFeedback(msg);
-      onToast(msg);
+      if (data.botUsername) setTelegramBotUsername(data.botUsername);
+      window.open(data.deepLink, '_blank', 'noopener,noreferrer');
+      setTelegramFeedback('Tap Start in Telegram — this card will switch to Connected automatically.');
     } catch {
-      setTelegramError('Unable to reach the Telegram server endpoint.');
+      setTelegramError('Unable to reach the Telegram linking service.');
     } finally {
       setCheckingTelegramLink(false);
     }
@@ -646,44 +631,22 @@ export function SettingsView({
 
         {!telegramChatId ? (
           <div className="rounded-xl border border-slate-100 dark:border-[#202023] bg-slate-50/70 dark:bg-[#0a0a0b] p-4 space-y-3">
-            <ol className="text-xs text-slate-600 dark:text-slate-300 space-y-1.5 list-decimal list-inside">
-              <li>
-                Open the GROUPWARE bot in Telegram
-                {telegramBotUsername ? (
-                  <>
-                    {' '}(<span className="font-mono">@{telegramBotUsername}</span>)
-                  </>
-                ) : null}{' '}
-                and tap <strong>Start</strong>.
-              </li>
-              <li>Come back here and click <strong>Verify Connection</strong>.</li>
-            </ol>
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              Tap <strong>Connect Telegram</strong> and press <strong>Start</strong> in Telegram. This page updates to <strong>Connected</strong> automatically.
+            </p>
             <div className="flex flex-wrap items-center gap-2">
-              {telegramBotUsername && user?.uid ? (
-                <a
-                  href={`https://t.me/${telegramBotUsername}?start=${encodeURIComponent(user.uid)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg text-slate-950 transition-colors ${
-                    activeMode === 'instructor'
-                      ? 'bg-sky-500 hover:bg-sky-400'
-                      : 'bg-emerald-500 hover:bg-emerald-400'
-                  }`}
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  Connect Telegram
-                </a>
-              ) : null}
               <button
                 type="button"
-                onClick={() => void handleVerifyTelegramLink()}
+                onClick={() => void handleConnectTelegram()}
                 disabled={checkingTelegramLink}
-                className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#1c1c1f] disabled:opacity-60 transition-colors cursor-pointer ${
-                  activeMode === 'instructor' ? 'hover:border-sky-500/50' : 'hover:border-emerald-500/50'
+                className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg text-slate-950 disabled:opacity-60 transition-colors cursor-pointer ${
+                  activeMode === 'instructor'
+                    ? 'bg-sky-500 hover:bg-sky-400'
+                    : 'bg-emerald-500 hover:bg-emerald-400'
                 }`}
               >
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                {checkingTelegramLink ? 'Checking...' : 'Verify Connection'}
+                <ExternalLink className="w-3.5 h-3.5" />
+                {checkingTelegramLink ? 'Opening...' : 'Connect Telegram'}
               </button>
             </div>
           </div>
