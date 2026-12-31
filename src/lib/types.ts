@@ -41,6 +41,7 @@ export type AuditAction =
   | 'proposal_rejected'
   | 'element_initialized'
   | 'rubric_updated'
+  | 'grades_published'
   | 'member_joined';
 
 export interface UserProfile {
@@ -280,6 +281,7 @@ export interface AssessedMemberResult extends AssessmentMemberInput {
 
 export interface AssessmentReport {
   maxMarks: number;
+  teamScore?: number;
   equityCurve: EquityCurve;
   weights: RubricWeights;
   totalActivityEvents: number;

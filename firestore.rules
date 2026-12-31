@@ -776,7 +776,7 @@ service cloud.firestore {
         data.action in [
           'proposal_created', 'vote_approve', 'vote_reject',
           'proposal_committed', 'proposal_rejected', 'element_initialized',
-          'rubric_updated', 'member_joined'
+          'rubric_updated', 'grades_published', 'member_joined'
         ] &&
         data.targetType in ['proposal', 'element', 'workspace', 'member'] &&
         isValidId(data.targetId) &&
@@ -1495,6 +1495,8 @@ service cloud.firestore {
           (
             isAdmin() ||
             (isWorkspaceInstructorRole(workspaceId) &&
+              (!('instructorFinalMark' in incoming().diff(existing()).affectedKeys()) ||
+                incoming().instructorFinalMark <= get(workspacePath(workspaceId)).data.maxMarks) &&
               (!('gradedAt' in incoming().diff(existing()).affectedKeys()) || incoming().gradedAt == request.time) &&
               (!('gradedBy' in incoming().diff(existing()).affectedKeys()) || incoming().gradedBy == request.auth.uid) &&
               incoming().diff(existing()).affectedKeys().hasOnly([
@@ -1506,6 +1508,9 @@ service cloud.firestore {
               memberId == request.auth.uid &&
               incoming().proposalsCreated >= existing().proposalsCreated &&
               incoming().proposalsCreated <= existing().proposalsCreated + 1 &&
+              (incoming().proposalsCreated == existing().proposalsCreated ||
+                getAfter(workspacePath(workspaceId)).data.proposalCount ==
+                  get(workspacePath(workspaceId)).data.proposalCount + 1) &&
               incoming().reviewsCast >= existing().reviewsCast &&
               incoming().reviewsCast <= existing().reviewsCast + 1 &&
               incoming().diff(existing()).affectedKeys().hasOnly([
@@ -1516,6 +1521,9 @@ service cloud.firestore {
               memberId != request.auth.uid &&
               incoming().proposalsCommitted >= existing().proposalsCommitted &&
               incoming().proposalsCommitted <= existing().proposalsCommitted + 1 &&
+              (incoming().proposalsCommitted == existing().proposalsCommitted ||
+                getAfter(workspacePath(workspaceId)).data.committedCount ==
+                  get(workspacePath(workspaceId)).data.committedCount + 1) &&
               incoming().proposalsRejected >= existing().proposalsRejected &&
               incoming().proposalsRejected <= existing().proposalsRejected + 1 &&
               incoming().weightedImpact >= existing().weightedImpact &&

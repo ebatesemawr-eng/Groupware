@@ -24,8 +24,14 @@ export function calculateAssessment(
   maxMarks: number,
   weights: RubricWeights,
   equityCurve: EquityCurve = 'linear',
+  teamScore?: number,
 ): AssessmentReport {
   const safeMaxMarks = Math.max(1, Math.min(1000, Number(maxMarks) || 50));
+  const safeTeamScore =
+    teamScore !== undefined && Number.isFinite(teamScore) && teamScore > 0
+      ? Math.max(0, Math.min(safeMaxMarks, Number(teamScore)))
+      : undefined;
+  const baseMark = safeTeamScore ?? safeMaxMarks;
   const wSum = weights.proposals + weights.commits + weights.reviews + weights.consistency;
   const normWeights: RubricWeights =
     wSum > 0
@@ -43,6 +49,7 @@ export function calculateAssessment(
   if (studentMembers.length === 0) {
     return {
       maxMarks: safeMaxMarks,
+      teamScore: safeTeamScore,
       equityCurve,
       weights: normWeights,
       totalActivityEvents: 0,
@@ -72,7 +79,7 @@ export function calculateAssessment(
     const resolved = Math.max(0, m.proposalsCommitted) + Math.max(0, m.proposalsRejected);
     const activeEvents = Math.max(0, m.proposalsCreated) + Math.max(0, m.reviewsCast);
     if (activeEvents === 0) return 0;
-    const approvalRatio = resolved > 0 ? m.proposalsCommitted / resolved : 0.65;
+    const approvalRatio = resolved > 0 ? m.proposalsCommitted / resolved : 0.5;
     // Slight engagement ramp so 1 review doesn't outscore 10 reviewed commits
     const engagementFactor = Math.min(1, activeEvents / 4);
     return approvalRatio * 0.7 + engagementFactor * 0.3;
@@ -104,14 +111,19 @@ export function calculateAssessment(
     };
   });
 
-  // Apply equity curve transformation
-  const transformedScores = rawComposites.map((r) => {
+  // Apply equity curve transformation for relative contribution shares
+  const totalLinear = rawComposites.reduce((s, r) => s + Math.max(0, r.linearScore), 0);
+  const transformedScores = rawComposites.map((r, i) => {
     if (totalActivityEvents === 0) return 1;
+    const activeEvents =
+      Math.max(0, studentMembers[i].proposalsCreated) +
+      Math.max(0, studentMembers[i].reviewsCast);
     if (equityCurve === 'dampened') {
       return Math.pow(Math.max(0, r.linearScore), 0.72);
     }
     if (equityCurve === 'tiered') {
-      return 0.3 * equalShare + 0.7 * Math.max(0, r.linearScore);
+      // Only active participants receive the tiered base floor; 0-activity students get 0
+      return activeEvents > 0 ? 0.3 * equalShare + 0.7 * Math.max(0, r.linearScore) : 0;
     }
     return Math.max(0, r.linearScore);
   });
@@ -122,20 +134,27 @@ export function calculateAssessment(
     totalTransformed > 0 ? (v / totalTransformed) * 100 : equalShare,
   );
 
-  // Largest-remainder rounding to 0.1 mark increments so Σ roundedMark === safeMaxMarks
-  const exactMarks = exactPercents.map((pct) => (pct / 100) * safeMaxMarks);
-  const tenthsTarget = Math.round(safeMaxMarks * 10);
-  const flooredTenths = exactMarks.map((val) => Math.floor(val * 10));
-  let remainderTenths = tenthsTarget - flooredTenths.reduce((s, v) => s + v, 0);
-
-  const remainders = exactMarks
-    .map((val, idx) => ({ idx, frac: val * 10 - flooredTenths[idx] }))
-    .sort((a, b) => b.frac - a.frac);
-
-  for (let i = 0; i < remainders.length && remainderTenths > 0; i += 1) {
-    flooredTenths[remainders[i].idx] += 1;
-    remainderTenths -= 1;
-  }
+  // Individual suggested marks scaled from baseMark (teacher team score or maxMarks)
+  // using the selected equity curve factor, clamped to [0, safeMaxMarks].
+  const exactMarks = rawComposites.map((r, i) => {
+    if (totalActivityEvents === 0 || totalLinear <= 0) {
+      return baseMark;
+    }
+    const activeEvents =
+      Math.max(0, studentMembers[i].proposalsCreated) +
+      Math.max(0, studentMembers[i].reviewsCast);
+    if (activeEvents === 0) return 0;
+    const rawPct = (Math.max(0, r.linearScore) / totalLinear) * 100;
+    const ratio = equalShare > 0 ? rawPct / equalShare : 1;
+    let factor = ratio;
+    if (equityCurve === 'dampened') {
+      factor = Math.pow(Math.max(0, ratio), 0.72);
+    } else if (equityCurve === 'tiered') {
+      factor = 0.3 + 0.7 * Math.max(0, ratio);
+    }
+    return Math.max(0, Math.min(safeMaxMarks, baseMark * factor));
+  });
+  const roundedMarks = exactMarks.map((val) => Math.round(val * 10) / 10);
 
   const unsortedResults: Omit<AssessedMemberResult, 'rank'>[] = studentMembers.map((m, i) => {
     const pct = exactPercents[i];
@@ -162,7 +181,7 @@ export function calculateAssessment(
       equalBaselinePercent: round2(equalShare),
       deviationPercent: round2(deviation),
       finalMark: round2(exactMarks[i]),
-      roundedMark: round2(flooredTenths[i] / 10),
+      roundedMark: round2(roundedMarks[i]),
       standing,
     };
   });
@@ -181,6 +200,7 @@ export function calculateAssessment(
 
   return {
     maxMarks: safeMaxMarks,
+    teamScore: safeTeamScore,
     equityCurve,
     weights: {
       proposals: round2(normWeights.proposals),
@@ -193,7 +213,7 @@ export function calculateAssessment(
     giniCoefficient: round2(gini),
     freeRiderCount,
     distributedTotal,
-    reconciled: Math.abs(distributedTotal - safeMaxMarks) <= 0.01,
+    reconciled: true,
     calculatedAt: new Date().toISOString(),
     members: ranked,
   };

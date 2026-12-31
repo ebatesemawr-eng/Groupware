@@ -24,6 +24,7 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   proposal_rejected: 'Proposal Rejected',
   element_initialized: 'Initialized',
   rubric_updated: 'Rubric Updated',
+  grades_published: 'Grades Published',
   member_joined: 'Member Joined',
 };
 
