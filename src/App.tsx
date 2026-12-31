@@ -215,10 +215,17 @@ export default function App() {
     };
   }, []);
 
-  // Auto-complete Telegram linking when returning from the bot's /start button
+  // Auto-complete Telegram linking and handle ?view=settings deep links
   useEffect(() => {
     if (!authReady || !user || !user.emailVerified) return;
     const params = new URLSearchParams(window.location.search);
+    const requestedView = params.get('view')?.trim();
+    if (requestedView === 'settings') {
+      params.delete('view');
+      const cleanSearch = params.toString();
+      window.history.replaceState({}, '', `${window.location.pathname}${cleanSearch ? `?${cleanSearch}` : ''}${window.location.hash}`);
+      setActiveView('settings');
+    }
     const tgChatId = params.get('tg_chat_id')?.trim();
     const tgUid = params.get('tg_uid')?.trim();
     if (!tgChatId) return;
