@@ -43,6 +43,10 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
   }
 
   const cronSecret = process.env.TELEGRAM_CRON_SECRET?.trim() || process.env.SMS_CRON_SECRET?.trim();
+  if (!cronSecret && process.env.NODE_ENV === 'production') {
+    res.status(503).json({ ok: false, error: 'Telegram reminder secret is not configured.' });
+    return;
+  }
   if (cronSecret) {
     const rawAuth = req.headers?.authorization;
     const authHeader = Array.isArray(rawAuth) ? rawAuth[0] : rawAuth || '';

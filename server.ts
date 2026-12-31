@@ -42,6 +42,7 @@ const AssessmentRequestSchema = z.object({
     consistency: z.number().min(0).max(100),
   }),
   equityCurve: z.enum(['linear', 'dampened', 'tiered']).default('linear'),
+  teamScore: z.number().min(0).max(1000).optional(),
 });
 
 const AuditEventSchema = z.object({
@@ -71,6 +72,7 @@ const ExportCsvSchema = z.object({
     consistency: z.number().min(0).max(100),
   }),
   equityCurve: z.enum(['linear', 'dampened', 'tiered']).default('linear'),
+  teamScore: z.number().min(0).max(1000).optional(),
 });
 
 function sha256Hex(payload: string): string {
@@ -169,6 +171,10 @@ import {
 
 app.post('/api/telegram/webhook', async (req, res) => {
   const webhookSecret = process.env.TELEGRAM_WEBHOOK_SECRET?.trim();
+  if (!webhookSecret && process.env.NODE_ENV === 'production') {
+    res.status(503).json({ ok: false, error: 'Telegram webhook secret is not configured.' });
+    return;
+  }
   if (webhookSecret) {
     const incomingSecret = req.headers['x-telegram-bot-api-secret-token'];
     if (incomingSecret !== webhookSecret) {
@@ -356,6 +362,10 @@ const TelegramBatchRequestSchema = z.object({
 
 app.post('/api/telegram/send-deadline-reminders', async (req, res) => {
   const cronSecret = process.env.TELEGRAM_CRON_SECRET?.trim() || process.env.SMS_CRON_SECRET?.trim();
+  if (!cronSecret && process.env.NODE_ENV === 'production') {
+    res.status(503).json({ ok: false, error: 'Telegram reminder secret is not configured.' });
+    return;
+  }
   if (cronSecret) {
     const authHeader = req.headers.authorization || '';
     if (authHeader !== `Bearer ${cronSecret}`) {
@@ -443,6 +453,10 @@ app.post('/api/sms/send-test', async (req, res) => {
 
 app.post('/api/sms/send-deadline-reminders', async (req, res) => {
   const cronSecret = process.env.SMS_CRON_SECRET?.trim();
+  if (!cronSecret && process.env.NODE_ENV === 'production') {
+    res.status(503).json({ ok: false, error: 'SMS reminder secret is not configured.' });
+    return;
+  }
   if (cronSecret) {
     const authHeader = req.headers.authorization || '';
     if (authHeader !== `Bearer ${cronSecret}`) {
@@ -558,8 +572,8 @@ app.post('/api/assessment/calculate', (req, res) => {
     res.status(400).json({ error: 'Invalid assessment payload', details: parsed.error.flatten() });
     return;
   }
-  const { members, maxMarks, weights, equityCurve } = parsed.data;
-  const report = calculateAssessment(members, maxMarks, weights, equityCurve);
+  const { members, maxMarks, weights, equityCurve, teamScore } = parsed.data;
+  const report = calculateAssessment(members, maxMarks, weights, equityCurve, teamScore);
   res.json(report);
 });
 
@@ -615,8 +629,8 @@ app.post('/api/export/csv', (req, res) => {
     res.status(400).json({ error: 'Invalid export request', details: parsed.error.flatten() });
     return;
   }
-  const { workspaceTitle, courseCode, members, maxMarks, weights, equityCurve } = parsed.data;
-  const report = calculateAssessment(members, maxMarks, weights, equityCurve);
+  const { workspaceTitle, courseCode, members, maxMarks, weights, equityCurve, teamScore } = parsed.data;
+  const report = calculateAssessment(members, maxMarks, weights, equityCurve, teamScore);
 
   const header = [
     'Rank',
