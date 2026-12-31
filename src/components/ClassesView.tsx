@@ -38,6 +38,7 @@ import {
   executeAutoAssign,
   joinClassTeamTransactional,
   leaveClass,
+  leaveClassTeamTransactional,
   rejectClassJoinRequest,
   toggleTeamLock,
   updateClassAiAutoApproval,
@@ -620,6 +621,24 @@ export function ClassesView({
       onToast(`Joined ${res.teamName}.`);
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Unable to join team.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleLeaveTeam = async (team: ClassTeam) => {
+    if (!activeClass) return;
+    setBusy(true);
+    try {
+      await leaveClassTeamTransactional({
+        classId: activeClass.id,
+        teamId: team.id,
+        userId: currentUid,
+      });
+      await onWorkspaceSynced?.();
+      onToast(`Left ${team.teamName}.`);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Unable to leave team.');
     } finally {
       setBusy(false);
     }
@@ -1345,6 +1364,17 @@ export function ClassesView({
                           className="ml-auto inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap"
                         >
                           Join Team
+                        </button>
+                      )}
+
+                      {isMember && !team.isLocked && !isClassInstructor && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleLeaveTeam(team)}
+                          className="ml-auto inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-rose-500/40 bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-500/20 disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          Leave Team
                         </button>
                       )}
 

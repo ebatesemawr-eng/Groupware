@@ -960,6 +960,77 @@ export async function toggleTeamLock(classId: string, teamId: string, isLocked: 
   }
 }
 
+export async function leaveClassTeamTransactional(input: {
+  classId: string;
+  teamId: string;
+  userId: string;
+}): Promise<void> {
+  const classRef = doc(db, 'classes', input.classId);
+  const enrollmentRef = doc(db, 'classes', input.classId, 'enrollments', input.userId);
+  const teamRef = doc(db, 'classes', input.classId, 'teams', input.teamId);
+  const memberRef = doc(db, 'classes', input.classId, 'teams', input.teamId, 'members', input.userId);
+
+  try {
+    await runTransaction(db, async (tx) => {
+      const classSnap = await tx.get(classRef);
+      if (!classSnap.exists()) throw new Error('Class does not exist.');
+
+      const teamSnap = await tx.get(teamRef);
+      if (!teamSnap.exists()) throw new Error('Team does not exist.');
+      const team = teamSnap.data() as ClassTeam;
+
+      if (team.isLocked) {
+        throw new Error('This team is locked by the instructor. You cannot leave a locked team.');
+      }
+
+      const memberSnap = await tx.get(memberRef);
+      if (!memberSnap.exists()) {
+        throw new Error('You are not a member of this team.');
+      }
+
+      const allMembersSnap = await getDocs(collection(db, `classes/${input.classId}/teams/${input.teamId}/members`));
+      const currentMemberCount = allMembersSnap.size;
+      const minRequired = team.minMembers || 2;
+
+      if (currentMemberCount <= minRequired) {
+        const teamsSnap = await getDocs(collection(db, `classes/${input.classId}/teams`));
+        const otherTeams = teamsSnap.docs
+          .map((d) => d.data() as ClassTeam)
+          .filter((t) => t.id !== input.teamId && !t.isLocked);
+
+        const hasAvailableGroup = otherTeams.some((t) => {
+          if (t.maxMembers === null || t.maxMembers === undefined) return true;
+          return t.memberCount < t.maxMembers;
+        });
+
+        if (!hasAvailableGroup) {
+          throw new Error(
+            `Cannot leave this team because it has reached the minimum required size (${minRequired} members) and no other open teams exist with available capacity.`
+          );
+        }
+      }
+
+      tx.delete(memberRef);
+      tx.update(teamRef, {
+        memberCount: Math.max(0, team.memberCount - 1),
+        updatedAt: serverTimestamp(),
+      });
+      tx.update(enrollmentRef, {
+        teamId: '',
+        teamName: '',
+      });
+    });
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      /locked|minimum|not a member|exist|capacity|exist|does not exist/i.test(error.message)
+    ) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.WRITE, `classes/${input.classId}/teams/${input.teamId}`);
+  }
+}
+
 export async function executeAutoAssign(input: {
   classRecord: ClassRecord;
   instructorUid: string;

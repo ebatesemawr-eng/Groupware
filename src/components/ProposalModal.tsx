@@ -86,7 +86,6 @@ export function ProposalModal({
     const candidate = defaultTaskId || activeElement?.taskId || '';
     if (candidate && tasks.some((t) => t.id === candidate)) return candidate;
     if (changeType === 'create' && tasks.length === 1) return tasks[0].id;
-    if (changeType === 'modify' && tasks.length > 0 && !activeElement?.taskId) return 'general';
     return '';
   })();
 
@@ -105,10 +104,9 @@ export function ProposalModal({
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const selectedTask =
-    selectedTaskId && selectedTaskId !== 'general'
-      ? tasks.find((t) => t.id === selectedTaskId) || null
-      : null;
+  const selectedTask = selectedTaskId
+    ? tasks.find((t) => t.id === selectedTaskId) || null
+    : null;
 
   const handleFilesSelected = async (e: ChangeEvent<HTMLInputElement>) => {
     setError(null);
@@ -296,7 +294,6 @@ export function ProposalModal({
                     {t.title} · {t.maxMarks} marks{t.dueDate ? ` · Due ${t.dueDate}` : ''}
                   </option>
                 ))}
-                <option value="general">General workspace deliverable (no specific task)</option>
               </select>
               {selectedTask && (
                 <div className="text-xs text-slate-600 dark:text-slate-400 pt-1 space-y-0.5">
