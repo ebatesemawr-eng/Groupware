@@ -712,19 +712,6 @@ export function SettingsView({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => void handleSendTestTelegram()}
-                disabled={sendingTestTelegram}
-                className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg text-slate-950 disabled:opacity-60 transition-colors cursor-pointer ${
-                  activeMode === 'instructor'
-                    ? 'bg-sky-500 hover:bg-sky-400'
-                    : 'bg-emerald-500 hover:bg-emerald-400'
-                }`}
-              >
-                <Send className="w-3.5 h-3.5" />
-                {sendingTestTelegram ? 'Sending...' : 'Send Test Alert'}
-              </button>
-              <button
-                type="button"
                 onClick={() => void handleDisconnectTelegram()}
                 disabled={savingTelegram}
                 className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#1c1c1f] disabled:opacity-60 transition-colors cursor-pointer ${
