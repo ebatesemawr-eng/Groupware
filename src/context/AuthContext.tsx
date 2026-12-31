@@ -37,8 +37,6 @@ interface AuthContextValue {
     bio?: string;
     teaches?: string;
     studentAdvice?: string;
-    phoneNumber?: string;
-    smsDeadlinesEnabled?: boolean;
     telegramChatId?: string;
     telegramUsername?: string;
     telegramDeadlinesEnabled?: boolean;
@@ -551,8 +549,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     bio?: string;
     teaches?: string;
     studentAdvice?: string;
-    phoneNumber?: string;
-    smsDeadlinesEnabled?: boolean;
     telegramChatId?: string;
     telegramUsername?: string;
     telegramDeadlinesEnabled?: boolean;
@@ -586,8 +582,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
     if (fields.displayName !== undefined) payload.displayName = fields.displayName.trim().slice(0, 80);
     if (fields.photoURL !== undefined) payload.photoURL = fields.photoURL.trim().slice(0, 500);
-    if (fields.phoneNumber !== undefined) payload.phoneNumber = fields.phoneNumber.trim().slice(0, 24);
-    if (fields.smsDeadlinesEnabled !== undefined) payload.smsDeadlinesEnabled = Boolean(fields.smsDeadlinesEnabled);
     if (fields.telegramChatId !== undefined) payload.telegramChatId = fields.telegramChatId.trim().slice(0, 64);
     if (fields.telegramUsername !== undefined) payload.telegramUsername = fields.telegramUsername.trim().slice(0, 64);
     if (fields.telegramDeadlinesEnabled !== undefined) payload.telegramDeadlinesEnabled = Boolean(fields.telegramDeadlinesEnabled);
@@ -633,8 +627,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       : {
           ...(fields.displayName !== undefined ? { displayName: fields.displayName } : {}),
           ...(fields.photoURL !== undefined ? { photoURL: fields.photoURL } : {}),
-          ...(fields.phoneNumber !== undefined ? { phoneNumber: fields.phoneNumber } : {}),
-          ...(fields.smsDeadlinesEnabled !== undefined ? { smsDeadlinesEnabled: fields.smsDeadlinesEnabled } : {}),
           ...(fields.telegramChatId !== undefined ? { telegramChatId: fields.telegramChatId } : {}),
           ...(fields.telegramUsername !== undefined ? { telegramUsername: fields.telegramUsername } : {}),
           ...(fields.telegramDeadlinesEnabled !== undefined ? { telegramDeadlinesEnabled: fields.telegramDeadlinesEnabled } : {}),
