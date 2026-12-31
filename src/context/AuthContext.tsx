@@ -36,6 +36,11 @@ interface AuthContextValue {
     bio?: string;
     teaches?: string;
     studentAdvice?: string;
+    phoneNumber?: string;
+    smsDeadlinesEnabled?: boolean;
+    telegramChatId?: string;
+    telegramUsername?: string;
+    telegramDeadlinesEnabled?: boolean;
   }) => Promise<void>;
   refreshProfile: () => Promise<void>;
   signInWithGoogle: () => Promise<void>;
@@ -391,6 +396,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     bio?: string;
     teaches?: string;
     studentAdvice?: string;
+    phoneNumber?: string;
+    smsDeadlinesEnabled?: boolean;
+    telegramChatId?: string;
+    telegramUsername?: string;
+    telegramDeadlinesEnabled?: boolean;
   }) => {
     const activeUser = auth.currentUser;
     if (!activeUser || !activeUser.emailVerified) return;
@@ -421,6 +431,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
     if (fields.displayName !== undefined) payload.displayName = fields.displayName.trim().slice(0, 80);
     if (fields.photoURL !== undefined) payload.photoURL = fields.photoURL.trim().slice(0, 500);
+    if (fields.phoneNumber !== undefined) payload.phoneNumber = fields.phoneNumber.trim().slice(0, 24);
+    if (fields.smsDeadlinesEnabled !== undefined) payload.smsDeadlinesEnabled = Boolean(fields.smsDeadlinesEnabled);
+    if (fields.telegramChatId !== undefined) payload.telegramChatId = fields.telegramChatId.trim().slice(0, 64);
+    if (fields.telegramUsername !== undefined) payload.telegramUsername = fields.telegramUsername.trim().slice(0, 64);
+    if (fields.telegramDeadlinesEnabled !== undefined) payload.telegramDeadlinesEnabled = Boolean(fields.telegramDeadlinesEnabled);
     if (isInstructor) {
       if (fields.bio !== undefined) payload.bio = fields.bio.trim().slice(0, 1000);
       if (fields.teaches !== undefined) payload.teaches = fields.teaches.trim().slice(0, 300);
@@ -461,6 +476,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       : {
           ...(fields.displayName !== undefined ? { displayName: fields.displayName } : {}),
           ...(fields.photoURL !== undefined ? { photoURL: fields.photoURL } : {}),
+          ...(fields.phoneNumber !== undefined ? { phoneNumber: fields.phoneNumber } : {}),
+          ...(fields.smsDeadlinesEnabled !== undefined ? { smsDeadlinesEnabled: fields.smsDeadlinesEnabled } : {}),
+          ...(fields.telegramChatId !== undefined ? { telegramChatId: fields.telegramChatId } : {}),
+          ...(fields.telegramUsername !== undefined ? { telegramUsername: fields.telegramUsername } : {}),
+          ...(fields.telegramDeadlinesEnabled !== undefined ? { telegramDeadlinesEnabled: fields.telegramDeadlinesEnabled } : {}),
         };
     setProfile((prev) => (prev ? { ...prev, ...appliedFields } : prev));
   };
