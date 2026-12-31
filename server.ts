@@ -152,12 +152,6 @@ app.post('/api/captcha/verify', async (req, res) => {
 
 import { evaluateDeliverableWithGemini, verifyRosterMatchesWithGemini } from './src/lib/geminiEval.ts';
 import {
-  buildDeadlineSmsMessage,
-  buildTestSmsMessage,
-  normalizePhoneNumber,
-  sendSmsMessage,
-} from './src/lib/smsService.ts';
-import {
   buildDeadlineTelegramMessage,
   buildTestTelegramMessage,
   buildWelcomeTelegramMessage,
@@ -248,7 +242,7 @@ app.post('/api/telegram/webhook', async (req, res) => {
   } else if (command === '/settings') {
     await sendTelegramMessage({
       chatId,
-      text: 'Manage your Telegram alerts, SMS fallback, and profile inside GROUPWARE Settings.',
+      text: 'Manage your Telegram alerts and profile inside GROUPWARE Settings.',
       buttonLabel: 'Open Settings',
       buttonUrl: validUrl,
     });
@@ -361,7 +355,7 @@ const TelegramBatchRequestSchema = z.object({
 });
 
 app.post('/api/telegram/send-deadline-reminders', async (req, res) => {
-  const cronSecret = process.env.TELEGRAM_CRON_SECRET?.trim() || process.env.SMS_CRON_SECRET?.trim();
+  const cronSecret = process.env.TELEGRAM_CRON_SECRET?.trim();
   if (!cronSecret && process.env.NODE_ENV === 'production') {
     res.status(503).json({ ok: false, error: 'Telegram reminder secret is not configured.' });
     return;
@@ -408,95 +402,6 @@ app.post('/api/telegram/send-deadline-reminders', async (req, res) => {
       buttonLabel: 'Open Workspace',
       buttonUrl: /^https?:\/\//i.test(targetUrl) ? targetUrl : undefined,
     });
-    if (sendRes.ok) sent += 1;
-    else failed += 1;
-    results.push(sendRes);
-  }
-
-  res.json({ ok: failed === 0, sent, failed, skipped, results });
-});
-
-const SmsTestRequestSchema = z.object({
-  phoneNumber: z.string().min(7).max(24),
-  displayName: z.string().max(80).optional(),
-});
-
-const SmsDeadlineItemSchema = z.object({
-  phoneNumber: z.string().min(7).max(24),
-  courseName: z.string().min(1).max(120),
-  taskTitle: z.string().min(1).max(140),
-  dueDate: z.string().min(1).max(40),
-  dedupeKey: z.string().min(1).max(160).optional(),
-});
-
-const SmsBatchRequestSchema = z.object({
-  reminders: z.array(SmsDeadlineItemSchema).min(1).max(100),
-});
-
-app.post('/api/sms/send-test', async (req, res) => {
-  const parsed = SmsTestRequestSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ ok: false, error: 'Enter a valid phone number (e.g. 0911223344 or +251911223344).' });
-    return;
-  }
-
-  const normalized = normalizePhoneNumber(parsed.data.phoneNumber);
-  if (!normalized) {
-    res.status(400).json({ ok: false, error: 'Invalid phone number format. Use 09XXXXXXXX, 07XXXXXXXX, or +251XXXXXXXXX.' });
-    return;
-  }
-
-  const message = buildTestSmsMessage(parsed.data.displayName);
-  const result = await sendSmsMessage({ to: normalized, message });
-  res.status(result.ok ? 200 : 502).json(result);
-});
-
-app.post('/api/sms/send-deadline-reminders', async (req, res) => {
-  const cronSecret = process.env.SMS_CRON_SECRET?.trim();
-  if (!cronSecret && process.env.NODE_ENV === 'production') {
-    res.status(503).json({ ok: false, error: 'SMS reminder secret is not configured.' });
-    return;
-  }
-  if (cronSecret) {
-    const authHeader = req.headers.authorization || '';
-    if (authHeader !== `Bearer ${cronSecret}`) {
-      res.status(401).json({ ok: false, error: 'Unauthorized SMS reminder request.' });
-      return;
-    }
-  }
-
-  const parsed = SmsBatchRequestSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ ok: false, error: 'Invalid deadline reminder payload.', details: parsed.error.flatten() });
-    return;
-  }
-
-  const seen = new Set<string>();
-  const results = [];
-  let sent = 0;
-  let failed = 0;
-  let skipped = 0;
-
-  for (const item of parsed.data.reminders) {
-    const normalized = normalizePhoneNumber(item.phoneNumber);
-    if (!normalized) {
-      failed += 1;
-      results.push({ ok: false, to: item.phoneNumber, error: 'Invalid phone number.' });
-      continue;
-    }
-    const key = item.dedupeKey || `${normalized}|${item.courseName}|${item.taskTitle}|${item.dueDate}`;
-    if (seen.has(key)) {
-      skipped += 1;
-      continue;
-    }
-    seen.add(key);
-
-    const message = buildDeadlineSmsMessage({
-      courseName: item.courseName,
-      taskTitle: item.taskTitle,
-      dueDate: item.dueDate,
-    });
-    const sendRes = await sendSmsMessage({ to: normalized, message });
     if (sendRes.ok) sent += 1;
     else failed += 1;
     results.push(sendRes);

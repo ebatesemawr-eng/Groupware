@@ -476,7 +476,7 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
   } else if (command === '/settings') {
     buttonUrl = settingsUrl;
     buttonLabel = 'Open Settings';
-    text = 'Manage your Telegram alerts, SMS fallback, and profile inside GROUPWARE Settings.';
+    text = 'Manage your Telegram alerts and profile inside GROUPWARE Settings.';
   } else {
     res.status(200).json({ ok: true });
     return;
