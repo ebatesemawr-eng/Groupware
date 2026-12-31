@@ -1145,20 +1145,6 @@ export default function App() {
   const approachingDeadlines =
     activeMode === 'student'
       ? [
-          ...enrolledStudentClasses
-            .filter((c) => Boolean(c.formationDeadline))
-            .map((c) => {
-              const countdown = formatDeadlineCountdown(c.formationDeadline, nowMs);
-              return countdown && !countdown.isExpired && countdown.isUrgent
-                ? {
-                    id: `dl-cls-${c.id}`,
-                    title: `${c.className} final deadline`,
-                    dateStr: c.formationDeadline,
-                    countdown,
-                    classId: c.id,
-                  }
-                : null;
-            }),
           ...studentTasks
             .filter((t) => Boolean(t.dueDate))
             .map((t) => {
@@ -1886,9 +1872,6 @@ export default function App() {
                 const activeMatchWs =
                   classWorkspaces.find((w) => w.id === activeWorkspaceId) || classWorkspaces[0] || null;
                 const classTasks = studentTasks.filter((t) => t.classId === selectedProgressClass.id);
-                const countdown = selectedProgressClass.formationDeadline
-                  ? formatDeadlineCountdown(selectedProgressClass.formationDeadline, nowMs)
-                  : null;
                 const pendingCount = (pendingRequestsByClassId[selectedProgressClass.id] || []).length;
 
                 return (
@@ -2046,25 +2029,6 @@ export default function App() {
                             </p>
                           </div>
                           <div className="rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-5">
-                            <p className="text-xs text-slate-500 dark:text-slate-400 mb-1.5">Class Deadline</p>
-                            <p className="font-mono text-lg font-semibold text-slate-900 dark:text-white">
-                              {selectedProgressClass.formationDeadline || 'None set'}
-                            </p>
-                            {countdown && (
-                              <p
-                                className={`text-xs mt-1 font-mono ${
-                                  countdown.isUrgent
-                                    ? 'text-amber-600 dark:text-amber-400'
-                                    : isTeacherOverview
-                                      ? 'text-sky-600 dark:text-sky-400'
-                                      : 'text-emerald-600 dark:text-emerald-400'
-                                }`}
-                              >
-                                {countdown.shortLabel}
-                              </p>
-                            )}
-                          </div>
-                          <div className="rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-5">
                             <p className="text-xs text-slate-500 dark:text-slate-400 mb-1.5">
                               {isTeacherOverview ? 'Pending Approvals' : 'Assigned Tasks'}
                             </p>
@@ -2215,9 +2179,6 @@ export default function App() {
                       </h2>
                       <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
                         {classList.map((cls) => {
-                          const countdown = cls.formationDeadline
-                            ? formatDeadlineCountdown(cls.formationDeadline, nowMs)
-                            : null;
                           const matchedWorkspaces = visibleWorkspaces.filter((w) => w.courseCode === cls.classCode);
                           const matchedWs = matchedWorkspaces[0] || null;
                           const pendingCount = (pendingRequestsByClassId[cls.id] || []).length;
@@ -2298,28 +2259,6 @@ export default function App() {
                                 <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed min-h-[2rem]">
                                   {cls.description || 'Collaborative group project governed by peer review and transparent assessment.'}
                                 </p>
-
-                                <div
-                                  className={`px-3 py-2 rounded-lg border text-[11px] font-mono flex items-center justify-between gap-2 ${
-                                    countdown
-                                      ? countdown.isExpired
-                                        ? 'border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-500'
-                                        : countdown.isUrgent
-                                          ? 'border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300'
-                                          : isTeacherOverview
-                                            ? 'border-sky-500/25 bg-sky-500/5 text-sky-700 dark:text-sky-300'
-                                            : 'border-emerald-500/25 bg-emerald-500/5 text-emerald-700 dark:text-emerald-300'
-                                      : 'border-slate-200/80 dark:border-[#202023] bg-slate-50/70 dark:bg-[#0a0a0b] text-slate-500'
-                                  }`}
-                                >
-                                  <span className="inline-flex items-center gap-1.5 truncate">
-                                    <Clock className="w-3 h-3 shrink-0" />
-                                    <span>{cls.formationDeadline ? `Due ${cls.formationDeadline}` : 'No deadline set'}</span>
-                                  </span>
-                                  {countdown && (
-                                    <span className="font-semibold shrink-0">{countdown.shortLabel}</span>
-                                  )}
-                                </div>
 
                                 <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-[#202023]/80 text-xs font-mono text-slate-500 dark:text-slate-400">
                                   <span>

@@ -19,7 +19,7 @@ import { generateInviteToken, generateSafeId, generateShortCode } from './crypto
 import { auth, db } from './firebase.ts';
 import { handleFirestoreError, OperationType } from './firestoreErrors.ts';
 import { createWorkspace, joinWorkspaceByCode } from './groupwareService.ts';
-import { parseDeadlineEndMs, sendUserNotification } from './notificationService.ts';
+import { sendUserNotification } from './notificationService.ts';
 import type {
   ClassEnrollment,
   ClassJoinRequest,
@@ -642,12 +642,6 @@ export async function createClassTeam(input: {
     if (!classRecord.allowStudentCreateGroup) {
       throw new Error('Your instructor disabled student team creation for this class.');
     }
-    if (classRecord.formationDeadline) {
-      const deadlineMs = parseDeadlineEndMs(classRecord.formationDeadline);
-      if (deadlineMs !== null && Date.now() > deadlineMs) {
-        throw new Error('The team formation deadline for this class has passed.');
-      }
-    }
     const existingEnrollSnap = await getDoc(
       doc(db, 'classes', classRecord.id, 'enrollments', input.creatorUid),
     ).catch(() => null);
@@ -848,14 +842,6 @@ export async function joinClassTeamTransactional(input: {
       const classSnap = await tx.get(classRef);
       if (!classSnap.exists()) throw new Error('Class does not exist.');
       const cls = classSnap.data() as ClassRecord;
-
-      // Deadline guard
-      if (cls.formationDeadline) {
-        const deadlineMs = parseDeadlineEndMs(cls.formationDeadline);
-        if (deadlineMs !== null && Date.now() > deadlineMs) {
-          throw new Error('The team formation deadline for this class has passed.');
-        }
-      }
 
       // Instructor-approved class enrollment + single-group lock check
       const enrollSnap = await tx.get(enrollmentRef);

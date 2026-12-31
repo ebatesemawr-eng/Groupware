@@ -10,7 +10,7 @@ import type {
   TaskGroupLayout,
   TaskQuestionMode,
 } from '../../lib/types.ts';
-import { SmartDeadlinePicker } from './SmartDeadlinePicker.tsx';
+import { isDeadlineInPast, SmartDeadlinePicker } from './SmartDeadlinePicker.tsx';
 
 export interface TaskFormSubmitValues {
   title: string;
@@ -136,6 +136,11 @@ export function TaskFormModal({
       return;
     }
     setTitleError(null);
+
+    if (dueDate && isDeadlineInPast(dueDate)) {
+      onError('Deadline cannot be in the past. Pick today with a future time or a later date.');
+      return;
+    }
 
     const parsedMin = isFirstLayout
       ? Math.max(2, activeClass.targetGroupSize || 2)
