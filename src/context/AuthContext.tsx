@@ -1,12 +1,17 @@
 import {
+  browserSessionPersistence,
+  confirmPasswordReset,
   createUserWithEmailAndPassword,
+  inMemoryPersistence,
   onAuthStateChanged,
   sendEmailVerification,
   sendPasswordResetEmail,
+  setPersistence,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
   updateProfile,
+  verifyPasswordResetCode,
   type User,
 } from 'firebase/auth';
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
@@ -42,6 +47,8 @@ interface AuthContextValue {
   }) => Promise<boolean>;
   signInWithEmail: (input: { email: string; password: string }) => Promise<boolean>;
   resetPassword: (email: string) => Promise<void>;
+  verifyPasswordReset: (code: string) => Promise<string>;
+  confirmNewPassword: (code: string, newPassword: string) => Promise<void>;
   resendVerificationEmail: () => Promise<void>;
   refreshUserSession: () => Promise<boolean>;
   logOut: () => Promise<void>;
@@ -49,11 +56,23 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+function isDbTimeoutError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error ?? '');
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code: unknown }).code)
+      : '';
+  return msg.includes('DB_TIMEOUT') || (code === 'auth/internal-error' && /timeout|db/i.test(msg));
+}
+
 function formatFirebaseAuthError(error: unknown): string {
   const code =
     typeof error === 'object' && error !== null && 'code' in error
       ? String((error as { code: unknown }).code)
       : '';
+  if (isDbTimeoutError(error)) {
+    return 'Browser storage timed out while saving your sign-in session. Refresh the page and try again, or clear site data for this site.';
+  }
   switch (code) {
     case 'auth/operation-not-allowed':
       return 'Email/password sign-in is not enabled yet. Enable it in Firebase Console → Authentication → Sign-in method → Email/Password, or use Google below.';
@@ -67,6 +86,10 @@ function formatFirebaseAuthError(error: unknown): string {
     case 'auth/wrong-password':
     case 'auth/user-not-found':
       return 'Incorrect email or password. Try again or reset your password.';
+    case 'auth/expired-action-code':
+      return 'This password reset link has expired. Please request a new one.';
+    case 'auth/invalid-action-code':
+      return 'This password reset link is invalid or has already been used. Please request a new one.';
     case 'auth/too-many-requests':
       return 'Too many attempts. Please wait a moment and try again.';
     case 'auth/popup-closed-by-user':
@@ -182,10 +205,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const clearAuthError = () => setAuthError(null);
 
+  const retryWithFallbackPersistence = async <T,>(action: () => Promise<T>): Promise<T> => {
+    try {
+      return await action();
+    } catch (error) {
+      if (!isDbTimeoutError(error)) throw error;
+      try {
+        await setPersistence(auth, browserSessionPersistence);
+        return await action();
+      } catch (sessionError) {
+        if (!isDbTimeoutError(sessionError)) throw sessionError;
+        await setPersistence(auth, inMemoryPersistence);
+        return await action();
+      }
+    }
+  };
+
   const signInWithGoogle = async () => {
     setAuthError(null);
     try {
-      await signInWithPopup(auth, googleProvider);
+      await retryWithFallbackPersistence(() => signInWithPopup(auth, googleProvider));
     } catch (error) {
       setAuthError(formatFirebaseAuthError(error));
     }
@@ -199,7 +238,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }): Promise<boolean> => {
     setAuthError(null);
     try {
-      const cred = await createUserWithEmailAndPassword(auth, input.email.trim(), input.password);
+      const cred = await retryWithFallbackPersistence(() =>
+        createUserWithEmailAndPassword(auth, input.email.trim(), input.password),
+      );
       await updateProfile(cred.user, { displayName: input.fullName.trim().slice(0, 80) });
       if (input.intendedRole) {
         localStorage.setItem(`gw_intended_role_${cred.user.uid}`, input.intendedRole);
@@ -222,7 +263,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signInWithEmail = async (input: { email: string; password: string }): Promise<boolean> => {
     setAuthError(null);
     try {
-      await signInWithEmailAndPassword(auth, input.email.trim(), input.password);
+      await retryWithFallbackPersistence(() =>
+        signInWithEmailAndPassword(auth, input.email.trim(), input.password),
+      );
       return true;
     } catch (error) {
       setAuthError(formatFirebaseAuthError(error));
@@ -234,6 +277,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAuthError(null);
     try {
       await sendPasswordResetEmail(auth, email.trim());
+    } catch (error) {
+      const friendly = formatFirebaseAuthError(error);
+      setAuthError(friendly);
+      throw new Error(friendly);
+    }
+  };
+
+  const verifyPasswordReset = async (code: string): Promise<string> => {
+    setAuthError(null);
+    try {
+      return await verifyPasswordResetCode(auth, code);
+    } catch (error) {
+      const friendly = formatFirebaseAuthError(error);
+      setAuthError(friendly);
+      throw new Error(friendly);
+    }
+  };
+
+  const confirmNewPassword = async (code: string, newPassword: string) => {
+    setAuthError(null);
+    try {
+      await confirmPasswordReset(auth, code, newPassword);
     } catch (error) {
       const friendly = formatFirebaseAuthError(error);
       setAuthError(friendly);
@@ -423,6 +488,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signUpWithEmail,
         signInWithEmail,
         resetPassword,
+        verifyPasswordReset,
+        confirmNewPassword,
         resendVerificationEmail,
         refreshUserSession,
         logOut,
