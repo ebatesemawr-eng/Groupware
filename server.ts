@@ -92,15 +92,69 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true, service: 'groupware-api', timestamp: new Date().toISOString() });
 });
 
-import { evaluateDeliverableWithGemini, verifyRosterMatchesWithGemini } from './src/lib/geminiEval.ts';
+const CaptchaVerifySchema = z.object({
+  token: z.string().min(1).max(2048),
+});
 
+app.post('/api/captcha/verify', async (req, res) => {
+  const parsed = CaptchaVerifySchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ ok: false, error: 'Missing or invalid CAPTCHA token.' });
+    return;
+  }
+
+  const secret = process.env.TURNSTILE_SECRET_KEY?.trim();
+  if (!secret) {
+    res.status(503).json({
+      ok: false,
+      error: 'CAPTCHA is not configured on the server (missing TURNSTILE_SECRET_KEY).',
+    });
+    return;
+  }
+
+  try {
+    const body = new URLSearchParams({
+      secret,
+      response: parsed.data.token,
+    });
+    const remoteIp = req.ip;
+    if (remoteIp) {
+      body.set('remoteip', remoteIp);
+    }
+
+    const verifyRes = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body.toString(),
+    });
+
+    if (!verifyRes.ok) {
+      res.status(502).json({ ok: false, error: 'CAPTCHA verification service returned an error.' });
+      return;
+    }
+
+    const data = (await verifyRes.json()) as { success?: boolean; 'error-codes'?: string[] };
+    if (!data.success) {
+      res.status(403).json({
+        ok: false,
+        error: 'CAPTCHA verification failed. Please complete the challenge again.',
+      });
+      return;
+    }
+
+    res.json({ ok: true });
+  } catch {
+    res.status(502).json({ ok: false, error: 'Unable to reach CAPTCHA verification service.' });
+  }
+});
+
+import { evaluateDeliverableWithGemini, verifyRosterMatchesWithGemini } from './src/lib/geminiEval.ts';
 import {
   buildDeadlineSmsMessage,
   buildTestSmsMessage,
   normalizePhoneNumber,
   sendSmsMessage,
 } from './src/lib/smsService.ts';
-
 import {
   buildDeadlineTelegramMessage,
   buildTestTelegramMessage,

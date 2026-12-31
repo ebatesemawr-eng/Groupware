@@ -11,6 +11,9 @@ import {
 import { useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '../context/AuthContext.tsx';
 import { GroupwareLogo } from './GroupwareLogo.tsx';
+import { TurnstileWidget } from './TurnstileWidget.tsx';
+
+const TURNSTILE_SITE_KEY = (import.meta.env.VITE_TURNSTILE_SITE_KEY as string | undefined)?.trim() || '';
 
 const HERO_BG = '/src/assets/images/students_collab_hero_1798296886358.jpg';
 const REVIEW_PHOTO = '/src/assets/images/students_peer_review_1798296885919.jpg';
@@ -117,6 +120,34 @@ export function AuthScreen() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [resetSent, setResetSent] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
+
+  const resetCaptcha = () => {
+    setCaptchaToken(null);
+    setCaptchaResetKey((k) => k + 1);
+  };
+
+  const verifyCaptchaOnServer = async (token: string): Promise<boolean> => {
+    try {
+      const res = await fetch('/api/captcha/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token }),
+      });
+      const data = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok || !data.ok) {
+        setLocalError(data.error || 'CAPTCHA verification failed. Please try again.');
+        resetCaptcha();
+        return false;
+      }
+      return true;
+    } catch {
+      setLocalError('Unable to verify security check. Please try again.');
+      resetCaptcha();
+      return false;
+    }
+  };
 
   // Close modal on Escape
   useEffect(() => {
@@ -139,6 +170,7 @@ export function AuthScreen() {
     clearAuthError();
     setLocalError(null);
     setResetSent(false);
+    resetCaptcha();
     setAuthModal(mode);
   };
 
@@ -147,6 +179,7 @@ export function AuthScreen() {
     clearAuthError();
     setLocalError(null);
     setResetSent(false);
+    resetCaptcha();
     setAuthModal(null);
   };
 
@@ -171,11 +204,19 @@ export function AuthScreen() {
     }
 
     if (authModal === 'forgot') {
+      if (!captchaToken) {
+        setLocalError('Please complete the security check first.');
+        return;
+      }
       setSubmitting(true);
       try {
+        const verified = await verifyCaptchaOnServer(captchaToken);
+        if (!verified) return;
         await resetPassword(email);
         setResetSent(true);
+        resetCaptcha();
       } catch {
+        resetCaptcha();
         // Displayed via authError
       } finally {
         setSubmitting(false);
@@ -196,14 +237,21 @@ export function AuthScreen() {
         setLocalError('Passwords do not match.');
         return;
       }
+      if (!captchaToken) {
+        setLocalError('Please complete the security check first.');
+        return;
+      }
       setSubmitting(true);
       try {
-        await signUpWithEmail({
+        const verified = await verifyCaptchaOnServer(captchaToken);
+        if (!verified) return;
+        const ok = await signUpWithEmail({
           fullName: fullName.trim(),
           email: email.trim(),
           password,
           intendedRole: 'student',
         });
+        if (!ok) resetCaptcha();
       } finally {
         setSubmitting(false);
       }
@@ -214,9 +262,16 @@ export function AuthScreen() {
       setLocalError('Enter your password.');
       return;
     }
+    if (!captchaToken) {
+      setLocalError('Please complete the security check first.');
+      return;
+    }
     setSubmitting(true);
     try {
-      await signInWithEmail({ email: email.trim(), password });
+      const verified = await verifyCaptchaOnServer(captchaToken);
+      if (!verified) return;
+      const ok = await signInWithEmail({ email: email.trim(), password });
+      if (!ok) resetCaptcha();
     } finally {
       setSubmitting(false);
     }
@@ -797,6 +852,22 @@ export function AuthScreen() {
                 </div>
               )}
 
+              <TurnstileWidget
+                siteKey={TURNSTILE_SITE_KEY}
+                resetKey={captchaResetKey}
+                onVerify={(token) => {
+                  setCaptchaToken(token);
+                  setLocalError((prev) =>
+                    prev === 'Please complete the security check first.' ? null : prev,
+                  );
+                }}
+                onExpire={() => setCaptchaToken(null)}
+                onError={(msg) => {
+                  setCaptchaToken(null);
+                  setLocalError(msg);
+                }}
+              />
+
               {activeError && (
                 <div className="p-3 rounded-lg border border-rose-500/30 bg-rose-500/10 text-xs text-rose-300 leading-relaxed">
                   {activeError}
@@ -811,7 +882,7 @@ export function AuthScreen() {
 
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || !captchaToken}
                 className="w-full py-2.5 rounded-full bg-[#71d167] text-[#0a0a0b] font-bold text-sm hover:bg-[#80da77] disabled:opacity-60 transition-colors cursor-pointer"
               >
                 {submitting
