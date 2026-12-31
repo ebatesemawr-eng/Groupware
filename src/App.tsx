@@ -869,12 +869,29 @@ export default function App() {
     }
   };
 
-  const refreshWorkspacesAndSelect = async (newId: string) => {
+  const syncWorkspaces = async (selectId?: string) => {
     if (!user) return;
     const { memberships: memList, workspaces: list } = await fetchUserWorkspaces(user.uid);
     setMemberships(memList);
     setWorkspaces(list);
-    setActiveWorkspaceId(newId);
+    if (selectId) {
+      setActiveWorkspaceId(selectId);
+    } else if (!activeWorkspaceId && list.length > 0) {
+      const roleMap = new Map(memList.map((m) => [m.workspaceId, m.teamRole]));
+      const match = list.find((w) => {
+        const role = roleMap.get(w.id);
+        return activeMode === 'instructor'
+          ? role
+            ? role === 'instructor'
+            : w.instructorId === user.uid
+          : role !== 'instructor';
+      });
+      if (match) setActiveWorkspaceId(match.id);
+    }
+  };
+
+  const refreshWorkspacesAndSelect = async (newId: string) => {
+    await syncWorkspaces(newId);
     setActiveView('overview');
   };
 
@@ -1925,6 +1942,7 @@ export default function App() {
               }}
               onRefreshClasses={refreshClasses}
               onOpenWorkspace={(wsId, meta) => void handleOpenTeamWorkspace(wsId, meta)}
+              onWorkspaceSynced={syncWorkspaces}
               onOpenJoinCode={() => setWorkspaceModalOpen('join')}
               onSubmitJoinCode={handleJoinWorkspace}
               onViewTeacherProfile={handleOpenTeacherProfile}
@@ -2545,52 +2563,180 @@ export default function App() {
               );
             })()
           ) : !activeWorkspace ? (
-            <div className="max-w-2xl mx-auto py-12 text-center">
-              <Users className={`w-8 h-8 mx-auto mb-4 ${activeMode === 'instructor' ? 'text-sky-500' : 'text-emerald-500'}`} />
-              <h1 className="font-display text-3xl font-semibold tracking-tight text-slate-900 dark:text-white mb-3 [text-wrap:balance]">
-                {activeMode === 'instructor'
-                  ? 'Launch your first governed course or workspace'
-                  : 'Join a class or project workspace'}
-              </h1>
-              <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed mb-8 max-w-lg mx-auto">
-                {activeMode === 'instructor'
-                  ? 'Create a class with shareable student codes or open a governed project workspace.'
-                  : 'Enter a class, team, or workspace invite code (CLS-, GRP-, GW-) or open your enrolled classes.'}
-              </p>
+            (() => {
+              const isTeacher = activeMode === 'instructor';
+              const modeClasses = isTeacher ? taughtClassesList : enrolledClassesList;
+              const hasClasses = modeClasses.length > 0;
+              const hasWorkspaces = visibleWorkspaces.length > 0;
+              const classCountLabel = `${modeClasses.length} class${modeClasses.length === 1 ? '' : 'es'}`;
 
-              <div className="flex flex-wrap items-center justify-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => navigateToView('classes')}
-                  className={`inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium rounded-lg text-slate-950 transition-colors cursor-pointer ${
-                    activeMode === 'instructor'
-                      ? 'bg-sky-500 hover:bg-sky-400'
-                      : 'bg-emerald-500 hover:bg-emerald-400'
-                  }`}
-                >
-                  <GraduationCap className="w-4 h-4" />
-                  {activeMode === 'instructor' ? 'Open My Classes' : 'Open Enrolled Classes'}
-                </button>
-                {activeMode === 'instructor' && (
-                  <button
-                    type="button"
-                    onClick={() => setWorkspaceModalOpen('create')}
-                    className="px-5 py-2.5 text-sm font-medium rounded-lg border border-slate-300 dark:border-[#2a2a2d] text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c1c1f]/60 transition-colors cursor-pointer"
-                  >
-                    Create Workspace
-                  </button>
-                )}
-                {activeMode === 'student' && (
-                  <button
-                    type="button"
-                    onClick={() => setWorkspaceModalOpen('join')}
-                    className="px-5 py-2.5 text-sm font-medium rounded-lg border border-slate-300 dark:border-[#2a2a2d] text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c1c1f]/60 transition-colors cursor-pointer"
-                  >
-                    Join by Code
-                  </button>
-                )}
-              </div>
-            </div>
+              const viewCopy: Record<
+                Exclude<ActiveView, 'overview' | 'classes' | 'settings'>,
+                { titleNoTeam: string; descNoTeam: string; titleNoWs: string; descNoWs: string; icon: typeof Users }
+              > = isTeacher
+                ? {
+                    proposals: {
+                      titleNoTeam: 'Create a team to review deliverables',
+                      descNoTeam: `You teach ${classCountLabel}, but no team workspaces exist yet. Open a class to create or auto-assign teams so master deliverables appear here.`,
+                      titleNoWs: 'Launch your first governed course or workspace',
+                      descNoWs: 'Create a class with shareable student codes or open a governed project workspace to review master deliverables.',
+                      icon: FileText,
+                    },
+                    assessment: {
+                      titleNoTeam: 'Create a team to start grading',
+                      descNoTeam: `You teach ${classCountLabel}, but no team workspaces exist yet. Open a class to create or auto-assign teams to configure rubrics and enter marks.`,
+                      titleNoWs: 'Launch your first governed course or workspace',
+                      descNoWs: 'Create a class or project workspace first to configure rubrics and run the grading engine.',
+                      icon: Calculator,
+                    },
+                    leaderboard: {
+                      titleNoTeam: 'Create a team to view class rankings',
+                      descNoTeam: `You teach ${classCountLabel}, but no team workspaces exist yet. Open a class to create or auto-assign teams to track rankings.`,
+                      titleNoWs: 'Launch your first governed course or workspace',
+                      descNoWs: 'Create a class or project workspace first to compare student and team rankings.',
+                      icon: Trophy,
+                    },
+                    audit: {
+                      titleNoTeam: 'Create a team to view the audit ledger',
+                      descNoTeam: `You teach ${classCountLabel}, but no team workspaces exist yet. Open a class to create or auto-assign teams to inspect activity logs.`,
+                      titleNoWs: 'Launch your first governed course or workspace',
+                      descNoWs: 'Create a class or project workspace first to inspect immutable audit logs.',
+                      icon: ScrollText,
+                    },
+                  }
+                : {
+                    proposals: {
+                      titleNoTeam: 'Join a team to unlock proposals & votes',
+                      descNoTeam: `You're enrolled in ${classCountLabel}, but haven't joined a team yet. Open your class to join or create a team so you can submit proposals and cast peer votes.`,
+                      titleNoWs: 'Join a class or project workspace',
+                      descNoWs: 'Enter a class, team, or workspace invite code (CLS-, GRP-, GW-) or open your enrolled classes to get started with proposals.',
+                      icon: FileText,
+                    },
+                    assessment: {
+                      titleNoTeam: 'Join a team to view your grades',
+                      descNoTeam: `You're enrolled in ${classCountLabel}, but haven't joined a team yet. Once you join a team, your contribution breakdown and published marks will appear here.`,
+                      titleNoWs: 'Join a class or project workspace',
+                      descNoWs: 'Enter a class, team, or workspace invite code (CLS-, GRP-, GW-) or open your enrolled classes to track your grades.',
+                      icon: Calculator,
+                    },
+                    leaderboard: {
+                      titleNoTeam: 'Join a team to view standings',
+                      descNoTeam: `You're enrolled in ${classCountLabel}, but haven't joined a team yet. Join a team inside your class to see team standings and peer contributions.`,
+                      titleNoWs: 'Join a class or project workspace',
+                      descNoWs: 'Enter a class, team, or workspace invite code (CLS-, GRP-, GW-) or open your enrolled classes to view team standings.',
+                      icon: Trophy,
+                    },
+                    audit: {
+                      titleNoTeam: 'Join a team to view activity proof',
+                      descNoTeam: `You're enrolled in ${classCountLabel}, but haven't joined a team yet. Join a team inside your class to see verified activity logs and commit proof.`,
+                      titleNoWs: 'Join a class or project workspace',
+                      descNoWs: 'Enter a class, team, or workspace invite code (CLS-, GRP-, GW-) or open your enrolled classes to view activity proof.',
+                      icon: ScrollText,
+                    },
+                  };
+
+              const meta = viewCopy[activeView as Exclude<ActiveView, 'overview' | 'classes' | 'settings'>] || {
+                titleNoTeam: isTeacher ? 'Create a team to continue' : 'Join a team to continue',
+                descNoTeam: isTeacher
+                  ? `You teach ${classCountLabel}, but no team workspaces exist yet.`
+                  : `You're enrolled in ${classCountLabel}, but haven't joined a team yet.`,
+                titleNoWs: isTeacher
+                  ? 'Launch your first governed course or workspace'
+                  : 'Join a class or project workspace',
+                descNoWs: isTeacher
+                  ? 'Create a class with shareable student codes or open a governed project workspace.'
+                  : 'Enter a class, team, or workspace invite code (CLS-, GRP-, GW-) or open your enrolled classes.',
+                icon: Users,
+              };
+              const EmptyIcon = meta.icon;
+
+              const heading = hasWorkspaces
+                ? 'Select a workspace to continue'
+                : hasClasses
+                  ? meta.titleNoTeam
+                  : meta.titleNoWs;
+              const description = hasWorkspaces
+                ? `You have ${visibleWorkspaces.length} workspace${visibleWorkspaces.length === 1 ? '' : 's'} available. Open your ${isTeacher ? 'dashboard' : 'progress page'} to select one.`
+                : hasClasses
+                  ? meta.descNoTeam
+                  : meta.descNoWs;
+
+              return (
+                <div className="max-w-2xl mx-auto py-12 text-center">
+                  <EmptyIcon className={`w-8 h-8 mx-auto mb-4 ${isTeacher ? 'text-sky-500' : 'text-emerald-500'}`} />
+                  <h1 className="font-display text-3xl font-semibold tracking-tight text-slate-900 dark:text-white mb-3 [text-wrap:balance]">
+                    {heading}
+                  </h1>
+                  <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed mb-8 max-w-lg mx-auto">
+                    {description}
+                  </p>
+
+                  <div className="flex flex-wrap items-center justify-center gap-3">
+                    {hasWorkspaces ? (
+                      <button
+                        type="button"
+                        onClick={() => navigateToView('overview')}
+                        className={`inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium rounded-lg text-slate-950 transition-colors cursor-pointer ${
+                          isTeacher
+                            ? 'bg-sky-500 hover:bg-sky-400'
+                            : 'bg-emerald-500 hover:bg-emerald-400'
+                        }`}
+                      >
+                        <LayoutDashboard className="w-4 h-4" />
+                        {isTeacher ? 'Open Dashboard' : 'Open My Progress'}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (hasClasses && modeClasses.length === 1) {
+                            setSelectedClassId(modeClasses[0].id);
+                            setInitialClassDetailTab('teams');
+                          }
+                          navigateToView('classes');
+                        }}
+                        className={`inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium rounded-lg text-slate-950 transition-colors cursor-pointer ${
+                          isTeacher
+                            ? 'bg-sky-500 hover:bg-sky-400'
+                            : 'bg-emerald-500 hover:bg-emerald-400'
+                        }`}
+                      >
+                        <GraduationCap className="w-4 h-4" />
+                        {hasClasses
+                          ? isTeacher
+                            ? modeClasses.length === 1
+                              ? `Open ${modeClasses[0].className}`
+                              : 'Open My Classes'
+                            : modeClasses.length === 1
+                              ? `Open ${modeClasses[0].className}`
+                              : 'Open Enrolled Classes'
+                          : isTeacher
+                            ? 'Open My Classes'
+                            : 'Open Enrolled Classes'}
+                      </button>
+                    )}
+                    {isTeacher && !hasWorkspaces && (
+                      <button
+                        type="button"
+                        onClick={() => setWorkspaceModalOpen('create')}
+                        className="px-5 py-2.5 text-sm font-medium rounded-lg border border-slate-300 dark:border-[#2a2a2d] text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c1c1f]/60 transition-colors cursor-pointer"
+                      >
+                        Create Workspace
+                      </button>
+                    )}
+                    {!isTeacher && !hasClasses && !hasWorkspaces && (
+                      <button
+                        type="button"
+                        onClick={() => setWorkspaceModalOpen('join')}
+                        className="px-5 py-2.5 text-sm font-medium rounded-lg border border-slate-300 dark:border-[#2a2a2d] text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c1c1f]/60 transition-colors cursor-pointer"
+                      >
+                        Join by Code
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })()
           ) : activeView === 'proposals' ? (
             <ProposalsView
               workspaceId={activeWorkspace.id}

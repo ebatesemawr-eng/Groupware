@@ -931,7 +931,7 @@ export async function joinClassTeamTransactional(input: {
       avatarUrl: input.avatarUrl,
       title: `${joined.className} — ${joined.teamName}`.slice(0, 100),
       courseCode: joined.classCode,
-    }).catch(() => undefined);
+    });
   }
 
   return { teamName: joined.teamName, workspaceId: joined.workspaceId };
