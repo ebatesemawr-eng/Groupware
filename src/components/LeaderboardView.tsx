@@ -182,9 +182,9 @@ export function LeaderboardView({
           </p>
         </div>
         <div className="p-4">
-          <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400">Reconciled Pool</p>
+          <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400">Max Assignment Marks</p>
           <p className="font-mono text-xl font-semibold tabular-nums text-emerald-600 dark:text-emerald-400 mt-1">
-            {report.distributedTotal.toFixed(1)} / {report.maxMarks}
+            {report.maxMarks}
           </p>
         </div>
         <div className="p-4">

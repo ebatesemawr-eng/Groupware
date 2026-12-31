@@ -61,7 +61,7 @@ export function AssessmentView({
   });
   const [equityCurve, setEquityCurve] = useState<EquityCurve>(workspace.equityCurve);
   const [quorumMode, setQuorumMode] = useState<QuorumMode>(workspace.quorumMode);
-  const [freeRiderThreshold, setFreeRiderThreshold] = useState<number>(15);
+  const [freeRiderThreshold, setFreeRiderThreshold] = useState<number>(55);
   const [report, setReport] = useState<AssessmentReport>(() =>
     calculateAssessment(memberInputs, workspace.maxMarks, weights, workspace.equityCurve),
   );
@@ -161,6 +161,8 @@ export function AssessmentView({
   }, [workspace.id, currentUserName]);
 
   // Call Express backend assessment engine asynchronously whenever inputs change
+  const effectiveTeamScore = instructorEval.score > 0 ? instructorEval.score : undefined;
+
   useEffect(() => {
     const controller = new AbortController();
     const timer = setTimeout(async () => {
@@ -169,18 +171,24 @@ export function AssessmentView({
         const res = await fetch('/api/assessment/calculate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ members: memberInputs, maxMarks, weights, equityCurve }),
+          body: JSON.stringify({
+            members: memberInputs,
+            maxMarks,
+            weights,
+            equityCurve,
+            teamScore: effectiveTeamScore,
+          }),
           signal: controller.signal,
         });
         if (res.ok) {
           const data = (await res.json()) as AssessmentReport;
           setReport(data);
         } else {
-          setReport(calculateAssessment(memberInputs, maxMarks, weights, equityCurve));
+          setReport(calculateAssessment(memberInputs, maxMarks, weights, equityCurve, effectiveTeamScore));
         }
       } catch (err) {
         if ((err as Error).name !== 'AbortError') {
-          setReport(calculateAssessment(memberInputs, maxMarks, weights, equityCurve));
+          setReport(calculateAssessment(memberInputs, maxMarks, weights, equityCurve, effectiveTeamScore));
         }
       } finally {
         setCalculating(false);
@@ -191,12 +199,13 @@ export function AssessmentView({
       controller.abort();
       clearTimeout(timer);
     };
-  }, [memberInputs, maxMarks, weights, equityCurve]);
+  }, [memberInputs, maxMarks, weights, equityCurve, effectiveTeamScore]);
 
   const weightSum = weights.proposals + weights.commits + weights.reviews + weights.consistency;
+  const freeRiderCutoffPct = (report.equalBaselinePercent * freeRiderThreshold) / 100;
   const flaggedCount =
     report.totalActivityEvents > 0
-      ? report.members.filter((m) => m.contributionPercent < freeRiderThreshold).length
+      ? report.members.filter((m) => m.contributionPercent < freeRiderCutoffPct).length
       : 0;
 
   const gradedTotal = report.members.reduce(
@@ -215,11 +224,25 @@ export function AssessmentView({
       setWeights({ proposals: 40, commits: 25, reviews: 25, consistency: 10 });
       return;
     }
-    const p = Math.round((weights.proposals / weightSum) * 100);
-    const c = Math.round((weights.commits / weightSum) * 100);
-    const r = Math.round((weights.reviews / weightSum) * 100);
-    const q = Math.max(0, 100 - p - c - r);
-    setWeights({ proposals: p, commits: c, reviews: r, consistency: q });
+    const entries: Array<{ key: keyof RubricWeights; exact: number; floored: number; frac: number }> = (
+      ['proposals', 'commits', 'reviews', 'consistency'] as const
+    ).map((key) => {
+      const exact = (weights[key] / weightSum) * 100;
+      const floored = Math.floor(exact);
+      return { key, exact, floored, frac: exact - floored };
+    });
+    let remainder = 100 - entries.reduce((sum, e) => sum + e.floored, 0);
+    const byFrac = [...entries].sort((a, b) => b.frac - a.frac);
+    for (let i = 0; i < byFrac.length && remainder > 0; i += 1) {
+      byFrac[i].floored += 1;
+      remainder -= 1;
+    }
+    setWeights({
+      proposals: entries[0].floored,
+      commits: entries[1].floored,
+      reviews: entries[2].floored,
+      consistency: entries[3].floored,
+    });
   };
 
   const handleReset = () => {
@@ -232,7 +255,7 @@ export function AssessmentView({
     });
     setEquityCurve(workspace.equityCurve);
     setQuorumMode(workspace.quorumMode);
-    setFreeRiderThreshold(15);
+    setFreeRiderThreshold(55);
     setSelectedPresetId('');
     setStatusMessage(null);
   };
@@ -358,6 +381,7 @@ export function AssessmentView({
             maxMarks,
             weights,
             equityCurve,
+            teamScore: effectiveTeamScore,
           }),
         });
         if (res.ok) {
@@ -682,14 +706,14 @@ export function AssessmentView({
                 Free-Rider Warning Threshold
               </span>
               <span className="font-mono tabular-nums text-rose-600 dark:text-rose-400">
-                &lt; {freeRiderThreshold}%
+                &lt; {freeRiderThreshold}% of equal share ({freeRiderCutoffPct.toFixed(1)}%)
               </span>
             </div>
             <input
               type="range"
-              min={5}
-              max={35}
-              step={1}
+              min={20}
+              max={85}
+              step={5}
               disabled={!isInstructor}
               value={freeRiderThreshold}
               onChange={(e) => setFreeRiderThreshold(Number(e.target.value))}
@@ -884,7 +908,7 @@ export function AssessmentView({
               <tbody className="divide-y divide-slate-100 dark:divide-[#202023]/70">
                 {report.members.map((m) => {
                   const isFreeRider =
-                    report.totalActivityEvents > 0 && m.contributionPercent < freeRiderThreshold;
+                    report.totalActivityEvents > 0 && m.contributionPercent < freeRiderCutoffPct;
                   const isMe = m.uid === currentUid;
                   const draft = gradeDrafts[m.uid] || { finalMark: '', feedback: '' };
                   const hasOfficialGrade = m.instructorFinalMark !== undefined;
@@ -1005,7 +1029,7 @@ export function AssessmentView({
           )}
 
           <div className="mt-auto p-5 border-t border-slate-100 dark:border-[#202023]/80 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-            Suggested marks use largest-remainder rounding to 0.1 precision for guidance only. Official Final Marks are issued exclusively by the course teacher.
+            Suggested marks scale from {effectiveTeamScore !== undefined ? `your Team Score (${effectiveTeamScore.toFixed(1)} / ${maxMarks})` : `Max Marks (${maxMarks})`} using the selected equity curve, capped at {maxMarks}. Set a Team Evaluation Score below to tailor suggestions. Official Final Marks are issued exclusively by the course teacher.
           </div>
         </div>
       </div>

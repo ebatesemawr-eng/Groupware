@@ -1,0 +1,64 @@
+// ============================================================================
+// GROUPWARE — Grading Hardening Firestore Rules PATCH (DO NOT replace full file)
+// Apply ONLY these 2 small edits inside your existing firestore.rules.
+// Existing rules for createProposal, castVoteOnProposal, and
+// saveInstructorStudentGrades continue to work without breaking.
+// ============================================================================
+
+// ----------------------------------------------------------------------------
+// PATCH 1: Inside `function isValidAuditLog(data, workspaceId, logId)`
+// Add `'grades_published'` to the allowed `data.action` list.
+// ----------------------------------------------------------------------------
+        data.action in [
+          'proposal_created', 'vote_approve', 'vote_reject',
+          'proposal_committed', 'proposal_rejected', 'element_initialized',
+          'rubric_updated', 'grades_published', 'member_joined'
+        ] &&
+
+
+// ----------------------------------------------------------------------------
+// PATCH 2: Inside `match /workspaces/{workspaceId}/members/{memberId}` -> `allow update:`
+// Replaces ONLY the inner `(isWorkspaceInstructorRole(...) || ...)` branches:
+//   1. Caps `instructorFinalMark` to `workspace.maxMarks` (not just 1000).
+//   2. Ties self-increment of `proposalsCreated` to `workspace.proposalCount + 1`
+//      in the exact same batch (matches createProposal).
+//   3. Ties peer increment of `proposalsCommitted` to `workspace.committedCount + 1`
+//      in the exact same batch (matches peer-quorum auto-commit in castVoteOnProposal).
+// ----------------------------------------------------------------------------
+            (isWorkspaceInstructorRole(workspaceId) &&
+              (!('instructorFinalMark' in incoming().diff(existing()).affectedKeys()) ||
+                incoming().instructorFinalMark <= get(workspacePath(workspaceId)).data.maxMarks) &&
+              (!('gradedAt' in incoming().diff(existing()).affectedKeys()) || incoming().gradedAt == request.time) &&
+              (!('gradedBy' in incoming().diff(existing()).affectedKeys()) || incoming().gradedBy == request.auth.uid) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'displayName', 'avatarUrl', 'teamRole',
+                'proposalsCreated', 'proposalsCommitted', 'proposalsRejected', 'reviewsCast', 'weightedImpact',
+                'instructorFinalMark', 'instructorFeedback', 'gradedBy', 'gradedAt', 'updatedAt'
+              ])) ||
+            (isWorkspaceMember(workspaceId) &&
+              memberId == request.auth.uid &&
+              incoming().proposalsCreated >= existing().proposalsCreated &&
+              incoming().proposalsCreated <= existing().proposalsCreated + 1 &&
+              (incoming().proposalsCreated == existing().proposalsCreated ||
+                getAfter(workspacePath(workspaceId)).data.proposalCount ==
+                  get(workspacePath(workspaceId)).data.proposalCount + 1) &&
+              incoming().reviewsCast >= existing().reviewsCast &&
+              incoming().reviewsCast <= existing().reviewsCast + 1 &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'proposalsCreated', 'reviewsCast', 'updatedAt'
+              ])) ||
+            // Peer-quorum commit/rejection counter increment on proposer's member record
+            (isWorkspaceMember(workspaceId) &&
+              memberId != request.auth.uid &&
+              incoming().proposalsCommitted >= existing().proposalsCommitted &&
+              incoming().proposalsCommitted <= existing().proposalsCommitted + 1 &&
+              (incoming().proposalsCommitted == existing().proposalsCommitted ||
+                getAfter(workspacePath(workspaceId)).data.committedCount ==
+                  get(workspacePath(workspaceId)).data.committedCount + 1) &&
+              incoming().proposalsRejected >= existing().proposalsRejected &&
+              incoming().proposalsRejected <= existing().proposalsRejected + 1 &&
+              incoming().weightedImpact >= existing().weightedImpact &&
+              incoming().weightedImpact <= existing().weightedImpact + 5 &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'proposalsCommitted', 'proposalsRejected', 'weightedImpact', 'updatedAt'
+              ]))
