@@ -7,6 +7,7 @@ import {
   query,
 } from 'firebase/firestore';
 import {
+  ArrowLeft,
   ArrowLeftRight,
   Bell,
   Calculator,
@@ -22,6 +23,7 @@ import {
   Plus,
   RefreshCw,
   ScrollText,
+  Send,
   Settings,
   Sun,
   Trophy,
@@ -190,8 +192,35 @@ export default function App() {
   });
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [viewHistory, setViewHistory] = useState<ActiveView[]>([]);
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+
+  const navigateToView = (next: ActiveView) => {
+    setViewHistory((prev) => (activeView !== next ? [...prev.slice(-10), activeView] : prev));
+    setActiveView(next);
+  };
+
+  const handleHeaderBack = () => {
+    if (activeView === 'classes' && selectedClassId) {
+      setSelectedClassId(null);
+      return;
+    }
+    if (activeView === 'proposals' && selectedProposalId) {
+      setSelectedProposalId(null);
+      return;
+    }
+    if (viewHistory.length > 0) {
+      const prev = viewHistory[viewHistory.length - 1];
+      setViewHistory((h) => h.slice(0, -1));
+      setActiveView(prev);
+      return;
+    }
+    setActiveView('overview');
+  };
+
+  const canGoBack =
+    activeView !== 'overview' || Boolean(selectedClassId) || Boolean(selectedProposalId);
 
   useEffect(() => {
     if (!profileMenuOpen) return;
@@ -1224,7 +1253,7 @@ export default function App() {
                   if (item.id === 'classes') {
                     setInitialClassDetailTab('teams');
                   }
-                  setActiveView(item.id);
+                  navigateToView(item.id);
                   setMobileMenuOpen(false);
                 }}
                 className={`w-full flex items-center justify-between h-10 px-3.5 rounded-full text-sm font-semibold transition-all cursor-pointer whitespace-nowrap active:scale-[0.98] ${
@@ -1322,7 +1351,29 @@ export default function App() {
                   onClick={() => {
                     setProfileMenuOpen(false);
                     setMobileMenuOpen(false);
-                    setActiveView('settings');
+                    navigateToView('settings');
+                    window.setTimeout(() => {
+                      document.getElementById('telegram-alerts')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }, 80);
+                  }}
+                  className="w-full flex items-center justify-between gap-3 px-3 py-2.5 text-sm font-medium rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c1c1f] transition-colors cursor-pointer"
+                >
+                  <span className="flex items-center gap-3">
+                    <Send className="w-4 h-4 text-sky-500 shrink-0" />
+                    <span>Telegram Alerts</span>
+                  </span>
+                  {profile?.telegramChatId && profile?.telegramDeadlinesEnabled && (
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" aria-label="Connected" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setProfileMenuOpen(false);
+                    setMobileMenuOpen(false);
+                    navigateToView('settings');
                   }}
                   className={`w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-xl transition-colors cursor-pointer ${
                     activeView === 'settings'
@@ -1418,6 +1469,17 @@ export default function App() {
             >
               <Menu className="w-4 h-4" />
             </button>
+            {canGoBack && (
+              <button
+                type="button"
+                onClick={handleHeaderBack}
+                aria-label="Go back"
+                title="Back"
+                className="w-8 h-8 inline-flex items-center justify-center rounded-full border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1c1c1f] transition-colors cursor-pointer shrink-0 active:scale-[0.96]"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+            )}
             <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 truncate">
               <span className="hidden sm:inline font-mono">
                 {activeView === 'classes' || activeView === 'settings'

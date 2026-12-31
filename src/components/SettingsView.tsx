@@ -610,7 +610,7 @@ export function SettingsView({
       )}
 
       {/* Telegram Bot Deadline Alerts (Free, Unlimited, No License) */}
-      <section className="rounded-2xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-5 sm:p-6 space-y-4">
+      <section id="telegram-alerts" className="rounded-2xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <div className="flex items-center gap-2.5">
