@@ -336,7 +336,7 @@ export function LeaderboardView({
                                 ? 'bg-emerald-500'
                                 : m.standing === 'below_baseline'
                                   ? 'bg-amber-500'
-                                  : 'bg-sky-400'
+                                  : 'bg-emerald-400'
                             }`}
                             style={{ width: `${Math.round((m.contributionPercent / maxShare) * 100)}%` }}
                           />

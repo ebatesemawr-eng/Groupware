@@ -127,7 +127,7 @@ export function TeamLeadDashboard({
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-6 border-b border-slate-200 dark:border-[#2a2a2d]">
         <div className="max-w-2xl">
           <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-slate-500 dark:text-slate-400 mb-2">
-            <span className="text-amber-600 dark:text-amber-400 font-semibold">Team Lead Dashboard</span>
+            <span className="text-emerald-600 dark:text-emerald-400 font-semibold">Team Lead Dashboard</span>
             <span aria-hidden="true">·</span>
             <span>{workspace.courseCode}</span>
             <span aria-hidden="true">·</span>
@@ -147,7 +147,7 @@ export function TeamLeadDashboard({
           <button
             type="button"
             onClick={() => onOpenNewProposal()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-amber-500 text-slate-950 hover:bg-amber-400 transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 transition-colors cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5" />
             New Proposal
@@ -155,9 +155,9 @@ export function TeamLeadDashboard({
           <button
             type="button"
             onClick={() => onNavigate('proposals')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-700 dark:text-slate-200 hover:border-amber-500/50 transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-700 dark:text-slate-200 hover:border-emerald-500/50 transition-colors cursor-pointer whitespace-nowrap"
           >
-            <FileText className="w-3.5 h-3.5 text-amber-500" />
+            <FileText className="w-3.5 h-3.5 text-emerald-500" />
             Review Queue ({needsMyVote.length})
           </button>
         </div>
@@ -223,7 +223,7 @@ export function TeamLeadDashboard({
         <div className="rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] px-5 py-4">
           <div className="flex items-center justify-between gap-4 mb-3">
             <div className="flex items-center gap-2">
-              <Clock className="w-4 h-4 text-amber-500 shrink-0" />
+              <Clock className="w-4 h-4 text-emerald-500 shrink-0" />
               <h2 className="font-display text-sm font-semibold text-slate-900 dark:text-white">
                 Your Upcoming Final Deadlines
               </h2>
@@ -231,7 +231,7 @@ export function TeamLeadDashboard({
             <button
               type="button"
               onClick={() => onNavigate('classes')}
-              className="text-xs font-medium text-amber-600 dark:text-amber-400 hover:underline cursor-pointer whitespace-nowrap"
+              className="text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer whitespace-nowrap"
             >
               View Classes
             </button>
@@ -242,7 +242,7 @@ export function TeamLeadDashboard({
                 key={item.id}
                 type="button"
                 onClick={() => onNavigate('classes')}
-                className="text-left p-3 rounded-lg border border-slate-200/80 dark:border-[#26262a] bg-slate-50/60 dark:bg-[#19191d]/60 hover:border-amber-500/40 transition-colors cursor-pointer"
+                className="text-left p-3 rounded-lg border border-slate-200/80 dark:border-[#26262a] bg-slate-50/60 dark:bg-[#19191d]/60 hover:border-emerald-500/40 transition-colors cursor-pointer"
               >
                 <div className="flex items-center justify-between gap-2 mb-1">
                   <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
@@ -285,7 +285,7 @@ export function TeamLeadDashboard({
             <button
               type="button"
               onClick={() => onNavigate('proposals')}
-              className="inline-flex items-center gap-1 text-xs font-medium text-amber-600 dark:text-amber-400 hover:underline cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer whitespace-nowrap shrink-0"
             >
               Open Queue <ArrowRight className="w-3.5 h-3.5" />
             </button>
@@ -327,7 +327,7 @@ export function TeamLeadDashboard({
                         <span>{progress}%</span>
                       </div>
                       <div className="h-1.5 rounded-full bg-slate-200 dark:bg-[#1c1c1f] overflow-hidden">
-                        <div className="h-full bg-amber-500 rounded-full" style={{ width: `${progress}%` }} />
+                        <div className="h-full bg-emerald-500 rounded-full" style={{ width: `${progress}%` }} />
                       </div>
                     </div>
                   </button>
@@ -342,7 +342,7 @@ export function TeamLeadDashboard({
             <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
               Teammate Balance
             </h2>
-            <Users className="w-4 h-4 text-amber-500 shrink-0" />
+            <Users className="w-4 h-4 text-emerald-500 shrink-0" />
           </div>
           <div className="divide-y divide-slate-100 dark:divide-[#202023]/80">
             {report.members.map((m) => (
@@ -353,7 +353,7 @@ export function TeamLeadDashboard({
                     <p className="text-sm font-medium text-slate-900 dark:text-white truncate">
                       {m.displayName}
                       {m.uid === currentUid && (
-                        <span className="ml-1.5 text-[11px] font-mono text-amber-600 dark:text-amber-400">(You)</span>
+                        <span className="ml-1.5 text-[11px] font-mono text-emerald-600 dark:text-emerald-400">(You)</span>
                       )}
                     </p>
                     <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
@@ -388,7 +388,7 @@ export function TeamLeadDashboard({
             <button
               type="button"
               onClick={() => onNavigate('leaderboard')}
-              className="text-xs font-medium text-amber-600 dark:text-amber-400 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+              className="text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:underline whitespace-nowrap shrink-0 cursor-pointer"
             >
               Standings
             </button>
@@ -437,7 +437,7 @@ export function TeamLeadDashboard({
             <button
               type="button"
               onClick={() => onNavigate('audit')}
-              className="text-xs font-medium text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
+              className="text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
             >
               Activity Proof
             </button>

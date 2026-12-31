@@ -15,6 +15,7 @@ interface WorkspaceModalProps {
   initialTab?: 'create' | 'join';
   allowJoin?: boolean;
   allowCreate?: boolean;
+  activeMode?: 'instructor' | 'student';
   onClose: () => void;
   onCreate: (payload: {
     title: string;
@@ -32,10 +33,12 @@ export function WorkspaceModal({
   initialTab = 'create',
   allowJoin = true,
   allowCreate = true,
+  activeMode,
   onClose,
   onCreate,
   onJoin,
 }: WorkspaceModalProps) {
+  const isStudentTheme = activeMode ? activeMode === 'student' : !allowCreate;
   const defaultTab: 'create' | 'join' = !allowCreate
     ? 'join'
     : !allowJoin
@@ -288,14 +291,14 @@ export function WorkspaceModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#2a2a2d] text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#1c1c1f] transition-colors cursor-pointer"
+                className="px-4 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#1c1c1f] transition-colors cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={busy}
-                className="px-4 py-2 text-xs font-medium rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 disabled:opacity-60 transition-colors cursor-pointer"
+                className="px-4 py-2 text-xs font-semibold rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 disabled:opacity-60 transition-colors cursor-pointer"
               >
                 {busy ? 'Creating...' : 'Create Workspace'}
               </button>
@@ -317,7 +320,9 @@ export function WorkspaceModal({
                 value={inviteCode}
                 onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
                 placeholder="CLS-4F9A, GRP-7A2F, or GW-ABC-123"
-                className="w-full px-3 py-2.5 text-sm font-mono uppercase tracking-wider rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
+                className={`w-full px-3 py-2.5 text-sm font-mono uppercase tracking-wider rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none ${
+                  isStudentTheme ? 'focus:border-emerald-500' : 'focus:border-sky-500'
+                }`}
               />
             </div>
 
@@ -329,14 +334,20 @@ export function WorkspaceModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#2a2a2d] text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#1c1c1f] transition-colors cursor-pointer"
+                className={`px-4 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#1c1c1f] transition-colors cursor-pointer ${
+                  isStudentTheme ? 'hover:border-emerald-500/50' : 'hover:border-sky-500/50'
+                }`}
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={busy}
-                className="px-4 py-2 text-xs font-medium rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 disabled:opacity-60 transition-colors cursor-pointer"
+                className={`px-4 py-2 text-xs font-semibold rounded-lg text-slate-950 disabled:opacity-60 transition-colors cursor-pointer ${
+                  isStudentTheme
+                    ? 'bg-emerald-500 hover:bg-emerald-400'
+                    : 'bg-sky-500 hover:bg-sky-400'
+                }`}
               >
                 {busy ? 'Checking Code...' : 'Apply Code'}
               </button>

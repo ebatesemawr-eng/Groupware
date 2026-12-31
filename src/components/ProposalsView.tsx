@@ -431,7 +431,7 @@ export function ProposalsView({
     return (
       <div className="pt-4 border-t border-slate-100 dark:border-[#202023]/80">
         <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2.5">
-          <Paperclip className="w-3.5 h-3.5 text-sky-500" />
+          <Paperclip className="w-3.5 h-3.5 text-emerald-500" />
           Attached Documents ({attachments.length} · up to 5 MB each)
         </h3>
         {attachmentError && (
@@ -446,7 +446,7 @@ export function ProposalsView({
             return (
               <div key={docItem.id} className="px-3.5 py-2.5 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <FileText className="w-4 h-4 text-sky-500 shrink-0" />
+                  <FileText className="w-4 h-4 text-emerald-500 shrink-0" />
                   <div className="min-w-0">
                     <p className="text-xs font-medium text-slate-900 dark:text-slate-100 truncate">
                       {docItem.fileName}
@@ -463,7 +463,7 @@ export function ProposalsView({
                       type="button"
                       disabled={isBusy}
                       onClick={() => void handleViewAttachment(currentPropId, docItem)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-md border border-slate-200 dark:border-[#2a2a2d] text-slate-700 dark:text-slate-300 hover:border-sky-500/50 cursor-pointer disabled:opacity-50"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg border border-slate-200 dark:border-[#2a2a2d] text-slate-700 dark:text-slate-300 hover:border-emerald-500/50 cursor-pointer disabled:opacity-50"
                     >
                       {isBusy ? (
                         <Loader2 className="w-3 h-3 animate-spin" />
@@ -477,7 +477,7 @@ export function ProposalsView({
                     type="button"
                     disabled={isBusy}
                     onClick={() => void handleDownloadAttachment(currentPropId, docItem)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-md bg-sky-500/12 text-sky-700 dark:text-sky-300 hover:bg-sky-500/20 cursor-pointer disabled:opacity-50"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25 cursor-pointer disabled:opacity-50"
                   >
                     {isBusy ? (
                       <Loader2 className="w-3 h-3 animate-spin" />
@@ -979,7 +979,7 @@ export function ProposalsView({
             <button
               type="button"
               onClick={() => onOpenNewProposal()}
-              className="px-4 py-2 text-xs font-medium rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 transition-colors cursor-pointer"
+              className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 transition-colors cursor-pointer"
             >
               Submit First Deliverable
             </button>
@@ -1075,7 +1075,7 @@ export function ProposalsView({
                       <span className={`font-medium ${statusColor}`}>{statusLabel}</span>
                       <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400 inline-flex items-center gap-2">
                         {(p.attachmentCount ?? 0) > 0 && (
-                          <span className="inline-flex items-center gap-1 text-sky-600 dark:text-sky-400">
+                          <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
                             <Paperclip className="w-3 h-3" />
                             {p.attachmentCount}
                           </span>
@@ -1174,7 +1174,7 @@ export function ProposalsView({
                 {renderDeliverableViewer()}
 
                 {activeProposal.status === 'pending' && isAuthor && (
-                  <div className="flex items-start gap-2.5 p-3.5 rounded-lg border border-sky-500/25 bg-sky-500/8 text-xs text-sky-700 dark:text-sky-300">
+                  <div className="flex items-start gap-2.5 p-3.5 rounded-lg border border-emerald-500/25 bg-emerald-500/8 text-xs text-emerald-700 dark:text-emerald-300">
                     <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
                     <p>
                       Anti-gaming rule active: as the author, you cannot vote on your own proposal. Once peer quorum is reached, it publishes automatically to Master Deliverables for instructor review.
@@ -1200,7 +1200,7 @@ export function ProposalsView({
                         type="button"
                         disabled={voting}
                         onClick={() => handleCastVote('approve')}
-                        className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 disabled:opacity-60 transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 disabled:opacity-60 transition-colors cursor-pointer"
                       >
                         <Check className="w-3.5 h-3.5" />
                         {voting ? 'Recording...' : 'Approve'}
@@ -1209,7 +1209,7 @@ export function ProposalsView({
                         type="button"
                         disabled={voting}
                         onClick={() => handleCastVote('reject')}
-                        className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-lg border border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 disabled:opacity-60 transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg border border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 disabled:opacity-60 transition-colors cursor-pointer"
                       >
                         <X className="w-3.5 h-3.5" />
                         {voting ? 'Recording...' : 'Reject'}
@@ -1219,7 +1219,7 @@ export function ProposalsView({
                 )}
 
                 {userHasVoted && !isAuthor && activeProposal.status === 'pending' && (
-                  <p className="text-xs text-sky-600 dark:text-sky-400 pt-2 border-t border-slate-100 dark:border-[#202023]/80">
+                  <p className="text-xs text-emerald-600 dark:text-emerald-400 pt-2 border-t border-slate-100 dark:border-[#202023]/80">
                     Your immutable vote has been logged. Once peer quorum is reached, approved work publishes automatically to Master Deliverables for instructor review.
                   </p>
                 )}
@@ -1283,7 +1283,7 @@ export function ProposalsView({
                 <button
                   type="button"
                   onClick={() => void handleDownloadAttachment(previewDoc.proposalId || (activeProposal?.id ?? ''), previewDoc)}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
                   Download

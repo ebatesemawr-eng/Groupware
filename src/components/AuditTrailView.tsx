@@ -187,7 +187,7 @@ export function AuditTrailView({ logs, isInstructor }: AuditTrailViewProps) {
             type="button"
             onClick={handleVerifyIntegrity}
             disabled={verifying || logs.length === 0}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-800 dark:text-slate-100 hover:border-emerald-500/50 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-800 dark:text-slate-100 hover:border-emerald-500/50 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
           >
             <ShieldCheck className="w-4 h-4 text-emerald-500" />
             {verifying ? 'Verifying Chain...' : 'Verify Ledger Integrity'}
@@ -238,14 +238,18 @@ export function AuditTrailView({ logs, isInstructor }: AuditTrailViewProps) {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search actor, summary, or SHA-256 hash..."
-            className="w-full pl-8 pr-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
+            className={`w-full pl-8 pr-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-900 dark:text-white focus:outline-none ${
+              isInstructor ? 'focus:border-sky-500' : 'focus:border-emerald-500'
+            }`}
           />
         </div>
 
         <select
           value={actionFilter}
           onChange={(e) => setActionFilter(e.target.value as 'all' | AuditAction)}
-          className="px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-800 dark:text-slate-200 focus:outline-none focus:border-sky-500 self-start sm:self-auto"
+          className={`px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-800 dark:text-slate-200 focus:outline-none self-start sm:self-auto ${
+            isInstructor ? 'focus:border-sky-500' : 'focus:border-emerald-500'
+          }`}
         >
           <option value="all">All Event Types</option>
           {(Object.keys(ACTION_LABELS) as AuditAction[]).map((k) => (
@@ -292,7 +296,7 @@ export function AuditTrailView({ logs, isInstructor }: AuditTrailViewProps) {
                       <td className="py-3.5 px-3 text-xs font-medium text-slate-900 dark:text-white whitespace-nowrap">
                         {log.actorName}
                       </td>
-                      <td className="py-3.5 px-3 text-xs text-sky-600 dark:text-sky-400 whitespace-nowrap">
+                      <td className={`py-3.5 px-3 text-xs whitespace-nowrap ${isInstructor ? 'text-sky-600 dark:text-sky-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
                         {ACTION_LABELS[log.action]}
                       </td>
                       <td className="py-3.5 px-3 text-xs text-slate-600 dark:text-slate-300 max-w-md">

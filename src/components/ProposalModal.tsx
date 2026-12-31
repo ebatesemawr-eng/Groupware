@@ -251,7 +251,7 @@ export function ProposalModal({
                   value={elementTitle}
                   onChange={(e) => setElementTitle(e.target.value)}
                   placeholder="Literature Review, Lab Findings, or Research Report"
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
+                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
                 />
               </div>
 
@@ -262,7 +262,7 @@ export function ProposalModal({
                 <select
                   value={category}
                   onChange={(e) => setCategory(e.target.value as ElementCategory)}
-                  className="w-full px-2.5 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
+                  className="w-full px-2.5 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
                 >
                   {GROUPS.map((group) => (
                     <optgroup key={group} label={group}>
@@ -310,7 +310,7 @@ export function ProposalModal({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="Update findings section with verified survey data"
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
+                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
               />
             </div>
             <div>
@@ -320,7 +320,7 @@ export function ProposalModal({
               <select
                 value={complexityWeight}
                 onChange={(e) => setComplexityWeight(Number(e.target.value))}
-                className="w-full px-2.5 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
+                className="w-full px-2.5 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
               >
                 {[1, 2, 3, 4, 5].map((w) => (
                   <option key={w} value={w}>
@@ -341,7 +341,7 @@ export function ProposalModal({
               value={rationale}
               onChange={(e) => setRationale(e.target.value)}
               placeholder="Explain why this change improves the deliverable so reviewers can evaluate fairly."
-              className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500 resize-none"
+              className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500 resize-none"
             />
           </div>
 
@@ -356,7 +356,7 @@ export function ProposalModal({
                 value={proposedContent}
                 onChange={(e) => setProposedContent(e.target.value)}
                 placeholder="Write your essay section, lab findings, case study summary, or deliverable notes (or attach documents below)."
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500 leading-relaxed"
+                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500 leading-relaxed"
               />
             </div>
           )}
@@ -386,7 +386,7 @@ export function ProposalModal({
               type="button"
               disabled={attachments.length >= MAX_ATTACHMENTS}
               onClick={() => fileInputRef.current?.click()}
-              className="w-full flex items-center justify-center gap-2 px-4 py-3 text-xs font-medium rounded-lg border border-dashed border-slate-300 dark:border-[#2a2a2d] bg-slate-50/70 dark:bg-[#0a0a0b] text-slate-600 dark:text-slate-300 hover:border-sky-500 hover:text-sky-600 dark:hover:text-sky-400 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              className="w-full flex items-center justify-center gap-2 px-4 py-3 text-xs font-semibold rounded-lg border border-dashed border-slate-300 dark:border-[#2a2a2d] bg-slate-50/70 dark:bg-[#0a0a0b] text-slate-600 dark:text-slate-300 hover:border-emerald-500 hover:text-emerald-600 dark:hover:text-emerald-400 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
             >
               <UploadCloud className="w-4 h-4" />
               Attach PDF, Word, Slides, Spreadsheet, Text, CSV, or Image
@@ -397,7 +397,7 @@ export function ProposalModal({
                 {attachments.map((att, idx) => (
                   <div key={`${att.fileName}-${idx}`} className="px-3 py-2.5 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <FileText className="w-4 h-4 text-sky-500 shrink-0" />
+                      <FileText className="w-4 h-4 text-emerald-500 shrink-0" />
                       <div className="min-w-0">
                         <p className="text-xs font-medium text-slate-800 dark:text-slate-200 truncate">
                           {att.fileName}
@@ -412,7 +412,7 @@ export function ProposalModal({
                         <button
                           type="button"
                           onClick={() => handleInsertText(idx)}
-                          className="text-[11px] font-medium text-sky-600 dark:text-sky-400 hover:underline cursor-pointer whitespace-nowrap"
+                          className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer whitespace-nowrap"
                         >
                           Insert Text
                         </button>
@@ -438,17 +438,17 @@ export function ProposalModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#2a2a2d] text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#1c1c1f] transition-colors cursor-pointer"
+              className="px-4 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-700 dark:text-slate-200 hover:border-emerald-500/50 hover:bg-slate-50 dark:hover:bg-[#1c1c1f] transition-colors cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={busy}
-              className={`px-4 py-2 text-xs font-medium rounded-lg disabled:opacity-60 transition-colors cursor-pointer ${
+              className={`px-4 py-2 text-xs font-semibold rounded-lg disabled:opacity-60 transition-colors cursor-pointer ${
                 changeType === 'delete'
                   ? 'bg-amber-500 text-slate-950 hover:bg-amber-400'
-                  : 'bg-sky-500 text-slate-950 hover:bg-sky-400'
+                  : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
               }`}
             >
               {busy

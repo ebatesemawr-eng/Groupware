@@ -423,7 +423,9 @@ export function SettingsView({
                   setProfileSaved(false);
                 }}
                 maxLength={80}
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
+                className={`w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none ${
+                  activeMode === 'instructor' ? 'focus:border-sky-500' : 'focus:border-emerald-500'
+                }`}
               />
             </div>
 
@@ -444,7 +446,9 @@ export function SettingsView({
                 }}
                 maxLength={500}
                 placeholder="https://..."
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
+                className={`w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none ${
+                  activeMode === 'instructor' ? 'focus:border-sky-500' : 'focus:border-emerald-500'
+                }`}
               />
             </div>
           </div>
@@ -460,7 +464,11 @@ export function SettingsView({
             <button
               type="submit"
               disabled={savingProfile}
-              className="px-4 py-2 text-xs font-semibold rounded-full bg-emerald-500 text-slate-950 hover:bg-emerald-400 disabled:opacity-60 transition-colors cursor-pointer"
+              className={`px-4 py-2 text-xs font-semibold rounded-lg text-slate-950 disabled:opacity-60 transition-colors cursor-pointer ${
+                activeMode === 'instructor'
+                  ? 'bg-sky-500 hover:bg-sky-400'
+                  : 'bg-emerald-500 hover:bg-emerald-400'
+              }`}
             >
               {savingProfile ? 'Saving...' : 'Save Profile'}
             </button>
@@ -504,7 +512,9 @@ export function SettingsView({
             type="button"
             onClick={() => void handleSync()}
             disabled={syncing}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-full border border-slate-200 dark:border-[#2a2a2d] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c1c1f] disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className={`inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#1c1c1f] disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              activeMode === 'instructor' ? 'hover:border-sky-500/50' : 'hover:border-emerald-500/50'
+            }`}
           >
             <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
             {syncing ? 'Syncing...' : 'Refresh Data'}
@@ -614,7 +624,7 @@ export function SettingsView({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <div className="flex items-center gap-2.5">
-              <Send className="w-4 h-4 text-sky-500" />
+              <Send className={`w-4 h-4 ${activeMode === 'instructor' ? 'text-sky-500' : 'text-emerald-500'}`} />
               <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
                 Telegram Deadline Alerts
               </h2>
@@ -627,7 +637,13 @@ export function SettingsView({
             </p>
           </div>
           {telegramChatId && (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-sky-500/15 text-sky-700 dark:text-sky-300">
+            <span
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+                activeMode === 'instructor'
+                  ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                  : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+              }`}
+            >
               <CheckCircle2 className="w-3.5 h-3.5" />
               {telegramUsername ? `@${telegramUsername}` : 'Connected'}
             </span>
@@ -654,7 +670,11 @@ export function SettingsView({
                   href={`https://t.me/${telegramBotUsername}?start=${encodeURIComponent(user.uid)}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-full bg-sky-500 text-slate-950 hover:bg-sky-400 transition-colors"
+                  className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg text-slate-950 transition-colors ${
+                    activeMode === 'instructor'
+                      ? 'bg-sky-500 hover:bg-sky-400'
+                      : 'bg-emerald-500 hover:bg-emerald-400'
+                  }`}
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                   Connect Telegram
@@ -664,7 +684,9 @@ export function SettingsView({
                 type="button"
                 onClick={() => void handleVerifyTelegramLink()}
                 disabled={checkingTelegramLink}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-full border border-slate-200 dark:border-[#2a2a2d] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c1c1f] disabled:opacity-60 transition-colors cursor-pointer"
+                className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#1c1c1f] disabled:opacity-60 transition-colors cursor-pointer ${
+                  activeMode === 'instructor' ? 'hover:border-sky-500/50' : 'hover:border-emerald-500/50'
+                }`}
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 {checkingTelegramLink ? 'Checking...' : 'Verify Connection'}
@@ -679,7 +701,9 @@ export function SettingsView({
                 checked={telegramDeadlinesEnabled}
                 disabled={savingTelegram}
                 onChange={(e) => void handleToggleTelegramAlerts(e.target.checked)}
-                className="w-4 h-4 accent-sky-500 rounded cursor-pointer"
+                className={`w-4 h-4 rounded cursor-pointer ${
+                  activeMode === 'instructor' ? 'accent-sky-500' : 'accent-emerald-500'
+                }`}
               />
               <span className="text-xs font-medium text-slate-700 dark:text-slate-200">
                 Send deadline reminders to Telegram
@@ -690,7 +714,11 @@ export function SettingsView({
                 type="button"
                 onClick={() => void handleSendTestTelegram()}
                 disabled={sendingTestTelegram}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-full bg-sky-500 text-slate-950 hover:bg-sky-400 disabled:opacity-60 transition-colors cursor-pointer"
+                className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg text-slate-950 disabled:opacity-60 transition-colors cursor-pointer ${
+                  activeMode === 'instructor'
+                    ? 'bg-sky-500 hover:bg-sky-400'
+                    : 'bg-emerald-500 hover:bg-emerald-400'
+                }`}
               >
                 <Send className="w-3.5 h-3.5" />
                 {sendingTestTelegram ? 'Sending...' : 'Send Test Alert'}
@@ -699,7 +727,9 @@ export function SettingsView({
                 type="button"
                 onClick={() => void handleDisconnectTelegram()}
                 disabled={savingTelegram}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-full border border-slate-200 dark:border-[#2a2a2d] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1c1c1f] disabled:opacity-60 transition-colors cursor-pointer"
+                className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#1c1c1f] disabled:opacity-60 transition-colors cursor-pointer ${
+                  activeMode === 'instructor' ? 'hover:border-sky-500/50' : 'hover:border-emerald-500/50'
+                }`}
               >
                 <Unlink className="w-3.5 h-3.5" />
                 Disconnect
@@ -712,7 +742,9 @@ export function SettingsView({
           <p className="text-xs text-rose-600 dark:text-rose-400">{telegramError}</p>
         )}
         {telegramFeedback && (
-          <p className="text-xs text-sky-600 dark:text-sky-400">{telegramFeedback}</p>
+          <p className={`text-xs ${activeMode === 'instructor' ? 'text-sky-600 dark:text-sky-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+            {telegramFeedback}
+          </p>
         )}
       </section>
 
@@ -786,7 +818,9 @@ export function SettingsView({
             <p className="text-xs text-emerald-600 dark:text-emerald-400">SMS preferences saved.</p>
           )}
           {testSmsFeedback && (
-            <p className="text-xs text-sky-600 dark:text-sky-400">{testSmsFeedback}</p>
+            <p className={`text-xs ${activeMode === 'instructor' ? 'text-sky-600 dark:text-sky-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+              {testSmsFeedback}
+            </p>
           )}
 
           <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
@@ -794,7 +828,9 @@ export function SettingsView({
               type="button"
               onClick={() => void handleSendTestSms()}
               disabled={sendingTestSms || !phoneNumber.trim()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-full border border-slate-200 dark:border-[#2a2a2d] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c1c1f] disabled:opacity-60 transition-colors cursor-pointer"
+              className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#1c1c1f] disabled:opacity-60 transition-colors cursor-pointer ${
+                activeMode === 'instructor' ? 'hover:border-sky-500/50' : 'hover:border-emerald-500/50'
+              }`}
             >
               <Send className="w-3.5 h-3.5" />
               {sendingTestSms ? 'Sending...' : 'Send Test SMS'}
@@ -802,7 +838,11 @@ export function SettingsView({
             <button
               type="submit"
               disabled={savingSms}
-              className="px-4 py-2 text-xs font-semibold rounded-full bg-emerald-500 text-slate-950 hover:bg-emerald-400 disabled:opacity-60 transition-colors cursor-pointer"
+              className={`px-4 py-2 text-xs font-semibold rounded-lg text-slate-950 disabled:opacity-60 transition-colors cursor-pointer ${
+                activeMode === 'instructor'
+                  ? 'bg-sky-500 hover:bg-sky-400'
+                  : 'bg-emerald-500 hover:bg-emerald-400'
+              }`}
             >
               {savingSms ? 'Saving...' : 'Save SMS Settings'}
             </button>
@@ -836,7 +876,9 @@ export function SettingsView({
             type="button"
             onClick={() => void handleSendPasswordReset()}
             disabled={sendingReset || !email}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-full border border-slate-200 dark:border-[#2a2a2d] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c1c1f] disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className={`inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#1c1c1f] disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              activeMode === 'instructor' ? 'hover:border-sky-500/50' : 'hover:border-emerald-500/50'
+            }`}
           >
             <KeyRound className="w-3.5 h-3.5" />
             {sendingReset ? 'Sending...' : 'Send Reset Email'}
@@ -853,7 +895,7 @@ export function SettingsView({
           <button
             type="button"
             onClick={() => void logOut()}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-full border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             <LogOut className="w-3.5 h-3.5" />
             Sign Out

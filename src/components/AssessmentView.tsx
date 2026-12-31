@@ -429,7 +429,9 @@ export function AssessmentView({
           <button
             type="button"
             onClick={() => setShowPrintModal(true)}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-700 dark:text-slate-200 hover:border-sky-500/50 transition-colors cursor-pointer whitespace-nowrap"
+            className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-700 dark:text-slate-200 transition-colors cursor-pointer whitespace-nowrap ${
+              isInstructor ? 'hover:border-sky-500/50' : 'hover:border-emerald-500/50'
+            }`}
           >
             <Printer className="w-3.5 h-3.5" />
             Official Report
@@ -438,7 +440,9 @@ export function AssessmentView({
             type="button"
             onClick={handleExportCsv}
             disabled={exporting}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-700 dark:text-slate-200 hover:border-sky-500/50 transition-colors cursor-pointer whitespace-nowrap"
+            className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-700 dark:text-slate-200 transition-colors cursor-pointer whitespace-nowrap ${
+              isInstructor ? 'hover:border-sky-500/50' : 'hover:border-emerald-500/50'
+            }`}
           >
             <Download className="w-3.5 h-3.5" />
             {exporting ? 'Exporting...' : 'Export CSV'}
@@ -638,7 +642,7 @@ export function AssessmentView({
               <div key={slider.key}>
                 <div className="flex items-center justify-between text-xs mb-1.5">
                   <span className="text-slate-800 dark:text-slate-200 font-medium">{slider.label}</span>
-                  <span className="font-mono tabular-nums text-sky-600 dark:text-sky-400">
+                  <span className={`font-mono tabular-nums ${isInstructor ? 'text-sky-600 dark:text-sky-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
                     {weights[slider.key]}%
                   </span>
                 </div>
@@ -870,7 +874,7 @@ export function AssessmentView({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white inline-flex items-center gap-2">
-              <Award className="w-4 h-4 text-sky-500" />
+              <Award className={`w-4 h-4 ${isInstructor ? 'text-sky-500' : 'text-emerald-500'}`} />
               Course Instructor Final Evaluation
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">

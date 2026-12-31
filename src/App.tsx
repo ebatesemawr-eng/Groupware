@@ -1295,7 +1295,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setWorkspaceModalOpen('join')}
-                className="w-full px-3 py-2 text-[11px] font-semibold rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 transition-colors cursor-pointer whitespace-nowrap"
+                className="w-full px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 transition-colors cursor-pointer whitespace-nowrap"
               >
                 + Join Class / Team
               </button>
@@ -1318,9 +1318,7 @@ export default function App() {
             const activeIconClass =
               activeMode === 'instructor'
                 ? 'text-sky-500'
-                : isTeamLead
-                  ? 'text-amber-500'
-                  : 'text-emerald-500';
+                : 'text-emerald-500';
             const badgeCount =
               item.id === 'classes' && activeMode === 'instructor'
                 ? totalPendingApprovals
@@ -1603,7 +1601,9 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setWorkspaceModalOpen(activeMode === 'instructor' ? 'create' : 'join')}
-                className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-full border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-700 dark:text-[#ededee] hover:border-emerald-500/50 transition-colors cursor-pointer whitespace-nowrap"
+                className={`hidden sm:inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-700 dark:text-[#ededee] transition-colors cursor-pointer whitespace-nowrap ${
+                  activeMode === 'instructor' ? 'hover:border-sky-500/50' : 'hover:border-emerald-500/50'
+                }`}
               >
                 {activeMode === 'instructor' ? '+ Workspace' : 'Join Code'}
               </button>
@@ -1642,7 +1642,11 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => void markAllUserNotificationsRead(user.uid, modeUserNotifications)}
-                          className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-600 dark:text-sky-400 hover:underline cursor-pointer"
+                          className={`inline-flex items-center gap-1 text-[11px] font-medium hover:underline cursor-pointer ${
+                            activeMode === 'instructor'
+                              ? 'text-sky-600 dark:text-sky-400'
+                              : 'text-emerald-600 dark:text-emerald-400'
+                          }`}
                         >
                           <CheckCheck className="w-3 h-3" />
                           Mark all read
@@ -2287,7 +2291,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setWorkspaceModalOpen('join')}
-                        className="px-3.5 py-2 text-xs font-semibold rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 cursor-pointer whitespace-nowrap self-start sm:self-auto"
+                        className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 transition-colors cursor-pointer whitespace-nowrap self-start sm:self-auto"
                       >
                         Join with Code
                       </button>
@@ -2591,6 +2595,7 @@ export default function App() {
           initialTab={activeMode === 'instructor' ? 'create' : 'join'}
           allowJoin={activeMode === 'student'}
           allowCreate={activeMode === 'instructor'}
+          activeMode={activeMode}
           onClose={() => setWorkspaceModalOpen(false)}
           onCreate={handleCreateWorkspace}
           onJoin={handleJoinWorkspace}
@@ -2645,7 +2650,7 @@ export default function App() {
           >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <Send className="w-4 h-4 text-sky-500" />
+                <Send className={`w-4 h-4 ${activeMode === 'instructor' ? 'text-sky-500' : 'text-emerald-500'}`} />
                 <h2 id="tg-connect-title" className="text-base font-semibold text-slate-900 dark:text-white">
                   Telegram Deadline Alerts
                 </h2>
@@ -2678,7 +2683,11 @@ export default function App() {
                       href={`https://t.me/${tgBotUsername}?start=${encodeURIComponent(user.uid)}`}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-full bg-sky-500 text-slate-950 hover:bg-sky-400 transition-colors"
+                      className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg text-slate-950 transition-colors ${
+                        activeMode === 'instructor'
+                          ? 'bg-sky-500 hover:bg-sky-400'
+                          : 'bg-emerald-500 hover:bg-emerald-400'
+                      }`}
                     >
                       <Send className="w-3.5 h-3.5" />
                       Open Telegram Bot
@@ -2733,7 +2742,9 @@ export default function App() {
                         }
                       })();
                     }}
-                    className="px-4 py-2 text-xs font-semibold rounded-full border border-slate-200 dark:border-[#2a2a2d] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c1c1f] disabled:opacity-60 transition-colors cursor-pointer"
+                    className={`px-4 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#1c1c1f] disabled:opacity-60 transition-colors cursor-pointer ${
+                      activeMode === 'instructor' ? 'hover:border-sky-500/50' : 'hover:border-emerald-500/50'
+                    }`}
                   >
                     {tgBusy ? 'Checking...' : 'Verify Connection'}
                   </button>
@@ -2775,7 +2786,11 @@ export default function App() {
                         }
                       })();
                     }}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-full bg-sky-500 text-slate-950 hover:bg-sky-400 disabled:opacity-60 transition-colors cursor-pointer"
+                    className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg text-slate-950 disabled:opacity-60 transition-colors cursor-pointer ${
+                      activeMode === 'instructor'
+                        ? 'bg-sky-500 hover:bg-sky-400'
+                        : 'bg-emerald-500 hover:bg-emerald-400'
+                    }`}
                   >
                     <Send className="w-3.5 h-3.5" />
                     {tgBusy ? 'Sending...' : 'Send Test Alert'}
@@ -2802,7 +2817,9 @@ export default function App() {
                         }
                       })();
                     }}
-                    className="px-4 py-2 text-xs font-semibold rounded-full border border-slate-200 dark:border-[#2a2a2d] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1c1c1f] disabled:opacity-60 transition-colors cursor-pointer"
+                    className={`px-4 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#1c1c1f] disabled:opacity-60 transition-colors cursor-pointer ${
+                      activeMode === 'instructor' ? 'hover:border-sky-500/50' : 'hover:border-emerald-500/50'
+                    }`}
                   >
                     Disconnect
                   </button>
@@ -2811,7 +2828,11 @@ export default function App() {
             )}
 
             {tgError && <p className="text-xs text-rose-600 dark:text-rose-400">{tgError}</p>}
-            {tgFeedback && <p className="text-xs text-sky-600 dark:text-sky-400">{tgFeedback}</p>}
+            {tgFeedback && (
+              <p className={`text-xs ${activeMode === 'instructor' ? 'text-sky-600 dark:text-sky-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                {tgFeedback}
+              </p>
+            )}
           </div>
         </div>
       )}
