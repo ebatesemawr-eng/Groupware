@@ -198,6 +198,19 @@ export default function App() {
   const [tgBusy, setTgBusy] = useState(false);
   const [tgError, setTgError] = useState<string | null>(null);
   const [tgFeedback, setTgFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/telegram/status')
+      .then((res) => res.json())
+      .then((data: { botUsername?: string | null }) => {
+        if (active && data.botUsername) setTgBotUsername(data.botUsername);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
   const [viewHistory, setViewHistory] = useState<ActiveView[]>([]);
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -1359,15 +1372,14 @@ export default function App() {
                     setMobileMenuOpen(false);
                     setTgError(null);
                     setTgFeedback(null);
-                    setTgModalOpen(true);
-                    if (!tgBotUsername) {
-                      fetch('/api/telegram/status')
-                        .then((res) => res.json())
-                        .then((data: { botUsername?: string | null }) => {
-                          if (data.botUsername) setTgBotUsername(data.botUsername);
-                        })
-                        .catch(() => {});
+                    if (!profile?.telegramChatId && tgBotUsername && user?.uid) {
+                      window.open(
+                        `https://t.me/${tgBotUsername}?start=${encodeURIComponent(user.uid)}`,
+                        '_blank',
+                        'noopener,noreferrer',
+                      );
                     }
+                    setTgModalOpen(true);
                   }}
                   className="w-full flex items-center justify-between gap-3 px-3 py-2.5 text-sm font-medium rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c1c1f] transition-colors cursor-pointer"
                 >
@@ -2028,7 +2040,7 @@ export default function App() {
                   <li>Come back and tap <strong>Verify Connection</strong>.</li>
                 </ol>
                 <div className="flex flex-wrap items-center gap-2 pt-1">
-                  {tgBotUsername && (
+                  {tgBotUsername ? (
                     <a
                       href={`https://t.me/${tgBotUsername}?start=${encodeURIComponent(user.uid)}`}
                       target="_blank"
@@ -2038,6 +2050,10 @@ export default function App() {
                       <Send className="w-3.5 h-3.5" />
                       Open Telegram Bot
                     </a>
+                  ) : (
+                    <p className="w-full text-xs text-amber-600 dark:text-amber-400">
+                      Bot username isn&apos;t set on this server yet. Add <span className="font-mono">TELEGRAM_BOT_USERNAME</span> in Vercel env vars and redeploy.
+                    </p>
                   )}
                   <button
                     type="button"
