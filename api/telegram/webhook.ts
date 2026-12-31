@@ -122,12 +122,19 @@ function parseDueMs(dateStr: string): number | null {
   return Number.isNaN(ms) ? null : ms;
 }
 
+function getFirestoreBaseUrl(projectId: string): string {
+  const dbId = (
+    process.env.FIREBASE_DATABASE_ID || 'ai-studio-e992f90e-100c-4af9-9a52-44eb572c1d2c'
+  ).trim();
+  return `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${encodeURIComponent(dbId)}/documents`;
+}
+
 async function lookupLinkedUser(
   sa: ServiceAccount,
   accessToken: string,
   chatId: string,
 ): Promise<LinkedUserRecord | null> {
-  const baseUrl = `https://firestore.googleapis.com/v1/projects/${sa.project_id}/databases/(default)/documents`;
+  const baseUrl = getFirestoreBaseUrl(sa.project_id);
   const res = await fetch(`${baseUrl}:runQuery`, {
     method: 'POST',
     headers: {
@@ -167,7 +174,7 @@ async function fetchUpcomingDeadlines(
   accessToken: string,
   uid: string,
 ): Promise<UpcomingDeadline[]> {
-  const baseUrl = `https://firestore.googleapis.com/v1/projects/${sa.project_id}/databases/(default)/documents`;
+  const baseUrl = getFirestoreBaseUrl(sa.project_id);
   const headers = { Authorization: `Bearer ${accessToken}` };
   const enrollRes = await fetch(`${baseUrl}/users/${encodeURIComponent(uid)}/classEnrollments?pageSize=20`, {
     headers,
@@ -243,6 +250,10 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
   }
 
   const webhookSecret = process.env.TELEGRAM_WEBHOOK_SECRET?.trim();
+  if (!webhookSecret && process.env.NODE_ENV === 'production') {
+    res.status(503).json({ ok: false, error: 'Telegram webhook secret is not configured.' });
+    return;
+  }
   if (webhookSecret) {
     const raw = req.headers?.['x-telegram-bot-api-secret-token'];
     const headerVal = Array.isArray(raw) ? raw[0] : raw;
