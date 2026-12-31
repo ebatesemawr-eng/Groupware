@@ -4,8 +4,10 @@ import {
   KeyRound,
   LogOut,
   Mail,
+  MessageSquare,
   Pencil,
   RefreshCw,
+  Send,
   ShieldCheck,
   User as UserIcon,
 } from 'lucide-react';
@@ -34,6 +36,14 @@ export function SettingsView({
   const [teaches, setTeaches] = useState('');
   const [bio, setBio] = useState('');
   const [studentAdvice, setStudentAdvice] = useState('');
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [smsDeadlinesEnabled, setSmsDeadlinesEnabled] = useState(false);
+
+  const [savingSms, setSavingSms] = useState(false);
+  const [smsSaved, setSmsSaved] = useState(false);
+  const [smsError, setSmsError] = useState<string | null>(null);
+  const [sendingTestSms, setSendingTestSms] = useState(false);
+  const [testSmsFeedback, setTestSmsFeedback] = useState<string | null>(null);
 
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
@@ -54,6 +64,8 @@ export function SettingsView({
     setTeaches(profile?.teaches || '');
     setBio(profile?.bio || '');
     setStudentAdvice(profile?.studentAdvice || '');
+    setPhoneNumber(profile?.phoneNumber || '');
+    setSmsDeadlinesEnabled(Boolean(profile?.smsDeadlinesEnabled));
   }, [profile, user]);
 
   const handleSaveProfile = async (e: FormEvent) => {
@@ -116,6 +128,72 @@ export function SettingsView({
       setResetError(err instanceof Error ? err.message : 'Unable to send reset email.');
     } finally {
       setSendingReset(false);
+    }
+  };
+
+  const handleSaveSmsSettings = async (e: FormEvent) => {
+    e.preventDefault();
+    setSmsError(null);
+    setSmsSaved(false);
+    setTestSmsFeedback(null);
+    const trimmed = phoneNumber.trim();
+    if (smsDeadlinesEnabled && !trimmed) {
+      setSmsError('Enter your phone number to enable SMS deadline reminders.');
+      return;
+    }
+    setSavingSms(true);
+    try {
+      await updateUserProfile({
+        phoneNumber: trimmed.slice(0, 24),
+        smsDeadlinesEnabled,
+      });
+      setSmsSaved(true);
+      onToast('SMS reminder preferences saved.');
+    } catch (err) {
+      setSmsError(err instanceof Error ? err.message : 'Unable to save SMS preferences.');
+    } finally {
+      setSavingSms(false);
+    }
+  };
+
+  const handleSendTestSms = async () => {
+    const trimmed = phoneNumber.trim();
+    if (!trimmed) {
+      setSmsError('Enter a phone number first (e.g. 0911223344 or +251911223344).');
+      return;
+    }
+    setSmsError(null);
+    setTestSmsFeedback(null);
+    setSendingTestSms(true);
+    try {
+      const res = await fetch('/api/sms/send-test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phoneNumber: trimmed,
+          displayName: displayName.trim() || profile?.displayName || user?.displayName || undefined,
+        }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        provider?: string;
+        to?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.ok) {
+        setSmsError(data.error || 'Unable to send test SMS.');
+        return;
+      }
+      const modeNote =
+        data.provider === 'mock'
+          ? `Test SMS simulated for ${data.to || trimmed} (mock mode — add AFROMESSAGE_API_TOKEN to send real SMS).`
+          : `Test SMS sent via AfroMessage to ${data.to || trimmed}.`;
+      setTestSmsFeedback(modeNote);
+      onToast(modeNote);
+    } catch {
+      setSmsError('Unable to reach the SMS server endpoint.');
+    } finally {
+      setSendingTestSms(false);
     }
   };
 
@@ -376,6 +454,100 @@ export function SettingsView({
           </form>
         </section>
       )}
+
+      {/* SMS Deadline Reminders (AfroMessage) */}
+      <section className="rounded-2xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-5 sm:p-6">
+        <div className="flex items-center gap-2.5 mb-1">
+          <MessageSquare className="w-4 h-4 text-emerald-500" />
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+            SMS Deadline Reminders
+          </h2>
+        </div>
+        <p className="text-xs text-slate-500 dark:text-slate-400 mb-5">
+          Receive short text reminders before class and task deadlines. Sent via AfroMessage
+          (default sender: <span className="font-mono text-slate-700 dark:text-slate-300">AfroMessage</span> on trial accounts).
+        </p>
+
+        <form onSubmit={(e) => void handleSaveSmsSettings(e)} className="space-y-4">
+          <div className="grid sm:grid-cols-2 gap-4 items-end">
+            <div>
+              <label
+                htmlFor="settings-phone"
+                className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5"
+              >
+                Mobile Number
+              </label>
+              <input
+                id="settings-phone"
+                type="tel"
+                value={phoneNumber}
+                onChange={(e) => {
+                  setPhoneNumber(e.target.value);
+                  setSmsSaved(false);
+                  setSmsError(null);
+                  setTestSmsFeedback(null);
+                }}
+                maxLength={24}
+                placeholder="0911223344 or +251911223344"
+                className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+
+            <label className="flex items-center justify-between gap-3 px-3 py-2 rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50/70 dark:bg-[#0a0a0b] cursor-pointer">
+              <span className="text-xs font-medium text-slate-700 dark:text-slate-200">
+                Enable SMS deadline alerts
+              </span>
+              <input
+                type="checkbox"
+                checked={smsDeadlinesEnabled}
+                onChange={(e) => {
+                  setSmsDeadlinesEnabled(e.target.checked);
+                  setSmsSaved(false);
+                }}
+                className="w-4 h-4 accent-emerald-500 rounded cursor-pointer"
+              />
+            </label>
+          </div>
+
+          <div className="rounded-xl border border-slate-100 dark:border-[#202023] bg-slate-50/70 dark:bg-[#0a0a0b] p-3 text-xs text-slate-600 dark:text-slate-400">
+            <p className="font-mono text-[10px] uppercase tracking-wider text-slate-400 mb-1">
+              Preview · From: AfroMessage · 1 SMS segment (&le;160 chars)
+            </p>
+            <p className="font-mono text-[11px] text-slate-700 dark:text-slate-300 leading-relaxed">
+              GROUPWARE Reminder: &quot;Milestone 1&quot; for Internet programming is due 2026-12-31. Open your workspace to submit.
+            </p>
+          </div>
+
+          {smsError && (
+            <p className="text-xs text-rose-600 dark:text-rose-400">{smsError}</p>
+          )}
+          {smsSaved && (
+            <p className="text-xs text-emerald-600 dark:text-emerald-400">SMS preferences saved.</p>
+          )}
+          {testSmsFeedback && (
+            <p className="text-xs text-sky-600 dark:text-sky-400">{testSmsFeedback}</p>
+          )}
+
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => void handleSendTestSms()}
+              disabled={sendingTestSms || !phoneNumber.trim()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-full border border-slate-200 dark:border-[#2a2a2d] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c1c1f] disabled:opacity-60 transition-colors cursor-pointer"
+            >
+              <Send className="w-3.5 h-3.5" />
+              {sendingTestSms ? 'Sending...' : 'Send Test SMS'}
+            </button>
+            <button
+              type="submit"
+              disabled={savingSms}
+              className="px-4 py-2 text-xs font-semibold rounded-full bg-emerald-500 text-slate-950 hover:bg-emerald-400 disabled:opacity-60 transition-colors cursor-pointer"
+            >
+              {savingSms ? 'Saving...' : 'Save SMS Settings'}
+            </button>
+          </div>
+        </form>
+      </section>
 
       {/* Account & Security */}
       <section className="rounded-2xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-5 sm:p-6 space-y-4">

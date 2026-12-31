@@ -54,6 +54,8 @@ export interface UserProfile {
   bio?: string;
   teaches?: string;
   studentAdvice?: string;
+  phoneNumber?: string;
+  smsDeadlinesEnabled?: boolean;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
