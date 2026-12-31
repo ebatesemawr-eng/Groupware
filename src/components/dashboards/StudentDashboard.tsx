@@ -44,6 +44,7 @@ interface StudentDashboardProps {
   onSelectProposal: (proposalId: string) => void;
   onNavigate: (view: 'overview' | 'classes' | 'proposals' | 'assessment' | 'leaderboard' | 'audit') => void;
   onOpenNewProposal: (element?: ProjectElement) => void;
+  onOpenClassTasks?: () => void;
 }
 
 export function StudentDashboard({
@@ -59,6 +60,7 @@ export function StudentDashboard({
   onSelectProposal,
   onNavigate,
   onOpenNewProposal,
+  onOpenClassTasks,
 }: StudentDashboardProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -224,10 +226,10 @@ export function StudentDashboard({
             </div>
             <button
               type="button"
-              onClick={() => onNavigate('classes')}
+              onClick={() => (onOpenClassTasks ? onOpenClassTasks() : onNavigate('classes'))}
               className="text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer whitespace-nowrap"
             >
-              View Classes
+              View Class Tasks
             </button>
           </div>
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -235,7 +237,7 @@ export function StudentDashboard({
               <button
                 key={item.id}
                 type="button"
-                onClick={() => onNavigate('classes')}
+                onClick={() => (onOpenClassTasks ? onOpenClassTasks() : onNavigate('classes'))}
                 className="text-left p-3 rounded-lg border border-slate-200/80 dark:border-[#26262a] bg-slate-50/60 dark:bg-[#19191d]/60 hover:border-emerald-500/40 transition-colors cursor-pointer"
               >
                 <div className="flex items-center justify-between gap-2 mb-1">

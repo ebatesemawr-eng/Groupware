@@ -15,6 +15,11 @@
         "bio": { "type": "string", "maxLength": 1000 },
         "teaches": { "type": "string", "maxLength": 300 },
         "studentAdvice": { "type": "string", "maxLength": 2000 },
+        "phoneNumber": { "type": "string", "maxLength": 24 },
+        "smsDeadlinesEnabled": { "type": "boolean" },
+        "telegramChatId": { "type": "string", "maxLength": 64 },
+        "telegramUsername": { "type": "string", "maxLength": 64 },
+        "telegramDeadlinesEnabled": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -320,6 +325,7 @@
             "proposal_rejected",
             "element_initialized",
             "rubric_updated",
+            "grades_published",
             "member_joined"
           ]
         },
@@ -595,7 +601,7 @@
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "targetMode": { "type": "string", "enum": ["student", "instructor"] },
-        "type": { "type": "string", "enum": ["join_request", "class_approved", "class_rejected", "proposal_submitted", "final_submitted", "proposal_approved", "proposal_rejected", "grade_published", "task_assigned", "deadline_reminder"] },
+        "type": { "type": "string", "enum": ["join_request", "class_approved", "class_rejected", "proposal_submitted", "final_submitted", "proposal_approved", "proposal_rejected", "grade_published", "task_assigned", "task_updated", "task_deadline_changed", "task_question_assigned", "task_question_updated", "deadline_reminder"] },
         "title": { "type": "string", "minLength": 1, "maxLength": 120 },
         "message": { "type": "string", "minLength": 1, "maxLength": 280 },
         "actorName": { "type": "string", "minLength": 1, "maxLength": 80 },

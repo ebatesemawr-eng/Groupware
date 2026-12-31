@@ -16,6 +16,7 @@ import { TeamLeadDashboard } from './dashboards/TeamLeadDashboard.tsx';
 interface OverviewViewProps {
   workspace: Workspace;
   classes: ClassRecord[];
+  selectedClass?: ClassRecord | null;
   studentTasks?: Array<ClassTask & { className?: string }>;
   report: AssessmentReport;
   proposals: Proposal[];
@@ -32,11 +33,13 @@ interface OverviewViewProps {
   onSelectProposal: (proposalId: string) => void;
   onNavigate: (view: 'overview' | 'classes' | 'proposals' | 'assessment' | 'leaderboard' | 'audit') => void;
   onOpenNewProposal: (element?: ProjectElement) => void;
+  onOpenClassTasks?: () => void;
 }
 
 export function OverviewView({
   workspace,
   classes,
+  selectedClass = null,
   studentTasks = [],
   report,
   proposals,
@@ -53,12 +56,14 @@ export function OverviewView({
   onSelectProposal,
   onNavigate,
   onOpenNewProposal,
+  onOpenClassTasks,
 }: OverviewViewProps) {
   if (activeMode === 'instructor') {
     return (
       <InstructorDashboard
         workspace={workspace}
         classes={classes}
+        selectedClass={selectedClass}
         report={report}
         proposals={proposals}
         elements={elements}
@@ -90,6 +95,7 @@ export function OverviewView({
         onSelectProposal={onSelectProposal}
         onNavigate={onNavigate}
         onOpenNewProposal={onOpenNewProposal}
+        onOpenClassTasks={onOpenClassTasks}
       />
     );
   }
@@ -108,6 +114,7 @@ export function OverviewView({
       onSelectProposal={onSelectProposal}
       onNavigate={onNavigate}
       onOpenNewProposal={onOpenNewProposal}
+      onOpenClassTasks={onOpenClassTasks}
     />
   );
 }

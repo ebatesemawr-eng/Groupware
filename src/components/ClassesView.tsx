@@ -233,7 +233,7 @@ export function ClassesView({
   const [showCreateTeam, setShowCreateTeam] = useState(false);
   const [newTeamName, setNewTeamName] = useState('');
   const [newTeamMin, setNewTeamMin] = useState(2);
-  const [newTeamMax, setNewTeamMax] = useState(4);
+  const [newTeamMaxInput, setNewTeamMaxInput] = useState('4');
 
   const [showRulesModal, setShowRulesModal] = useState(false);
   const [ruleTargetInput, setRuleTargetInput] = useState('3');
@@ -248,7 +248,7 @@ export function ClassesView({
 
   const [showAutoGroupModal, setShowAutoGroupModal] = useState(false);
   const [autoGroupSize, setAutoGroupSize] = useState(3);
-  const [autoGroupMaxSize, setAutoGroupMaxSize] = useState(5);
+  const [autoGroupMaxInput, setAutoGroupMaxInput] = useState('5');
   const [autoUseFirstLayout, setAutoUseFirstLayout] = useState(false);
   const [groupingMethod, setGroupingMethod] = useState<GroupingMethod>('random');
   const [fillExistingOpenTeams, setFillExistingOpenTeams] = useState(true);
@@ -568,15 +568,16 @@ export function ClassesView({
   const handleCreateTeamSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!activeClass) return;
+    const minVal = Math.floor(newTeamMin);
+    const trimmedMax = newTeamMaxInput.trim();
+    const maxVal: number | null = trimmedMax === '' ? null : Number.parseInt(trimmedMax, 10);
     if (isClassInstructor) {
-      const minVal = Math.floor(newTeamMin);
-      const maxVal = Math.floor(newTeamMax);
-      if (!Number.isFinite(minVal) || minVal < 2 || minVal > 25) {
-        onToast('Min members must be between 2 and 25.');
+      if (!Number.isFinite(minVal) || minVal < 2 || minVal > 200) {
+        onToast('Min members must be between 2 and 200.');
         return;
       }
-      if (!Number.isFinite(maxVal) || maxVal < minVal || maxVal > 25) {
-        onToast(`Max members must be between ${minVal} and 25.`);
+      if (maxVal !== null && (!Number.isFinite(maxVal) || maxVal < minVal || maxVal > 200)) {
+        onToast(`Max members must be between ${minVal} and 200, or leave blank for no limit.`);
         return;
       }
     }
@@ -589,8 +590,8 @@ export function ClassesView({
         avatarUrl,
         teamName: newTeamName,
         isInstructor: isClassInstructor,
-        customMinMembers: isClassInstructor ? Math.floor(newTeamMin) : undefined,
-        customMaxMembers: isClassInstructor ? Math.floor(newTeamMax) : undefined,
+        customMinMembers: isClassInstructor ? minVal : undefined,
+        customMaxMembers: isClassInstructor ? maxVal : undefined,
         addCreatorAsMember: !isClassInstructor,
       });
       await onWorkspaceSynced?.(createdTeam.workspaceId);
@@ -624,6 +625,15 @@ export function ClassesView({
     }
   };
 
+  const parsedAutoMaxSize = useMemo<number | null>(() => {
+    const trimmed = autoGroupMaxInput.trim();
+    if (trimmed === '') return null;
+    const n = Number.parseInt(trimmed, 10);
+    if (!Number.isFinite(n)) return null;
+    const cleanMin = Math.max(2, Math.min(200, Math.floor(autoGroupSize || 2)));
+    return Math.max(cleanMin, Math.min(200, n));
+  }, [autoGroupMaxInput, autoGroupSize]);
+
   const autoAssignPlan: AutoAssignTeamOutput[] = useMemo(() => {
     if (!showAutoGroupModal || !activeClass || unassignedStudents.length === 0) return [];
     const membersByTeam = new Map<string, string[]>();
@@ -634,14 +644,18 @@ export function ClassesView({
         membersByTeam.set(enr.teamId, list);
       }
     }
-    const cleanMinSize = Math.max(2, Math.min(20, Math.floor(autoGroupSize || 2)));
-    const cleanMaxSize = Math.max(cleanMinSize, Math.min(20, Math.floor(autoGroupMaxSize || cleanMinSize)));
+    const cleanMinSize = Math.max(2, Math.min(200, Math.floor(autoGroupSize || 2)));
+    const cleanMaxSize = parsedAutoMaxSize;
     return computeAutoAssignPlan({
       existingTeams: teams.map((t) => ({
         id: t.id,
         teamName: t.teamName,
         memberIds: membersByTeam.get(t.id) || [],
-        maxMembers: autoUseFirstLayout ? Math.max(t.maxMembers, cleanMaxSize) : t.maxMembers,
+        maxMembers: autoUseFirstLayout
+          ? t.maxMembers === null || cleanMaxSize === null
+            ? null
+            : Math.max(t.maxMembers, cleanMaxSize)
+          : t.maxMembers,
         isLocked: t.isLocked,
       })),
       unassignedStudents: unassignedStudents.map((s) => ({
@@ -663,23 +677,24 @@ export function ClassesView({
     teams,
     unassignedStudents,
     autoGroupSize,
-    autoGroupMaxSize,
+    parsedAutoMaxSize,
     autoUseFirstLayout,
     groupingMethod,
     fillExistingOpenTeams,
     autoGroupShuffleSeed,
   ]);
 
-  const handleOpenAutoAssign = (overrideMin?: number, overrideMax?: number) => {
+  const handleOpenAutoAssign = (overrideMin?: number, overrideMax?: number | null) => {
     if (!activeClass) return;
     if (unassignedStudents.length === 0) {
       onToast('No unassigned students to group right now.');
       return;
     }
-    const nextMin = Math.max(2, Math.min(20, overrideMin ?? activeClass.targetGroupSize));
-    const nextMax = Math.max(nextMin, Math.min(20, overrideMax ?? activeClass.maxGroupSize));
+    const nextMin = Math.max(2, Math.min(200, overrideMin ?? activeClass.targetGroupSize));
+    const resolvedMax = overrideMax !== undefined ? overrideMax : activeClass.maxGroupSize;
+    const nextMax = resolvedMax != null ? Math.max(nextMin, Math.min(200, resolvedMax)) : null;
     setAutoGroupSize(nextMin);
-    setAutoGroupMaxSize(nextMax);
+    setAutoGroupMaxInput(nextMax !== null ? String(nextMax) : '');
     setAutoUseFirstLayout(teams.length > 0);
     setGroupingMethod('random');
     setFillExistingOpenTeams(true);
@@ -707,7 +722,7 @@ export function ClassesView({
         plan: planToRun,
         lockAfterAssign,
         existingTeams: teams,
-        minMembers: Math.max(2, Math.min(20, Math.floor(autoGroupSize || 2))),
+        minMembers: Math.max(2, Math.min(200, Math.floor(autoGroupSize || 2))),
       });
       await onWorkspaceSynced?.();
       setShowAutoGroupModal(false);
@@ -727,13 +742,14 @@ export function ClassesView({
     e.preventDefault();
     if (!activeClass) return;
     const minSize = Number.parseInt(ruleTargetInput, 10);
-    const maxSize = Number.parseInt(ruleMaxInput, 10);
-    if (!Number.isFinite(minSize) || minSize < 2 || minSize > 20) {
-      onToast('Min group size must be greater than 1 (between 2 and 20).');
+    const trimmedMax = ruleMaxInput.trim();
+    const maxSize: number | null = trimmedMax === '' ? null : Number.parseInt(trimmedMax, 10);
+    if (!Number.isFinite(minSize) || minSize < 2 || minSize > 200) {
+      onToast('Min group size must be greater than 1 (between 2 and 200).');
       return;
     }
-    if (!Number.isFinite(maxSize) || maxSize < minSize || maxSize > 20) {
-      onToast(`Max group size must be between ${minSize} and 20.`);
+    if (maxSize !== null && (!Number.isFinite(maxSize) || maxSize < minSize || maxSize > 200)) {
+      onToast(`Max group size must be between ${minSize} and 200, or leave blank for no limit.`);
       return;
     }
     setBusy(true);
@@ -1050,7 +1066,7 @@ export function ClassesView({
                   type="button"
                   onClick={() => {
                     setRuleTargetInput(String(activeClass.targetGroupSize));
-                    setRuleMaxInput(String(activeClass.maxGroupSize));
+                    setRuleMaxInput(activeClass.maxGroupSize != null ? String(activeClass.maxGroupSize) : '');
                     setRuleAllowCreate(activeClass.allowStudentCreateGroup);
                     setRuleRemainder(activeClass.remainderMode);
                     setShowRulesModal(true);
@@ -1149,7 +1165,7 @@ export function ClassesView({
                   type="button"
                   onClick={() => {
                     setNewTeamMin(Math.max(2, activeClass.targetGroupSize));
-                    setNewTeamMax(Math.max(2, activeClass.maxGroupSize));
+                    setNewTeamMaxInput(activeClass.maxGroupSize != null ? String(Math.max(2, activeClass.maxGroupSize)) : '');
                     setShowCreateTeam(true);
                   }}
                   className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg text-slate-950 cursor-pointer whitespace-nowrap ${
@@ -1186,7 +1202,8 @@ export function ClassesView({
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-600 dark:text-slate-300">
               <span>
                 <span className="font-semibold text-slate-900 dark:text-white">Group Size:</span>{' '}
-                Target {activeClass.targetGroupSize} · Max {activeClass.maxGroupSize} members
+                Target {activeClass.targetGroupSize} · Max{' '}
+                {activeClass.maxGroupSize != null ? `${activeClass.maxGroupSize} members` : 'No Limit'}
               </span>
               <span>
                 <span className="font-semibold text-slate-900 dark:text-white">Self-Form Teams:</span>{' '}
@@ -1216,14 +1233,17 @@ export function ClassesView({
                 No teams formed yet
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400 mb-5 max-w-md mx-auto">
-                Create groups directly or allow students to self-form using the class cap of {activeClass.maxGroupSize} members per team.
+                Create groups directly or allow students to self-form using{' '}
+                {activeClass.maxGroupSize != null
+                  ? `the class cap of ${activeClass.maxGroupSize} members per team.`
+                  : 'no member limit per team.'}
               </p>
               {canCreateTeam && (
                 <button
                   type="button"
                   onClick={() => {
                     setNewTeamMin(Math.max(2, activeClass.targetGroupSize));
-                    setNewTeamMax(Math.max(2, activeClass.maxGroupSize));
+                    setNewTeamMaxInput(activeClass.maxGroupSize != null ? String(Math.max(2, activeClass.maxGroupSize)) : '');
                     setShowCreateTeam(true);
                   }}
                   className={`px-4 py-2 text-xs font-semibold rounded-lg text-slate-950 cursor-pointer ${
@@ -1240,7 +1260,7 @@ export function ClassesView({
             <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
               {teams.map((team) => {
                 const isMember = myEnrollment?.teamId === team.id;
-                const isFull = team.memberCount >= team.maxMembers;
+                const isFull = team.maxMembers !== null && team.memberCount >= team.maxMembers;
                 const canJoin = !isClassInstructor && !myEnrollment?.teamId && !team.isLocked && !isFull;
                 const canInvite = (isClassInstructor || isMember) && !team.isLocked && !isFull;
                 const canOpenWorkspace = Boolean((isClassInstructor || isMember) && team.workspaceId);
@@ -1264,17 +1284,31 @@ export function ClassesView({
                       </h3>
                       <div className="flex items-center justify-between text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 mb-1.5">
                         <span>
-                          {team.memberCount} / {team.maxMembers} seats
+                          {team.maxMembers !== null
+                            ? `${team.memberCount} / ${team.maxMembers} seats`
+                            : `${team.memberCount} member${team.memberCount === 1 ? '' : 's'} (no cap)`}
                           {team.minMembers ? ` (min ${team.minMembers})` : ''}
                         </span>
-                        <span>{Math.round((team.memberCount / team.maxMembers) * 100)}%</span>
+                        <span>
+                          {team.maxMembers !== null
+                            ? `${Math.round((team.memberCount / team.maxMembers) * 100)}%`
+                            : '∞'}
+                        </span>
                       </div>
                       <div className="h-1.5 rounded-full bg-slate-200 dark:bg-[#1c1c1f] overflow-hidden">
                         <div
                           className={`h-full rounded-full ${
                             team.isLocked ? 'bg-amber-500' : isClassInstructor ? 'bg-sky-400' : 'bg-emerald-500'
                           }`}
-                          style={{ width: `${Math.min(100, Math.round((team.memberCount / team.maxMembers) * 100))}%` }}
+                          style={{
+                            width: `${
+                              team.maxMembers !== null
+                                ? Math.min(100, Math.round((team.memberCount / team.maxMembers) * 100))
+                                : team.memberCount > 0
+                                  ? 100
+                                  : 0
+                            }%`,
+                          }}
                         />
                       </div>
                     </div>
@@ -1646,9 +1680,9 @@ export function ClassesView({
                       <input
                         type="number"
                         min={2}
-                        max={25}
+                        max={200}
                         value={newTeamMin}
-                        onChange={(e) => setNewTeamMin(Number(e.target.value) || 2)}
+                        onChange={(e) => setNewTeamMin(Math.max(2, Math.min(200, Number(e.target.value) || 2)))}
                         className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
                       />
                     </div>
@@ -1657,9 +1691,10 @@ export function ClassesView({
                       <input
                         type="number"
                         min={Math.max(2, newTeamMin)}
-                        max={25}
-                        value={newTeamMax}
-                        onChange={(e) => setNewTeamMax(Number(e.target.value) || activeClass.maxGroupSize)}
+                        max={200}
+                        placeholder="No limit"
+                        value={newTeamMaxInput}
+                        onChange={(e) => setNewTeamMaxInput(e.target.value)}
                         className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
                       />
                     </div>
@@ -1670,7 +1705,10 @@ export function ClassesView({
                       Team Requirements Applied Automatically
                     </p>
                     <p>
-                      · Team size: min <span className="font-mono font-semibold">{activeClass.targetGroupSize}</span> · max <span className="font-mono font-semibold">{activeClass.maxGroupSize}</span> members
+                      · Team size: min <span className="font-mono font-semibold">{activeClass.targetGroupSize}</span> · max{' '}
+                      <span className="font-mono font-semibold">
+                        {activeClass.maxGroupSize != null ? `${activeClass.maxGroupSize} members` : 'No Limit'}
+                      </span>
                     </p>
                     <p>· One team per student · You are enrolled as Team Lead upon creation</p>
                   </div>
@@ -1719,7 +1757,7 @@ export function ClassesView({
                     <input
                       type="number"
                       min={2}
-                      max={20}
+                      max={200}
                       step={1}
                       required
                       value={ruleTargetInput}
@@ -1728,13 +1766,13 @@ export function ClassesView({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Max Size</label>
+                    <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Max Size (Optional)</label>
                     <input
                       type="number"
                       min={Math.max(2, Number.parseInt(ruleTargetInput, 10) || 2)}
-                      max={20}
+                      max={200}
                       step={1}
-                      required
+                      placeholder="No limit"
                       value={ruleMaxInput}
                       onChange={(e) => setRuleMaxInput(e.target.value)}
                       className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b]"
@@ -1742,7 +1780,7 @@ export function ClassesView({
                   </div>
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 -mt-2">
-                  Min size must be greater than 1 (2–20). Max size must be at least Min size (up to 20).
+                  Min size must be greater than 1 (2–200). Max size must be at least Min size (up to 200), or leave blank for no limit.
                 </p>
                 <div>
                   <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Remainder Mode (Auto-Assign)</label>
@@ -1859,12 +1897,14 @@ export function ClassesView({
                       id="gw-group-min"
                       type="number"
                       min={2}
-                      max={20}
+                      max={200}
                       value={autoGroupSize}
                       onChange={(e) => {
-                        const nextMin = Math.max(2, Math.min(20, Number(e.target.value) || 2));
+                        const nextMin = Math.max(2, Math.min(200, Number(e.target.value) || 2));
                         setAutoGroupSize(nextMin);
-                        if (autoGroupMaxSize < nextMin) setAutoGroupMaxSize(nextMin);
+                        if (parsedAutoMaxSize !== null && parsedAutoMaxSize < nextMin) {
+                          setAutoGroupMaxInput(String(nextMin));
+                        }
                       }}
                       className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
                     />
@@ -1880,9 +1920,10 @@ export function ClassesView({
                       id="gw-group-max"
                       type="number"
                       min={autoGroupSize}
-                      max={20}
-                      value={autoGroupMaxSize}
-                      onChange={(e) => setAutoGroupMaxSize(Math.max(autoGroupSize, Math.min(20, Number(e.target.value) || autoGroupSize)))}
+                      max={200}
+                      placeholder="No limit"
+                      value={autoGroupMaxInput}
+                      onChange={(e) => setAutoGroupMaxInput(e.target.value)}
                       className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
                     />
                   </div>
@@ -1902,11 +1943,16 @@ export function ClassesView({
               <div className="rounded-lg border border-sky-500/25 bg-sky-500/5 px-3.5 py-2.5 text-xs text-slate-700 dark:text-slate-300 space-y-1.5">
                 {autoUseFirstLayout && teams.length > 0 ? (
                   <p>
-                    Using the existing first group layout ({teams.length} teams). Unassigned students are placed into open seats up to <span className="font-mono font-semibold">{autoGroupMaxSize}</span> members per team without creating new groups.
+                    Using the existing first group layout ({teams.length} teams). Unassigned students are placed into open seats up to{' '}
+                    <span className="font-mono font-semibold">{parsedAutoMaxSize ?? 'No limit'}</span> members per team without creating new groups.
                   </p>
                 ) : (
                   <p>
-                    Groups target <span className="font-mono font-semibold">{autoGroupSize}–{autoGroupMaxSize}</span> members. Remainder students are automatically placed into formed groups so nobody is left alone.
+                    Groups target{' '}
+                    <span className="font-mono font-semibold">
+                      {autoGroupSize}{parsedAutoMaxSize !== null ? `–${parsedAutoMaxSize}` : '+'}
+                    </span>{' '}
+                    members. Remainder students are automatically placed into formed groups so nobody is left alone.
                   </p>
                 )}
                 {!autoUseFirstLayout && teams.some((t) => !t.isLocked && t.memberCount < autoGroupSize) && (
@@ -1935,7 +1981,7 @@ export function ClassesView({
                         </span>
                       </span>
                       <span className="font-mono text-slate-500">
-                        {item.finalCount} / {item.maxMembers}
+                        {item.finalCount} / {item.maxMembers ?? '∞'}
                         {item.finalCount > autoGroupSize ? ' (+remainder)' : ''}
                       </span>
                     </div>

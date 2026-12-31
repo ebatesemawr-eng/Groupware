@@ -1,0 +1,24 @@
+// ============================================================================
+// ADD-ONLY FIRESTORE RULES (4 lines total — DO NOT replace existing rules)
+// ============================================================================
+
+// 1) Inside `function isValidAuditLog(data, workspaceId, logId)`
+//    Add `'grades_published',` inside `data.action in [ ... ]`:
+'grades_published',
+
+// 2) Inside `match /workspaces/{workspaceId}/members/{memberId}` -> `allow update:`
+//    Under `(isWorkspaceInstructorRole(workspaceId) &&`, add this check:
+              (!('instructorFinalMark' in incoming().diff(existing()).affectedKeys()) ||
+                incoming().instructorFinalMark <= get(workspacePath(workspaceId)).data.maxMarks) &&
+
+// 3) In the next branch `(isWorkspaceMember(workspaceId) && memberId == request.auth.uid &&`,
+//    right after `incoming().proposalsCreated <= existing().proposalsCreated + 1 &&`, add:
+              (incoming().proposalsCreated == existing().proposalsCreated ||
+                getAfter(workspacePath(workspaceId)).data.proposalCount ==
+                  get(workspacePath(workspaceId)).data.proposalCount + 1) &&
+
+// 4) In the next branch `(isWorkspaceMember(workspaceId) && memberId != request.auth.uid &&`,
+//    right after `incoming().proposalsCommitted <= existing().proposalsCommitted + 1 &&`, add:
+              (incoming().proposalsCommitted == existing().proposalsCommitted ||
+                getAfter(workspacePath(workspaceId)).data.committedCount ==
+                  get(workspacePath(workspaceId)).data.committedCount + 1) &&

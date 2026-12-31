@@ -38,6 +38,7 @@ import { Avatar } from '../Avatar.tsx';
 interface InstructorDashboardProps {
   workspace: Workspace;
   classes: ClassRecord[];
+  selectedClass?: ClassRecord | null;
   report: AssessmentReport;
   proposals: Proposal[];
   elements: ProjectElement[];
@@ -55,6 +56,7 @@ interface InstructorDashboardProps {
 export function InstructorDashboard({
   workspace,
   classes,
+  selectedClass = null,
   report,
   proposals,
   elements,
@@ -197,12 +199,16 @@ export function InstructorDashboard({
           onClick={() => onNavigate('classes')}
           className="p-5 text-left hover:bg-slate-50/70 dark:hover:bg-[#1c1c1f]/30 transition-colors cursor-pointer"
         >
-          <p className="text-xs text-slate-500 dark:text-slate-400 mb-2">Classes You Teach</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mb-2">
+            {selectedClass ? 'Class Enrollment' : 'Classes You Teach'}
+          </p>
           <p className="font-mono text-3xl font-semibold tabular-nums text-slate-900 dark:text-white">
-            {taughtClasses.length}
+            {selectedClass ? selectedClass.studentCount : taughtClasses.length}
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
-            {totalEnrolledStudents} enrolled students
+            {selectedClass
+              ? `${selectedClass.teamCount} team${selectedClass.teamCount === 1 ? '' : 's'} · ${selectedClass.classCode}`
+              : `${totalEnrolledStudents} enrolled students`}
           </p>
         </button>
       </div>
@@ -385,8 +391,12 @@ export function InstructorDashboard({
               <div className="flex items-center gap-3 min-w-0">
                 <GraduationCap className="w-4 h-4 text-sky-500 shrink-0" />
                 <div className="min-w-0">
-                  <p className="text-sm font-medium text-slate-900 dark:text-white">Manage Classes &amp; Team Locks</p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">{taughtClasses.length} classes · {elements.length} master deliverables</p>
+                  <p className="text-sm font-medium text-slate-900 dark:text-white">Manage Class &amp; Team Locks</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {selectedClass
+                      ? `${selectedClass.classCode} · ${elements.length} master deliverables`
+                      : `${taughtClasses.length} classes · ${elements.length} master deliverables`}
+                  </p>
                 </div>
               </div>
               <ArrowRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />

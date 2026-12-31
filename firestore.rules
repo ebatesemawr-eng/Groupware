@@ -1279,8 +1279,9 @@ service cloud.firestore {
               exists(enrollmentPath(classId, request.auth.uid)) &&
               get(enrollmentPath(classId, request.auth.uid)).data.teamId == '' &&
               getAfter(/databases/$(database)/documents/classes/$(classId)/teams/$(teamId)).data.isLocked == false &&
-              getAfter(/databases/$(database)/documents/classes/$(classId)/teams/$(teamId)).data.memberCount <=
-                getAfter(/databases/$(database)/documents/classes/$(classId)/teams/$(teamId)).data.maxMembers
+              (getAfter(/databases/$(database)/documents/classes/$(classId)/teams/$(teamId)).data.maxMembers == null ||
+                getAfter(/databases/$(database)/documents/classes/$(classId)/teams/$(teamId)).data.memberCount <=
+                  getAfter(/databases/$(database)/documents/classes/$(classId)/teams/$(teamId)).data.maxMembers)
             ));
           allow update: if false;
           allow delete: if isVerified() && isValidId(classId) && isValidId(teamId) && isValidId(userId) &&
