@@ -945,7 +945,7 @@ export default function App() {
 
   const handleOpenTeamWorkspace = async (
     workspaceId: string,
-    meta?: { title: string; courseCode: string },
+    meta?: { title: string; courseCode: string; classId?: string },
   ) => {
     if (!user) return;
     try {
@@ -960,6 +960,14 @@ export default function App() {
           asInstructor: activeMode === 'instructor',
         });
       }
+      const matchedClassId =
+        meta?.classId ||
+        classes.find((c) => meta?.courseCode && c.classCode.toUpperCase() === meta.courseCode.toUpperCase())?.id ||
+        null;
+      if (matchedClassId) {
+        setSelectedProgressClassId(matchedClassId);
+      }
+      setSelectedProgressWorkspaceId(workspaceId);
       await refreshWorkspacesAndSelect(workspaceId);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to open team workspace.');
@@ -1250,24 +1258,37 @@ export default function App() {
         {/* Student Quick Actions */}
         {activeMode === 'student' && (
           <div className="p-4 border-b border-slate-200 dark:border-[#2a2a2d] space-y-2">
-            {activeWorkspace && selectedProgressClassId && (
-              <button
-                type="button"
-                onClick={() =>
-                  handleOpenTeacherProfile({
-                    instructorId: activeWorkspace.instructorId,
-                    instructorName: activeWorkspace.instructorName,
-                    className: activeWorkspace.title,
-                  })
-                }
-                className="w-full text-left px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50/70 dark:bg-[#141416] hover:border-emerald-500/40 text-[11px] text-slate-600 dark:text-slate-300 flex items-center justify-between gap-2 cursor-pointer transition-colors"
-              >
-                <span className="truncate">
-                  Instructor: <strong className="text-slate-900 dark:text-white">{activeWorkspace.instructorName}</strong>
-                </span>
-                <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 shrink-0">Bio</span>
-              </button>
-            )}
+            {activeWorkspace && selectedProgressClassId && (() => {
+              const linkedClass =
+                classes.find((c) => c.id === selectedProgressClassId) ||
+                classes.find(
+                  (c) =>
+                    activeWorkspace.courseCode &&
+                    c.classCode.toUpperCase() === activeWorkspace.courseCode.toUpperCase(),
+                ) ||
+                null;
+              const sidebarInstructorId = linkedClass?.instructorId || activeWorkspace.instructorId;
+              const sidebarInstructorName = linkedClass?.instructorName || activeWorkspace.instructorName;
+              const sidebarClassName = linkedClass?.className || activeWorkspace.title;
+              return (
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleOpenTeacherProfile({
+                      instructorId: sidebarInstructorId,
+                      instructorName: sidebarInstructorName,
+                      className: sidebarClassName,
+                    })
+                  }
+                  className="w-full text-left px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50/70 dark:bg-[#141416] hover:border-emerald-500/40 text-[11px] text-slate-600 dark:text-slate-300 flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                >
+                  <span className="truncate">
+                    Instructor: <strong className="text-slate-900 dark:text-white">{sidebarInstructorName}</strong>
+                  </span>
+                  <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 shrink-0">Bio</span>
+                </button>
+              );
+            })()}
             <button
               type="button"
               onClick={() => setWorkspaceModalOpen(true)}
