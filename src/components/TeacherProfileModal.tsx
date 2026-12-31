@@ -96,45 +96,49 @@ export const TeacherProfileModal: React.FC<TeacherProfileModalProps> = ({
           ) : (
             <>
               {/* What I Teach */}
-              <div className="bg-slate-800/60 rounded-xl p-4 border border-slate-700/60">
-                <div className="flex items-center gap-2 mb-2 text-sky-300 text-sm font-semibold tracking-wide uppercase">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                  </svg>
-                  What I Teach
+              {teaches && (
+                <div className="bg-slate-800/60 rounded-xl p-4 border border-slate-700/60">
+                  <div className="flex items-center gap-2 mb-2 text-sky-300 text-sm font-semibold tracking-wide uppercase">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                    </svg>
+                    What I Teach
+                  </div>
+                  <p className="text-sm text-slate-200 leading-relaxed">{teaches}</p>
                 </div>
-                <p className="text-sm text-slate-200 leading-relaxed">
-                  {teaches || 'Computer Science, Systems Architecture & Collaborative Governance'}
-                </p>
-              </div>
+              )}
 
               {/* Bio */}
-              <div className="bg-slate-800/60 rounded-xl p-4 border border-slate-700/60">
-                <div className="flex items-center gap-2 mb-2 text-sky-300 text-sm font-semibold tracking-wide uppercase">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                  </svg>
-                  Instructor Biography
+              {bio && (
+                <div className="bg-slate-800/60 rounded-xl p-4 border border-slate-700/60">
+                  <div className="flex items-center gap-2 mb-2 text-sky-300 text-sm font-semibold tracking-wide uppercase">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                    </svg>
+                    Instructor Biography
+                  </div>
+                  <p className="text-sm text-slate-300 whitespace-pre-line leading-relaxed">{bio}</p>
                 </div>
-                <p className="text-sm text-slate-300 whitespace-pre-line leading-relaxed">
-                  {bio ||
-                    'Welcome to the course. As your instructor, I guide teams through rigorous collaborative deliverables, consensus peer reviews, and master project milestones.'}
-                </p>
-              </div>
+              )}
 
               {/* Advice & Informational Guidance for Students */}
-              <div className="bg-emerald-950/20 border border-emerald-500/30 rounded-xl p-4">
-                <div className="flex items-center gap-2 mb-2 text-emerald-400 text-sm font-semibold tracking-wide uppercase">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                  </svg>
-                  Student Guidance & Information
+              {studentAdvice && (
+                <div className="bg-emerald-950/20 border border-emerald-500/30 rounded-xl p-4">
+                  <div className="flex items-center gap-2 mb-2 text-emerald-400 text-sm font-semibold tracking-wide uppercase">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    Student Guidance & Information
+                  </div>
+                  <p className="text-sm text-emerald-200/90 whitespace-pre-line leading-relaxed">{studentAdvice}</p>
                 </div>
-                <p className="text-sm text-emerald-200/90 whitespace-pre-line leading-relaxed">
-                  {studentAdvice ||
-                    '• Remember: Submitting an invite code places you in Pending Approval until verified.\n• All team proposals require peer quorum and teacher review.\n• Check class deadlines on your dashboard countdown.'}
-                </p>
-              </div>
+              )}
+
+              {!teaches && !bio && !studentAdvice && (
+                <div className="bg-slate-800/40 rounded-xl p-5 border border-slate-700/50 text-center text-sm text-slate-400">
+                  No instructor profile details have been added yet.
+                </div>
+              )}
             </>
           )}
         </div>

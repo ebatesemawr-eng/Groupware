@@ -166,7 +166,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({ isOpen, onCl
               value={teaches}
               onChange={(e) => setTeaches(e.target.value)}
               maxLength={300}
-              placeholder="e.g. Distributed Computing, Cloud Systems, Agile Governance"
+              placeholder="Enter the courses or topics you teach"
               className="w-full px-3.5 py-2.5 bg-slate-800/80 border border-slate-700 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-colors"
             />
           </div>
