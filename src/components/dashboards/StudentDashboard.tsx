@@ -74,20 +74,6 @@ export function StudentDashboard({
   const myLogs = auditLogs.filter((l) => l.actorId === currentUid).slice(0, 6);
 
   const studentDeadlines = [
-    ...classes
-      .filter((c) => c.instructorId !== currentUid && c.formationDeadline)
-      .map((c) => {
-        const countdown = formatDeadlineCountdown(c.formationDeadline, nowMs);
-        return countdown
-          ? {
-              id: `cls-${c.id}`,
-              title: c.className,
-              subtitle: `Class ${c.classCode}`,
-              dateStr: c.formationDeadline,
-              countdown,
-            }
-          : null;
-      }),
     ...studentTasks
       .filter((t) => Boolean(t.dueDate))
       .map((t) => {

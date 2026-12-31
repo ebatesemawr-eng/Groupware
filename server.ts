@@ -162,6 +162,7 @@ import {
   findTelegramStartLink,
   getTelegramBotUsername,
   resolveTelegramProvider,
+  resolveTelegramRoleTag,
   sendTelegramMessage,
   shouldSendTelegramEvent,
 } from './src/lib/telegramService.ts';
@@ -283,6 +284,7 @@ const TelegramTestRequestSchema = z.object({
 const TelegramEventRequestSchema = z.object({
   chatId: z.string().min(1).max(64),
   type: z.string().min(1).max(64).optional(),
+  targetMode: z.enum(['student', 'instructor']).optional(),
   title: z.string().min(1).max(120),
   message: z.string().min(1).max(400),
   actorName: z.string().max(80).optional(),
@@ -299,8 +301,12 @@ app.post('/api/telegram/send-event', async (req, res) => {
     res.json({ ok: true, skipped: true, reason: 'Event type is in-app only.' });
     return;
   }
+  const roleTag = resolveTelegramRoleTag({
+    targetMode: parsed.data.targetMode,
+    type: parsed.data.type,
+  });
   const lines = [
-    `GROUPWARE: ${parsed.data.title.trim()}`,
+    `${roleTag} GROUPWARE: ${parsed.data.title.trim()}`,
     '',
     parsed.data.message.trim(),
   ];
@@ -339,6 +345,7 @@ const TelegramDeadlineItemSchema = z.object({
   courseName: z.string().min(1).max(120),
   taskTitle: z.string().min(1).max(140),
   dueDate: z.string().min(1).max(40),
+  targetMode: z.enum(['student', 'instructor']).optional(),
   appUrl: z.string().max(300).optional(),
   dedupeKey: z.string().min(1).max(160).optional(),
 });
@@ -382,6 +389,7 @@ app.post('/api/telegram/send-deadline-reminders', async (req, res) => {
       courseName: item.courseName,
       taskTitle: item.taskTitle,
       dueDate: item.dueDate,
+      targetMode: item.targetMode,
       appUrl: targetUrl,
     });
     const sendRes = await sendTelegramMessage({

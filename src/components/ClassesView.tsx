@@ -192,7 +192,6 @@ export function ClassesView({
   onToast,
 }: ClassesViewProps) {
   const [detailTab, setDetailTab] = useState<'teams' | 'students' | 'tasks'>(initialDetailTab || 'teams');
-  const [nowMs, setNowMs] = useState(() => Date.now());
   const [inlineJoinCode, setInlineJoinCode] = useState('');
   const [joiningInline, setJoiningInline] = useState(false);
 
@@ -201,7 +200,6 @@ export function ClassesView({
   const [className, setClassName] = useState('');
   const [customClassCode, setCustomClassCode] = useState('');
   const [classDesc, setClassDesc] = useState('');
-  const [deadline, setDeadline] = useState('');
   const [busy, setBusy] = useState(false);
 
   // Live subcollections for selected class
@@ -236,7 +234,6 @@ export function ClassesView({
   const [ruleMaxInput, setRuleMaxInput] = useState('');
   const [ruleAllowCreate, setRuleAllowCreate] = useState(true);
   const [ruleRemainder, setRuleRemainder] = useState<RemainderMode>('spread');
-  const [ruleDeadline, setRuleDeadline] = useState('');
 
   const [showCreateTask, setShowCreateTask] = useState(false);
   const [editingTask, setEditingTask] = useState<ClassTask | null>(null);
@@ -252,11 +249,6 @@ export function ClassesView({
   const [autoGroupShuffleSeed, setAutoGroupShuffleSeed] = useState(0);
   const [lockAfterAssign, setLockAfterAssign] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setNowMs(Date.now()), 60000);
-    return () => window.clearInterval(timer);
-  }, []);
 
   useEffect(() => {
     if (initialDetailTab) {
@@ -547,13 +539,12 @@ export function ClassesView({
         maxGroupSize: 5,
         allowStudentCreateGroup: true,
         remainderMode: 'spread',
-        formationDeadline: deadline,
+        formationDeadline: '',
       });
       setShowCreateClass(false);
       setClassName('');
       setCustomClassCode('');
       setClassDesc('');
-      setDeadline('');
       await onRefreshClasses(created.id);
       setDetailTab('tasks');
       onToast(`Created class ${created.classCode}. Add a task to configure group sizes!`);
@@ -742,7 +733,7 @@ export function ClassesView({
         maxGroupSize: maxSize,
         allowStudentCreateGroup: ruleAllowCreate,
         remainderMode: ruleRemainder,
-        formationDeadline: ruleDeadline,
+        formationDeadline: '',
       });
       setShowRulesModal(false);
       await onRefreshClasses(activeClass.id);
@@ -849,7 +840,7 @@ export function ClassesView({
             maxGroupSize: values.maxGroupSize,
             allowStudentCreateGroup: values.allowStudentCreateGroup,
             remainderMode: activeClass.remainderMode,
-            formationDeadline: activeClass.formationDeadline,
+            formationDeadline: '',
           }).catch(() => undefined);
         }
 
@@ -899,13 +890,9 @@ export function ClassesView({
   if (activeClass) {
     const signupUrl = `${origin}/?code=${activeClass.classCode}`;
     const autoJoinUrl = `${origin}/?class_code=${activeClass.classCode}`;
-    const deadlineEndMs = activeClass.formationDeadline
-      ? parseDeadlineEndMs(activeClass.formationDeadline)
-      : null;
-    const isDeadlinePassed = deadlineEndMs !== null && nowMs > deadlineEndMs;
     const canCreateTeam =
       isClassInstructor ||
-      (!isClassOwner && activeClass.allowStudentCreateGroup && !myEnrollment?.teamId && !isDeadlinePassed);
+      (!isClassOwner && activeClass.allowStudentCreateGroup && !myEnrollment?.teamId);
     const bannerClass = isClassInstructor
       ? getClassBanner(activeClass.classCode)
       : 'bg-gradient-to-br from-emerald-600 to-teal-700';
@@ -972,9 +959,6 @@ export function ClassesView({
               >
                 View Bio &amp; Student Advice
               </button>
-              {activeClass.formationDeadline ? (
-                <span>· Team deadline {activeClass.formationDeadline}</span>
-              ) : null}
             </div>
           </div>
 
@@ -1017,7 +1001,6 @@ export function ClassesView({
                     setRuleMaxInput(String(activeClass.maxGroupSize));
                     setRuleAllowCreate(activeClass.allowStudentCreateGroup);
                     setRuleRemainder(activeClass.remainderMode);
-                    setRuleDeadline(activeClass.formationDeadline);
                     setShowRulesModal(true);
                   }}
                   className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-lg bg-white text-slate-900 hover:bg-white/90 cursor-pointer whitespace-nowrap"
@@ -1157,16 +1140,8 @@ export function ClassesView({
                 <span className="font-semibold text-slate-900 dark:text-white">Self-Form Teams:</span>{' '}
                 {!activeClass.allowStudentCreateGroup
                   ? 'Instructor-managed'
-                  : isDeadlinePassed
-                    ? 'Closed (deadline passed)'
-                    : 'Allowed (fulfills class cap & 1-team rule)'}
+                  : 'Allowed (fulfills class cap & 1-team rule)'}
               </span>
-              {activeClass.formationDeadline && (
-                <span>
-                  <span className="font-semibold text-slate-900 dark:text-white">Deadline:</span>{' '}
-                  <span className="font-mono">{activeClass.formationDeadline}</span>
-                </span>
-              )}
             </div>
             <span
               className={`px-2.5 py-1 rounded-md font-semibold text-[11px] ${
@@ -1643,9 +1618,6 @@ export function ClassesView({
                       · Team size: min <span className="font-mono font-semibold">{activeClass.targetGroupSize}</span> · max <span className="font-mono font-semibold">{activeClass.maxGroupSize}</span> members
                     </p>
                     <p>· One team per student · You are enrolled as Team Lead upon creation</p>
-                    {activeClass.formationDeadline && (
-                      <p>· Must be formed before <span className="font-mono">{activeClass.formationDeadline}</span></p>
-                    )}
                   </div>
                 )}
                 <div className="flex justify-end gap-2 pt-2">
@@ -1723,10 +1695,6 @@ export function ClassesView({
                     <option value="spread">Spread (+1 seat to full groups)</option>
                     <option value="small_group">Small Group (1 remainder team)</option>
                   </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Class / Final Deadline (optional)</label>
-                  <input type="date" value={ruleDeadline} onChange={(e) => setRuleDeadline(e.target.value)} className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b]" />
                 </div>
                 <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
                   <input type="checkbox" checked={ruleAllowCreate} onChange={(e) => setRuleAllowCreate(e.target.checked)} className="rounded" />
@@ -2273,9 +2241,6 @@ export function ClassesView({
             <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
               {items.map((cls) => {
                 const classPendingCount = (pendingRequestsByClassId[cls.id] || []).length;
-                const countdown = cls.formationDeadline
-                  ? formatDeadlineCountdown(cls.formationDeadline, nowMs)
-                  : null;
 
                 return (
                   <button
@@ -2353,29 +2318,6 @@ export function ClassesView({
                         {cls.description || 'Collaborative group project governed by peer review and transparent assessment.'}
                       </p>
 
-                      {/* Per-Class Box Independent Deadline Countdown */}
-                      <div
-                        className={`px-3 py-2 rounded-lg border text-[11px] font-mono flex items-center justify-between gap-2 ${
-                          countdown
-                            ? countdown.isExpired
-                              ? 'border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-500'
-                              : countdown.isUrgent
-                                ? 'border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300'
-                                : activeMode === 'student'
-                                  ? 'border-emerald-500/25 bg-emerald-500/5 text-emerald-700 dark:text-emerald-300'
-                                  : 'border-sky-500/25 bg-sky-500/5 text-sky-700 dark:text-sky-300'
-                            : 'border-slate-200/80 dark:border-[#202023] bg-slate-50/70 dark:bg-[#0a0a0b] text-slate-500'
-                        }`}
-                      >
-                        <span className="inline-flex items-center gap-1.5 truncate">
-                          <Clock className="w-3 h-3 shrink-0" />
-                          <span>{cls.formationDeadline ? `Due ${cls.formationDeadline}` : 'No deadline set'}</span>
-                        </span>
-                        {countdown && (
-                          <span className="font-semibold shrink-0">{countdown.shortLabel}</span>
-                        )}
-                      </div>
-
                       <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-[#202023]/80 text-xs font-mono text-slate-500 dark:text-slate-400">
                         <span>{cls.studentCount} students · {cls.teamCount} teams</span>
                         <ArrowRight className={`w-3.5 h-3.5 ${activeMode === 'student' ? 'text-emerald-500' : 'text-sky-500'}`} />
@@ -2414,12 +2356,8 @@ export function ClassesView({
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Description</label>
                 <textarea rows={2} maxLength={300} value={classDesc} onChange={(e) => setClassDesc(e.target.value)} placeholder="Term overview and group project expectations." className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] resize-none focus:outline-none focus:border-sky-500" />
               </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Class / Final Deadline</label>
-                <input type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] focus:outline-none focus:border-sky-500" />
-              </div>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Group sizes and team layout options are configured when you create a task inside this class.
+                Group sizes, task deadlines, and team layout options are configured when you create a task inside this class.
               </p>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setShowCreateClass(false)} className="px-4 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#2a2a2d] cursor-pointer">Cancel</button>
