@@ -39,6 +39,15 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
 
   const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
   const configuredMode = (process.env.TELEGRAM_PROVIDER || '').trim().toLowerCase();
+  if (!token && process.env.NODE_ENV === 'production' && configuredMode !== 'mock') {
+    res.status(503).json({
+      ok: false,
+      provider: 'telegram',
+      linked: false,
+      error: 'Telegram bot token is not configured.',
+    });
+    return;
+  }
   if (configuredMode === 'mock' || !token) {
     res.status(200).json({
       ok: true,
@@ -65,11 +74,16 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
     };
 
     if (!tgRes.ok || !data.ok) {
-      res.status(502).json({
-        ok: false,
+      const desc = data.description || `Telegram API returned HTTP ${tgRes.status}.`;
+      const isWebhookConflict = /webhook is active/i.test(desc);
+      res.status(isWebhookConflict ? 200 : 502).json({
+        ok: isWebhookConflict,
         provider: 'telegram',
         linked: false,
-        error: data.description || `Telegram API returned HTTP ${tgRes.status}.`,
+        webhookActive: isWebhookConflict,
+        error: isWebhookConflict
+          ? 'Open the bot in Telegram, press Start, then tap "Return to GROUPWARE (Complete Link)" to finish connecting.'
+          : desc,
       });
       return;
     }
