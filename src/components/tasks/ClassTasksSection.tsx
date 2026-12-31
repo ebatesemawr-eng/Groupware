@@ -327,7 +327,11 @@ export function ClassTasksSection({
                         t.sharedQuestion!.attachment!,
                       )
                     }
-                    className="mt-1 inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md border border-sky-500/35 bg-sky-500/10 text-sky-700 dark:text-sky-300 hover:bg-sky-500/20 cursor-pointer"
+                    className={`mt-1 inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md border cursor-pointer ${
+                      isClassInstructor
+                        ? 'border-sky-500/35 bg-sky-500/10 text-sky-700 dark:text-sky-300 hover:bg-sky-500/20'
+                        : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20'
+                    }`}
                   >
                     <Download className="w-3 h-3" />
                     {t.sharedQuestion.attachment.fileName}

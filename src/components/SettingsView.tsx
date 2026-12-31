@@ -738,7 +738,7 @@ export function SettingsView({
       {/* SMS Deadline Reminders (AfroMessage) */}
       <section className="rounded-2xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-5 sm:p-6">
         <div className="flex items-center gap-2.5 mb-1">
-          <MessageSquare className="w-4 h-4 text-emerald-500" />
+          <MessageSquare className={`w-4 h-4 ${activeMode === 'instructor' ? 'text-sky-500' : 'text-emerald-500'}`} />
           <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
             SMS Deadline Reminders
           </h2>
@@ -769,7 +769,9 @@ export function SettingsView({
                 }}
                 maxLength={24}
                 placeholder="0911223344 or +251911223344"
-                className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
+                className={`w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none ${
+                  activeMode === 'instructor' ? 'focus:border-sky-500' : 'focus:border-emerald-500'
+                }`}
               />
             </div>
 
@@ -784,7 +786,9 @@ export function SettingsView({
                   setSmsDeadlinesEnabled(e.target.checked);
                   setSmsSaved(false);
                 }}
-                className="w-4 h-4 accent-emerald-500 rounded cursor-pointer"
+                className={`w-4 h-4 rounded cursor-pointer ${
+                  activeMode === 'instructor' ? 'accent-sky-500' : 'accent-emerald-500'
+                }`}
               />
             </label>
           </div>

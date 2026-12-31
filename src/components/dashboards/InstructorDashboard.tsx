@@ -234,7 +234,7 @@ export function InstructorDashboard({
               <button
                 type="button"
                 onClick={() => void onApproveAllWorkspaceRequests()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition-colors cursor-pointer self-start sm:self-auto"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 transition-colors cursor-pointer self-start sm:self-auto"
               >
                 <Check className="w-3.5 h-3.5" />
                 Approve All ({pendingWorkspaceRequests.length})
@@ -260,7 +260,7 @@ export function InstructorDashboard({
                     <button
                       type="button"
                       onClick={() => void onApproveWorkspaceRequest(req)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md bg-emerald-500 text-slate-950 hover:bg-emerald-400 cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md bg-sky-500 text-slate-950 hover:bg-sky-400 cursor-pointer"
                     >
                       <Check className="w-3 h-3" />
                       Approve

@@ -153,7 +153,7 @@ function parseRosterCsvText(rawText: string): RosterCsvEntry[] {
 
 const CLASS_BANNERS = [
   'bg-gradient-to-br from-sky-600 to-cyan-700',
-  'bg-gradient-to-br from-emerald-600 to-teal-700',
+  'bg-gradient-to-br from-blue-600 to-sky-700',
   'bg-gradient-to-br from-indigo-600 to-blue-700',
   'bg-gradient-to-br from-slate-700 to-slate-900',
   'bg-gradient-to-br from-amber-600 to-orange-700',
@@ -1291,7 +1291,11 @@ export function ClassesView({
                               courseCode: activeClass.classCode,
                             })
                           }
-                          className="ml-auto inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 transition-colors cursor-pointer whitespace-nowrap"
+                          className={`ml-auto inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg text-slate-950 transition-colors cursor-pointer whitespace-nowrap ${
+                            isClassInstructor
+                              ? 'bg-sky-500 hover:bg-sky-400'
+                              : 'bg-emerald-500 hover:bg-emerald-400'
+                          }`}
                         >
                           Open Workspace
                           <ArrowRight className="w-3.5 h-3.5" />
@@ -1328,7 +1332,7 @@ export function ClassesView({
                         type="button"
                         disabled={busy || aiVerifying}
                         onClick={() => void handleApproveAllRequests()}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 disabled:opacity-60 cursor-pointer whitespace-nowrap"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 disabled:opacity-60 cursor-pointer whitespace-nowrap"
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         Approve All ({pendingJoinRequests.length})
@@ -1362,7 +1366,7 @@ export function ClassesView({
                               type="button"
                               disabled={busy || aiVerifying}
                               onClick={() => void handleApproveOneRequest(req)}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 disabled:opacity-60 cursor-pointer"
+                              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 disabled:opacity-60 cursor-pointer"
                             >
                               <Check className="w-3.5 h-3.5" />
                               Approve

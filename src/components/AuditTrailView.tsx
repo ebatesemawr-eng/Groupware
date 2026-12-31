@@ -187,9 +187,11 @@ export function AuditTrailView({ logs, isInstructor }: AuditTrailViewProps) {
             type="button"
             onClick={handleVerifyIntegrity}
             disabled={verifying || logs.length === 0}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-800 dark:text-slate-100 hover:border-emerald-500/50 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap"
+            className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-800 dark:text-slate-100 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap ${
+              isInstructor ? 'hover:border-sky-500/50' : 'hover:border-emerald-500/50'
+            }`}
           >
-            <ShieldCheck className="w-4 h-4 text-emerald-500" />
+            <ShieldCheck className={`w-4 h-4 ${isInstructor ? 'text-sky-500' : 'text-emerald-500'}`} />
             {verifying ? 'Verifying Chain...' : 'Verify Ledger Integrity'}
           </button>
         </div>
@@ -305,7 +307,7 @@ export function AuditTrailView({ logs, isInstructor }: AuditTrailViewProps) {
                           <div className="mt-2.5 p-2.5 rounded-lg bg-slate-50 dark:bg-[#0a0a0b] font-mono text-[11px] text-slate-500 dark:text-slate-400 space-y-1 break-all">
                             <p>Log ID: {log.id}</p>
                             <p>Prev: {log.prevHash}</p>
-                            <p className="text-emerald-600 dark:text-emerald-400">SHA-256: {log.digest}</p>
+                            <p className={isInstructor ? 'text-sky-600 dark:text-sky-400' : 'text-emerald-600 dark:text-emerald-400'}>SHA-256: {log.digest}</p>
                           </div>
                         )}
                       </td>

@@ -853,7 +853,7 @@ export function TaskDetailModal({
                           type="button"
                           disabled={busy}
                           onClick={() => void handleApplyRandomPreview()}
-                          className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 disabled:opacity-60 cursor-pointer"
+                          className="px-4 py-2 text-xs font-semibold rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 disabled:opacity-60 cursor-pointer"
                         >
                           {busy ? 'Assigning...' : 'Save & Notify Affected Groups'}
                         </button>

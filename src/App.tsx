@@ -317,6 +317,10 @@ export default function App() {
     }
   }, [darkMode]);
 
+  useEffect(() => {
+    document.documentElement.setAttribute('data-role', activeMode);
+  }, [activeMode]);
+
   const showToast = (msg: string) => {
     setToast(msg);
     window.setTimeout(() => {
@@ -1454,7 +1458,7 @@ export default function App() {
                   className="w-full flex items-center justify-between gap-3 px-3 py-2.5 text-sm font-medium rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c1c1f] transition-colors cursor-pointer"
                 >
                   <span className="flex items-center gap-3">
-                    <Send className="w-4 h-4 text-sky-500 shrink-0" />
+                    <Send className={`w-4 h-4 shrink-0 ${activeMode === 'instructor' ? 'text-sky-500' : 'text-emerald-500'}`} />
                     <span>Telegram Alerts</span>
                   </span>
                   {profile?.telegramChatId && profile?.telegramDeadlinesEnabled && (
@@ -1506,7 +1510,9 @@ export default function App() {
             aria-haspopup="menu"
             className={`w-full flex items-center gap-3 px-2.5 py-2 rounded-xl border transition-all cursor-pointer active:scale-[0.98] ${
               profileMenuOpen
-                ? 'border-sky-500/60 bg-slate-100 dark:bg-[#1c1c1f] ring-2 ring-sky-500/20'
+                ? activeMode === 'instructor'
+                  ? 'border-sky-500/60 bg-slate-100 dark:bg-[#1c1c1f] ring-2 ring-sky-500/20'
+                  : 'border-emerald-500/60 bg-slate-100 dark:bg-[#1c1c1f] ring-2 ring-emerald-500/20'
                 : 'border-slate-200 dark:border-[#2a2a2d] bg-slate-50/70 dark:bg-[#141416] hover:bg-slate-100 dark:hover:bg-[#1c1c1f]'
             }`}
           >
@@ -1543,7 +1549,9 @@ export default function App() {
             </div>
             <ChevronRight
               className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-150 ${
-                profileMenuOpen ? '-rotate-90 text-sky-500' : ''
+                profileMenuOpen
+                  ? `-rotate-90 ${activeMode === 'instructor' ? 'text-sky-500' : 'text-emerald-500'}`
+                  : ''
               }`}
               aria-hidden="true"
             />
@@ -1857,12 +1865,22 @@ export default function App() {
         {/* Main Viewport */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1400px] w-full mx-auto">
           {toast && (
-            <div className="mb-5 px-4 py-3 rounded-lg border border-sky-500/30 bg-sky-500/10 text-xs font-medium text-sky-700 dark:text-sky-300 flex items-center justify-between gap-4">
+            <div
+              className={`mb-5 px-4 py-3 rounded-lg border text-xs font-medium flex items-center justify-between gap-4 ${
+                activeMode === 'instructor'
+                  ? 'border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300'
+                  : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+              }`}
+            >
               <span>{toast}</span>
               <button
                 type="button"
                 onClick={() => setToast(null)}
-                className="text-sky-600 dark:text-sky-300 hover:underline cursor-pointer shrink-0"
+                className={`hover:underline cursor-pointer shrink-0 ${
+                  activeMode === 'instructor'
+                    ? 'text-sky-600 dark:text-sky-300'
+                    : 'text-emerald-600 dark:text-emerald-300'
+                }`}
               >
                 Dismiss
               </button>

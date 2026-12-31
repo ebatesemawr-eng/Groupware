@@ -541,7 +541,9 @@ export function AssessmentView({
                 disabled={!isInstructor}
                 value={maxMarks}
                 onChange={(e) => setMaxMarks(Math.max(1, Math.min(1000, Number(e.target.value) || 1)))}
-                className="w-full px-3 py-2 text-sm font-mono tabular-nums rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500 disabled:opacity-60 disabled:cursor-not-allowed"
+                className={`w-full px-3 py-2 text-sm font-mono tabular-nums rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed ${
+                  isInstructor ? 'focus:border-sky-500' : 'focus:border-emerald-500'
+                }`}
               />
             </div>
 
@@ -553,7 +555,9 @@ export function AssessmentView({
                 value={quorumMode}
                 disabled={!isInstructor}
                 onChange={(e) => setQuorumMode(e.target.value as QuorumMode)}
-                className="w-full px-2.5 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500 disabled:opacity-60 disabled:cursor-not-allowed"
+                className={`w-full px-2.5 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed ${
+                  isInstructor ? 'focus:border-sky-500' : 'focus:border-emerald-500'
+                }`}
               >
                 <option value="strict_majority">Strict Majority</option>
                 <option value="two_thirds">Two-Thirds</option>
@@ -662,7 +666,7 @@ export function AssessmentView({
           </div>
 
           {statusMessage && (
-            <p className="text-xs font-medium text-sky-600 dark:text-sky-400 pt-2">
+            <p className={`text-xs font-medium pt-2 ${isInstructor ? 'text-sky-600 dark:text-sky-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
               {statusMessage}
             </p>
           )}

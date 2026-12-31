@@ -786,11 +786,11 @@ export function ProposalsView({
 
                   {/* Instructor Official Mark Contribution */}
                   {onGradeStudent && (
-                    <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-5 space-y-4">
+                    <div className="rounded-xl border border-sky-500/30 bg-sky-500/5 p-5 space-y-4">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-white">
-                            <Award className="w-4 h-4 text-emerald-500" />
+                            <Award className="w-4 h-4 text-sky-500" />
                             Contribute Official Mark for {activeElement.lastModifiedByName}
                           </h3>
                           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -799,7 +799,7 @@ export function ProposalsView({
                         </div>
                         <div className="text-right font-mono text-xs">
                           {activeAuthorMember?.instructorFinalMark !== undefined ? (
-                            <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                            <span className="text-sky-600 dark:text-sky-400 font-semibold">
                               Saved: {activeAuthorMember.instructorFinalMark.toFixed(1)} / {maxMarks}
                             </span>
                           ) : (
@@ -823,7 +823,7 @@ export function ProposalsView({
                                 value={markInput}
                                 onChange={(e) => setMarkInput(e.target.value)}
                                 placeholder={`Suggested: ${activeAuthorMember.roundedMark.toFixed(1)}`}
-                                className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
+                                className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
                               />
                               <p className="text-[11px] font-mono text-slate-500 mt-1">
                                 Activity suggestion: {activeAuthorMember.roundedMark.toFixed(1)} / {maxMarks}
@@ -839,20 +839,20 @@ export function ProposalsView({
                                 value={feedbackInput}
                                 onChange={(e) => setFeedbackInput(e.target.value)}
                                 placeholder="Explain requirement fulfillment, strengths, or mark deductions..."
-                                className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500 resize-none"
+                                className="w-full px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500 resize-none"
                               />
                             </div>
                           </div>
 
                           <div className="flex flex-wrap items-center justify-between gap-3">
-                            <div className="text-xs text-emerald-700 dark:text-emerald-300 min-h-[1rem]">
+                            <div className="text-xs text-sky-700 dark:text-sky-300 min-h-[1rem]">
                               {gradeStatusMsg}
                             </div>
                             <button
                               type="button"
                               disabled={savingMark || markInput.trim() === ''}
                               onClick={() => void handleSaveStudentMark()}
-                              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 disabled:opacity-60 transition-colors cursor-pointer"
+                              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 disabled:opacity-60 transition-colors cursor-pointer"
                             >
                               <Check className="w-3.5 h-3.5" />
                               {savingMark ? 'Saving Mark...' : 'Save Student Mark'}
