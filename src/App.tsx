@@ -68,7 +68,6 @@ import {
   approveWorkspaceJoinRequestsBatch,
   castVoteOnProposal,
   createProposal,
-  createWorkspace,
   deleteWorkspaceMember,
   fetchUserWorkspaces,
   isLegacyDemoWorkspaceId,
@@ -91,7 +90,6 @@ import type {
   Proposal,
   QuorumMode,
   RubricWeights,
-  SubjectDomain,
   TeacherProfile,
   TeamNotification,
   TeamRole,
@@ -175,7 +173,7 @@ export default function App() {
   const [notifications, setNotifications] = useState<TeamNotification[]>([]);
 
   const [selectedProposalId, setSelectedProposalId] = useState<string | null>(null);
-  const [workspaceModalOpen, setWorkspaceModalOpen] = useState<false | 'create' | 'join'>(false);
+  const [workspaceModalOpen, setWorkspaceModalOpen] = useState(false);
   const [proposalModalState, setProposalModalState] = useState<{ open: boolean; element: ProjectElement | null }>({
     open: false,
     element: null,
@@ -896,31 +894,6 @@ export default function App() {
     }
   };
 
-  const handleCreateWorkspace = async (payload: {
-    title: string;
-    courseCode: string;
-    description: string;
-    maxMarks: number;
-    equityCurve: EquityCurve;
-    quorumMode: QuorumMode;
-    subjectDomain: SubjectDomain;
-  }) => {
-    if (!user) return;
-    if (activeMode !== 'instructor') {
-      throw new Error('Only instructors can create a workspace. Switch to Instructor mode first.');
-    }
-    const wsId = await createWorkspace({
-      uid: user.uid,
-      displayName: profile?.displayName || user.displayName || 'Instructor',
-      photoURL: user.photoURL || undefined,
-      ...payload,
-      weights: { proposals: 40, commits: 25, reviews: 25, consistency: 10 },
-      creatorRole: 'instructor',
-    });
-    await refreshWorkspacesAndSelect(wsId);
-    showToast(`Created workspace ${payload.courseCode}.`);
-  };
-
   const handleJoinWorkspace = async (rawCode: string) => {
     if (!user) return;
     const res = await resolveAndApplyCode({
@@ -1130,16 +1103,6 @@ export default function App() {
 
   const taughtClassesList = classes.filter((c) => c.instructorId === user.uid);
   const enrolledClassesList = classes.filter((c) => c.instructorId !== user.uid);
-  const taughtClassCodeSet = new Set(taughtClassesList.map((c) => c.classCode));
-  const enrolledClassCodeSet = new Set(enrolledClassesList.map((c) => c.classCode));
-  const standaloneTeacherWorkspaces =
-    activeMode === 'instructor'
-      ? visibleWorkspaces.filter((w) => !taughtClassCodeSet.has(w.courseCode))
-      : [];
-  const standaloneStudentWorkspaces =
-    activeMode === 'student'
-      ? visibleWorkspaces.filter((w) => !enrolledClassCodeSet.has(w.courseCode))
-      : [];
   const pendingApprovalClasses = taughtClassesList
     .map((cls) => ({
       cls,
@@ -1226,82 +1189,36 @@ export default function App() {
           </button>
         </div>
 
-        {/* Workspace Quick Actions (no dropdowns; classes & workspaces are picked from the dashboard grid) */}
-        <div className="p-4 border-b border-slate-200 dark:border-[#2a2a2d] space-y-2">
-          {activeMode === 'instructor' ? (
-            <>
-              {taughtClassesList.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedProgressClassId(null);
-                    setSelectedProgressWorkspaceId(null);
-                    navigateToView('overview');
-                    setMobileMenuOpen(false);
-                  }}
-                  className="w-full text-left px-2.5 py-1.5 rounded-lg border border-sky-500/25 bg-sky-500/5 hover:bg-sky-500/10 text-[11px] font-medium text-sky-700 dark:text-sky-300 flex items-center justify-between gap-2 cursor-pointer transition-colors"
-                >
-                  <span>
-                    {taughtClassesList.length} teaching class{taughtClassesList.length === 1 ? '' : 'es'}
-                  </span>
-                  <ArrowRight className="w-3 h-3 shrink-0" />
-                </button>
-              )}
+        {/* Student Quick Actions */}
+        {activeMode === 'student' && (
+          <div className="p-4 border-b border-slate-200 dark:border-[#2a2a2d] space-y-2">
+            {activeWorkspace && selectedProgressClassId && (
               <button
                 type="button"
-                onClick={() => setWorkspaceModalOpen('create')}
-                className="w-full px-3 py-2 text-[11px] font-semibold rounded-full bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30 hover:bg-sky-500/25 transition-colors cursor-pointer whitespace-nowrap"
+                onClick={() =>
+                  handleOpenTeacherProfile({
+                    instructorId: activeWorkspace.instructorId,
+                    instructorName: activeWorkspace.instructorName,
+                    className: activeWorkspace.title,
+                  })
+                }
+                className="w-full text-left px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50/70 dark:bg-[#141416] hover:border-emerald-500/40 text-[11px] text-slate-600 dark:text-slate-300 flex items-center justify-between gap-2 cursor-pointer transition-colors"
               >
-                + New Team Workspace
+                <span className="truncate">
+                  Instructor: <strong className="text-slate-900 dark:text-white">{activeWorkspace.instructorName}</strong>
+                </span>
+                <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 shrink-0">Bio</span>
               </button>
-            </>
-          ) : (
-            <>
-              {enrolledClassesList.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedProgressClassId(null);
-                    setSelectedProgressWorkspaceId(null);
-                    navigateToView('overview');
-                    setMobileMenuOpen(false);
-                  }}
-                  className="w-full text-left px-2.5 py-1.5 rounded-lg border border-emerald-500/25 bg-emerald-500/5 hover:bg-emerald-500/10 text-[11px] font-medium text-emerald-700 dark:text-emerald-300 flex items-center justify-between gap-2 cursor-pointer transition-colors"
-                >
-                  <span>
-                    {enrolledClassesList.length} enrolled class{enrolledClassesList.length === 1 ? '' : 'es'}
-                  </span>
-                  <ArrowRight className="w-3 h-3 shrink-0" />
-                </button>
-              )}
-              {activeWorkspace && (selectedProgressClassId || selectedProgressWorkspaceId) && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleOpenTeacherProfile({
-                      instructorId: activeWorkspace.instructorId,
-                      instructorName: activeWorkspace.instructorName,
-                      className: activeWorkspace.title,
-                    })
-                  }
-                  className="w-full text-left px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50/70 dark:bg-[#141416] hover:border-emerald-500/40 text-[11px] text-slate-600 dark:text-slate-300 flex items-center justify-between gap-2 cursor-pointer transition-colors"
-                >
-                  <span className="truncate">
-                    Instructor: <strong className="text-slate-900 dark:text-white">{activeWorkspace.instructorName}</strong>
-                  </span>
-                  <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 shrink-0">Bio</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setWorkspaceModalOpen('join')}
-                className="w-full px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 transition-colors cursor-pointer whitespace-nowrap"
-              >
-                + Join Class / Team
-              </button>
-            </>
-          )}
-        </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setWorkspaceModalOpen(true)}
+              className="w-full px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              + Join Class / Team
+            </button>
+          </div>
+        )}
 
         {/* Navigation Links */}
         <nav className="flex-1 p-3 space-y-1">
@@ -1597,15 +1514,13 @@ export default function App() {
               {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
 
-            {activeView === 'classes' && !activeWorkspace && (
+            {activeMode === 'student' && activeView === 'classes' && !activeWorkspace && (
               <button
                 type="button"
-                onClick={() => setWorkspaceModalOpen(activeMode === 'instructor' ? 'create' : 'join')}
-                className={`hidden sm:inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-700 dark:text-[#ededee] transition-colors cursor-pointer whitespace-nowrap ${
-                  activeMode === 'instructor' ? 'hover:border-sky-500/50' : 'hover:border-emerald-500/50'
-                }`}
+                onClick={() => setWorkspaceModalOpen(true)}
+                className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-700 dark:text-[#ededee] hover:border-emerald-500/50 transition-colors cursor-pointer whitespace-nowrap"
               >
-                {activeMode === 'instructor' ? '+ Workspace' : 'Join Code'}
+                Join Code
               </button>
             )}
 
@@ -1906,7 +1821,7 @@ export default function App() {
               }}
               onRefreshClasses={refreshClasses}
               onOpenWorkspace={(wsId, meta) => void handleOpenTeamWorkspace(wsId, meta)}
-              onOpenJoinCode={() => setWorkspaceModalOpen('join')}
+              onOpenJoinCode={() => setWorkspaceModalOpen(true)}
               onSubmitJoinCode={handleJoinWorkspace}
               onViewTeacherProfile={handleOpenTeacherProfile}
               onToast={showToast}
@@ -1915,12 +1830,8 @@ export default function App() {
             (() => {
               const isTeacherOverview = activeMode === 'instructor';
               const classList = isTeacherOverview ? taughtClassesList : enrolledClassesList;
-              const standaloneList = isTeacherOverview ? standaloneTeacherWorkspaces : standaloneStudentWorkspaces;
               const selectedProgressClass = selectedProgressClassId
                 ? classList.find((c) => c.id === selectedProgressClassId) || null
-                : null;
-              const selectedStandaloneWs = selectedProgressWorkspaceId
-                ? standaloneList.find((w) => w.id === selectedProgressWorkspaceId) || null
                 : null;
 
               const backLabel = isTeacherOverview ? 'All Classes' : 'All Enrolled Classes';
@@ -2165,77 +2076,25 @@ export default function App() {
                 );
               }
 
-              if (selectedStandaloneWs) {
-                return (
-                  <div className="space-y-6">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedProgressClassId(null);
-                        setSelectedProgressWorkspaceId(null);
-                      }}
-                      className={`inline-flex items-center gap-1.5 text-xs font-medium hover:underline cursor-pointer ${backTextClass}`}
-                    >
-                      <ArrowLeft className="w-3.5 h-3.5" />
-                      {backLabel}
-                    </button>
-                    {activeWorkspace && activeWorkspace.id === selectedStandaloneWs.id ? (
-                      <OverviewView
-                        workspace={activeWorkspace}
-                        classes={classes}
-                        studentTasks={studentTasks}
-                        report={liveReport}
-                        proposals={visibleProposals}
-                        elements={elements}
-                        auditLogs={auditLogs}
-                        darkMode={darkMode}
-                        activeMode={activeMode}
-                        myTeamRole={myTeamRole}
-                        currentUid={user.uid}
-                        pendingWorkspaceRequests={pendingWorkspaceRequests}
-                        onApproveWorkspaceRequest={handleApproveWorkspaceRequest}
-                        onApproveAllWorkspaceRequests={handleApproveAllWorkspaceRequests}
-                        onRejectWorkspaceRequest={handleRejectWorkspaceRequest}
-                        onSelectProposal={(id) => {
-                          setSelectedProposalId(id);
-                          navigateToView('proposals');
-                        }}
-                        onNavigate={navigateToView}
-                        onOpenNewProposal={(el) => setProposalModalState({ open: true, element: el || null })}
-                      />
-                    ) : (
-                      <div className="space-y-4">
-                        <div className="h-24 rounded-xl bg-slate-200/70 dark:bg-[#141416] animate-pulse" />
-                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                          {[1, 2, 3, 4].map((i) => (
-                            <div key={i} className="h-28 rounded-xl bg-slate-200/70 dark:bg-[#141416] animate-pulse" />
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              }
-
-              if (classList.length === 0 && standaloneList.length === 0) {
+              if (classList.length === 0) {
                 return (
                   <div className="max-w-2xl mx-auto py-12 text-center">
                     <Users className={`w-8 h-8 mx-auto mb-4 ${isTeacherOverview ? 'text-sky-500' : 'text-emerald-500'}`} />
                     <h1 className="font-display text-3xl font-semibold tracking-tight text-slate-900 dark:text-white mb-3 [text-wrap:balance]">
                       {isTeacherOverview
-                        ? 'Launch your first governed course or workspace'
-                        : 'Join a class or project workspace'}
+                        ? 'Launch your first class'
+                        : 'Join a class or team'}
                     </h1>
                     <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed mb-8 max-w-lg mx-auto">
                       {isTeacherOverview
-                        ? 'Create a class with shareable student codes or open a governed project workspace.'
-                        : 'Enter a class, team, or workspace invite code (CLS-, GRP-, GW-) or open your enrolled classes.'}
+                        ? 'Create a class with shareable student codes to manage rosters, tasks, teams, and grading.'
+                        : 'Enter a class or team invite code (CLS- or GRP-) or open your enrolled classes.'}
                     </p>
                     <div className="flex flex-wrap items-center justify-center gap-3">
                       <button
                         type="button"
                         onClick={() => navigateToView('classes')}
-                        className={`inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium rounded-lg text-slate-950 transition-colors cursor-pointer ${
+                        className={`inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-lg text-slate-950 transition-colors cursor-pointer ${
                           isTeacherOverview
                             ? 'bg-sky-500 hover:bg-sky-400'
                             : 'bg-emerald-500 hover:bg-emerald-400'
@@ -2244,19 +2103,11 @@ export default function App() {
                         <GraduationCap className="w-4 h-4" />
                         {isTeacherOverview ? 'Open My Classes' : 'Open Enrolled Classes'}
                       </button>
-                      {isTeacherOverview ? (
+                      {!isTeacherOverview && (
                         <button
                           type="button"
-                          onClick={() => setWorkspaceModalOpen('create')}
-                          className="px-5 py-2.5 text-sm font-medium rounded-lg border border-slate-300 dark:border-[#2a2a2d] text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c1c1f]/60 transition-colors cursor-pointer"
-                        >
-                          Create Workspace
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setWorkspaceModalOpen('join')}
-                          className="px-5 py-2.5 text-sm font-medium rounded-lg border border-slate-300 dark:border-[#2a2a2d] text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c1c1f]/60 transition-colors cursor-pointer"
+                          onClick={() => setWorkspaceModalOpen(true)}
+                          className="px-5 py-2.5 text-sm font-semibold rounded-lg border border-slate-300 dark:border-[#2a2a2d] text-slate-800 dark:text-slate-200 hover:border-emerald-500/50 hover:bg-slate-100 dark:hover:bg-[#1c1c1f]/60 transition-colors cursor-pointer"
                         >
                           Join by Code
                         </button>
@@ -2275,22 +2126,14 @@ export default function App() {
                       </h1>
                       <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
                         {isTeacherOverview
-                          ? 'Select a class or workspace below to view its live dashboard, deliverables, grading standings, and team analytics.'
+                          ? 'Select a class below to view its live dashboard, deliverables, grading standings, and team analytics.'
                           : 'Select an enrolled class below to view your progress, team workspace, peer reviews, and grades.'}
                       </p>
                     </div>
-                    {isTeacherOverview ? (
+                    {!isTeacherOverview && (
                       <button
                         type="button"
-                        onClick={() => setWorkspaceModalOpen('create')}
-                        className="px-3.5 py-2 text-xs font-semibold rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 cursor-pointer whitespace-nowrap self-start sm:self-auto"
-                      >
-                        + New Team Workspace
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setWorkspaceModalOpen('join')}
+                        onClick={() => setWorkspaceModalOpen(true)}
                         className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 transition-colors cursor-pointer whitespace-nowrap self-start sm:self-auto"
                       >
                         Join with Code
@@ -2438,62 +2281,6 @@ export default function App() {
                     </div>
                   )}
 
-                  {standaloneList.length > 0 && (
-                    <div className="space-y-3">
-                      <h2 className="font-mono text-xs font-medium text-slate-500 dark:text-slate-400">
-                        {isTeacherOverview
-                          ? `Standalone Team Workspaces (${standaloneList.length})`
-                          : `Project Workspaces (${standaloneList.length})`}
-                      </h2>
-                      <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {standaloneList.map((ws) => (
-                          <button
-                            key={ws.id}
-                            type="button"
-                            onClick={() => {
-                              setSelectedProposalId(null);
-                              setActiveWorkspaceId(ws.id);
-                              setSelectedProgressClassId(null);
-                              setSelectedProgressWorkspaceId(ws.id);
-                            }}
-                            className={`group text-left rounded-2xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-5 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between gap-3 ${
-                              isTeacherOverview ? 'hover:border-sky-500/60' : 'hover:border-emerald-500/60'
-                            }`}
-                          >
-                            <div>
-                              <span
-                                className={`font-mono text-[11px] font-semibold ${
-                                  isTeacherOverview
-                                    ? 'text-sky-600 dark:text-sky-400'
-                                    : 'text-emerald-600 dark:text-emerald-400'
-                                }`}
-                              >
-                                {ws.courseCode}
-                              </span>
-                              <h3 className="font-display text-base font-semibold text-slate-900 dark:text-white mt-1 line-clamp-1 group-hover:underline">
-                                {ws.title}
-                              </h3>
-                              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                                {isTeacherOverview
-                                  ? `${ws.memberCount} members · ${ws.maxMarks} max marks`
-                                  : `Instructor: ${ws.instructorName}`}
-                              </p>
-                            </div>
-                            <div
-                              className={`flex items-center justify-between pt-3 border-t border-slate-100 dark:border-[#202023]/80 text-xs font-semibold ${
-                                isTeacherOverview
-                                  ? 'text-sky-600 dark:text-sky-400'
-                                  : 'text-emerald-600 dark:text-emerald-400'
-                              }`}
-                            >
-                              <span>{isTeacherOverview ? 'Open Dashboard' : 'View Progress'}</span>
-                              <ArrowRight className="w-3.5 h-3.5" />
-                            </div>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
                 </div>
               );
             })()
@@ -2502,20 +2289,20 @@ export default function App() {
               <Users className={`w-8 h-8 mx-auto mb-4 ${activeMode === 'instructor' ? 'text-sky-500' : 'text-emerald-500'}`} />
               <h1 className="font-display text-3xl font-semibold tracking-tight text-slate-900 dark:text-white mb-3 [text-wrap:balance]">
                 {activeMode === 'instructor'
-                  ? 'Launch your first governed course or workspace'
-                  : 'Join a class or project workspace'}
+                  ? 'Launch your first class'
+                  : 'Join a class or team'}
               </h1>
               <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed mb-8 max-w-lg mx-auto">
                 {activeMode === 'instructor'
-                  ? 'Create a class with shareable student codes or open a governed project workspace.'
-                  : 'Enter a class, team, or workspace invite code (CLS-, GRP-, GW-) or open your enrolled classes.'}
+                  ? 'Create a class with shareable student codes to manage rosters, tasks, teams, and grading.'
+                  : 'Enter a class or team invite code (CLS- or GRP-) or open your enrolled classes.'}
               </p>
 
               <div className="flex flex-wrap items-center justify-center gap-3">
                 <button
                   type="button"
                   onClick={() => navigateToView('classes')}
-                  className={`inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium rounded-lg text-slate-950 transition-colors cursor-pointer ${
+                  className={`inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold rounded-lg text-slate-950 transition-colors cursor-pointer ${
                     activeMode === 'instructor'
                       ? 'bg-sky-500 hover:bg-sky-400'
                       : 'bg-emerald-500 hover:bg-emerald-400'
@@ -2524,20 +2311,11 @@ export default function App() {
                   <GraduationCap className="w-4 h-4" />
                   {activeMode === 'instructor' ? 'Open My Classes' : 'Open Enrolled Classes'}
                 </button>
-                {activeMode === 'instructor' && (
-                  <button
-                    type="button"
-                    onClick={() => setWorkspaceModalOpen('create')}
-                    className="px-5 py-2.5 text-sm font-medium rounded-lg border border-slate-300 dark:border-[#2a2a2d] text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c1c1f]/60 transition-colors cursor-pointer"
-                  >
-                    Create Workspace
-                  </button>
-                )}
                 {activeMode === 'student' && (
                   <button
                     type="button"
-                    onClick={() => setWorkspaceModalOpen('join')}
-                    className="px-5 py-2.5 text-sm font-medium rounded-lg border border-slate-300 dark:border-[#2a2a2d] text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c1c1f]/60 transition-colors cursor-pointer"
+                    onClick={() => setWorkspaceModalOpen(true)}
+                    className="px-5 py-2.5 text-sm font-semibold rounded-lg border border-slate-300 dark:border-[#2a2a2d] text-slate-800 dark:text-slate-200 hover:border-emerald-500/50 hover:bg-slate-100 dark:hover:bg-[#1c1c1f]/60 transition-colors cursor-pointer"
                   >
                     Join by Code
                   </button>
@@ -2592,12 +2370,8 @@ export default function App() {
       {/* Modals */}
       {workspaceModalOpen && (
         <WorkspaceModal
-          initialTab={activeMode === 'instructor' ? 'create' : 'join'}
-          allowJoin={activeMode === 'student'}
-          allowCreate={activeMode === 'instructor'}
           activeMode={activeMode}
           onClose={() => setWorkspaceModalOpen(false)}
-          onCreate={handleCreateWorkspace}
           onJoin={handleJoinWorkspace}
         />
       )}
