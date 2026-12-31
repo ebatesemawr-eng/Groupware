@@ -82,6 +82,7 @@ interface ClassesViewProps {
   onSelectClass: (classId: string | null) => void;
   onRefreshClasses: (selectId?: string) => Promise<void>;
   onOpenWorkspace: (workspaceId: string, meta?: { title: string; courseCode: string }) => void;
+  onWorkspaceSynced?: (workspaceId?: string) => Promise<void>;
   onOpenJoinCode: () => void;
   onSubmitJoinCode?: (code: string) => Promise<void>;
   onViewTeacherProfile?: (teacher: { instructorId: string; instructorName: string; className?: string }) => void;
@@ -184,6 +185,7 @@ export function ClassesView({
   onSelectClass,
   onRefreshClasses,
   onOpenWorkspace,
+  onWorkspaceSynced,
   onOpenJoinCode,
   onSubmitJoinCode,
   onViewTeacherProfile,
@@ -579,7 +581,7 @@ export function ClassesView({
     }
     setBusy(true);
     try {
-      await createClassTeam({
+      const createdTeam = await createClassTeam({
         classRecord: activeClass,
         creatorUid: currentUid,
         creatorName: displayName,
@@ -590,6 +592,7 @@ export function ClassesView({
         customMaxMembers: isClassInstructor ? Math.floor(newTeamMax) : undefined,
         addCreatorAsMember: !isClassInstructor,
       });
+      await onWorkspaceSynced?.(createdTeam.workspaceId);
       setShowCreateTeam(false);
       setNewTeamName('');
       onToast(`Team "${newTeamName}" created with a linked governance workspace.`);
@@ -611,6 +614,7 @@ export function ClassesView({
         displayName,
         avatarUrl,
       });
+      await onWorkspaceSynced?.(res.workspaceId);
       onToast(`Joined ${res.teamName}.`);
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Unable to join team.');
@@ -704,6 +708,7 @@ export function ClassesView({
         existingTeams: teams,
         minMembers: Math.max(2, Math.min(20, Math.floor(autoGroupSize || 2))),
       });
+      await onWorkspaceSynced?.();
       setShowAutoGroupModal(false);
       onToast(
         autoUseFirstLayout && teams.length > 0
