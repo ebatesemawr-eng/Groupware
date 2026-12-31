@@ -132,6 +132,7 @@ export default function App() {
     isInstructorAccount,
     activeMode,
     setUserRoleMode,
+    updateUserProfile,
     refreshProfile,
     logOut,
   } = useAuth();
@@ -192,6 +193,11 @@ export default function App() {
   });
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [tgModalOpen, setTgModalOpen] = useState(false);
+  const [tgBotUsername, setTgBotUsername] = useState<string | null>(null);
+  const [tgBusy, setTgBusy] = useState(false);
+  const [tgError, setTgError] = useState<string | null>(null);
+  const [tgFeedback, setTgFeedback] = useState<string | null>(null);
   const [viewHistory, setViewHistory] = useState<ActiveView[]>([]);
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -1351,10 +1357,17 @@ export default function App() {
                   onClick={() => {
                     setProfileMenuOpen(false);
                     setMobileMenuOpen(false);
-                    navigateToView('settings');
-                    window.setTimeout(() => {
-                      document.getElementById('telegram-alerts')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    }, 80);
+                    setTgError(null);
+                    setTgFeedback(null);
+                    setTgModalOpen(true);
+                    if (!tgBotUsername) {
+                      fetch('/api/telegram/status')
+                        .then((res) => res.json())
+                        .then((data: { botUsername?: string | null }) => {
+                          if (data.botUsername) setTgBotUsername(data.botUsername);
+                        })
+                        .catch(() => {});
+                    }
                   }}
                   className="w-full flex items-center justify-between gap-3 px-3 py-2.5 text-sm font-medium rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c1c1f] transition-colors cursor-pointer"
                 >
@@ -1972,6 +1985,187 @@ export default function App() {
         )}
         onEditIfOwner={() => setShowEditProfileModal(true)}
       />
+
+      {tgModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+          onClick={() => setTgModalOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="tg-connect-title"
+            className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-6 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <Send className="w-4 h-4 text-sky-500" />
+                <h2 id="tg-connect-title" className="text-base font-semibold text-slate-900 dark:text-white">
+                  Telegram Deadline Alerts
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTgModalOpen(false)}
+                aria-label="Close Telegram modal"
+                className="p-1.5 rounded-full text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1c1c1f] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {!profile?.telegramChatId ? (
+              <>
+                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                  Link your Telegram to receive free, instant deadline reminders, new task alerts, and grade notifications.
+                </p>
+                <ol className="text-xs text-slate-600 dark:text-slate-300 space-y-1.5 list-decimal list-inside rounded-xl border border-slate-100 dark:border-[#202023] bg-slate-50/70 dark:bg-[#0a0a0b] p-3.5">
+                  <li>
+                    Tap <strong>Open Telegram Bot</strong>
+                    {tgBotUsername ? <> (<span className="font-mono">@{tgBotUsername}</span>)</> : null} and press <strong>Start</strong>.
+                  </li>
+                  <li>Come back and tap <strong>Verify Connection</strong>.</li>
+                </ol>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {tgBotUsername && (
+                    <a
+                      href={`https://t.me/${tgBotUsername}?start=${encodeURIComponent(user.uid)}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-full bg-sky-500 text-slate-950 hover:bg-sky-400 transition-colors"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      Open Telegram Bot
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    disabled={tgBusy}
+                    onClick={() => {
+                      setTgError(null);
+                      setTgFeedback(null);
+                      setTgBusy(true);
+                      void (async () => {
+                        try {
+                          const res = await fetch('/api/telegram/check-link', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ linkCode: user.uid }),
+                          });
+                          const data = (await res.json()) as {
+                            ok?: boolean;
+                            provider?: string;
+                            linked?: boolean;
+                            chatId?: string;
+                            username?: string;
+                            error?: string;
+                          };
+                          if (!res.ok || !data.ok) {
+                            setTgError(data.error || 'Unable to verify Telegram connection.');
+                            return;
+                          }
+                          if (!data.linked || !data.chatId) {
+                            setTgError('No /start message found yet. Open the bot, tap Start, then try again.');
+                            return;
+                          }
+                          await updateUserProfile({
+                            telegramChatId: data.chatId,
+                            telegramUsername: data.username || '',
+                            telegramDeadlinesEnabled: true,
+                          });
+                          const msg = `Connected to Telegram${data.username ? ` (@${data.username})` : ''}!`;
+                          setTgFeedback(msg);
+                          showToast(msg);
+                        } catch {
+                          setTgError('Unable to reach the Telegram server endpoint.');
+                        } finally {
+                          setTgBusy(false);
+                        }
+                      })();
+                    }}
+                    className="px-4 py-2 text-xs font-semibold rounded-full border border-slate-200 dark:border-[#2a2a2d] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c1c1f] disabled:opacity-60 transition-colors cursor-pointer"
+                  >
+                    {tgBusy ? 'Checking...' : 'Verify Connection'}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-3.5 text-xs text-emerald-700 dark:text-emerald-300">
+                  Connected{profile.telegramUsername ? <> as <strong>@{profile.telegramUsername}</strong></> : ''}.
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={tgBusy}
+                    onClick={() => {
+                      setTgError(null);
+                      setTgFeedback(null);
+                      setTgBusy(true);
+                      void (async () => {
+                        try {
+                          const res = await fetch('/api/telegram/send-test', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                              chatId: profile.telegramChatId,
+                              displayName: profile.displayName || user.displayName || undefined,
+                            }),
+                          });
+                          const data = (await res.json()) as { ok?: boolean; error?: string };
+                          if (!res.ok || !data.ok) {
+                            setTgError(data.error || 'Unable to send test alert.');
+                            return;
+                          }
+                          setTgFeedback('Test alert sent! Check Telegram.');
+                        } catch {
+                          setTgError('Unable to reach the Telegram server endpoint.');
+                        } finally {
+                          setTgBusy(false);
+                        }
+                      })();
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-full bg-sky-500 text-slate-950 hover:bg-sky-400 disabled:opacity-60 transition-colors cursor-pointer"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    {tgBusy ? 'Sending...' : 'Send Test Alert'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={tgBusy}
+                    onClick={() => {
+                      setTgError(null);
+                      setTgFeedback(null);
+                      setTgBusy(true);
+                      void (async () => {
+                        try {
+                          await updateUserProfile({
+                            telegramChatId: '',
+                            telegramUsername: '',
+                            telegramDeadlinesEnabled: false,
+                          });
+                          showToast('Telegram disconnected.');
+                        } catch (err) {
+                          setTgError(err instanceof Error ? err.message : 'Unable to disconnect.');
+                        } finally {
+                          setTgBusy(false);
+                        }
+                      })();
+                    }}
+                    className="px-4 py-2 text-xs font-semibold rounded-full border border-slate-200 dark:border-[#2a2a2d] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1c1c1f] disabled:opacity-60 transition-colors cursor-pointer"
+                  >
+                    Disconnect
+                  </button>
+                </div>
+              </>
+            )}
+
+            {tgError && <p className="text-xs text-rose-600 dark:text-rose-400">{tgError}</p>}
+            {tgFeedback && <p className="text-xs text-sky-600 dark:text-sky-400">{tgFeedback}</p>}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
