@@ -158,12 +158,97 @@ import {
 import {
   buildDeadlineTelegramMessage,
   buildTestTelegramMessage,
+  buildWelcomeTelegramMessage,
   findTelegramStartLink,
   getTelegramBotUsername,
   resolveTelegramProvider,
   sendTelegramMessage,
   shouldSendTelegramEvent,
 } from './src/lib/telegramService.ts';
+
+app.post('/api/telegram/webhook', async (req, res) => {
+  const webhookSecret = process.env.TELEGRAM_WEBHOOK_SECRET?.trim();
+  if (webhookSecret) {
+    const incomingSecret = req.headers['x-telegram-bot-api-secret-token'];
+    if (incomingSecret !== webhookSecret) {
+      res.status(401).json({ ok: false });
+      return;
+    }
+  }
+
+  const message = req.body?.message as
+    | {
+        text?: string;
+        chat?: { id?: number | string; first_name?: string };
+      }
+    | undefined;
+
+  const chatId = message?.chat?.id !== undefined ? String(message.chat.id) : '';
+  const rawText = (message?.text || '').trim();
+  if (!chatId || !rawText) {
+    res.json({ ok: true });
+    return;
+  }
+
+  const [cmdPart, ...args] = rawText.split(/\s+/);
+  const command = cmdPart.toLowerCase().split('@')[0];
+  const appUrl = (process.env.APP_URL || '').trim();
+  const validUrl = /^https?:\/\//i.test(appUrl) ? appUrl : undefined;
+  const firstName = message?.chat?.first_name;
+
+  if (command === '/start') {
+    const linkCode = args[0]?.trim();
+    const text = linkCode
+      ? `${buildWelcomeTelegramMessage(firstName)}\n\nWe received your link request! Go back to GROUPWARE -> Settings -> Verify Connection to finish linking.`
+      : buildWelcomeTelegramMessage(firstName);
+    await sendTelegramMessage({
+      chatId,
+      text,
+      buttonLabel: 'Open GROUPWARE',
+      buttonUrl: validUrl,
+    });
+  } else if (command === '/help') {
+    await sendTelegramMessage({
+      chatId,
+      text: [
+        'GROUPWARE Alerts — Help',
+        '',
+        'You will be notified for:',
+        '- Upcoming class and task deadlines',
+        '- New tasks posted by your instructor',
+        '- Join request approvals / rejections',
+        '- Published final marks',
+        '',
+        'Commands: /start, /status, /deadlines, /settings, /help',
+      ].join('\n'),
+      buttonLabel: 'Open GROUPWARE',
+      buttonUrl: validUrl,
+    });
+  } else if (command === '/status') {
+    await sendTelegramMessage({
+      chatId,
+      text: 'GROUPWARE Alerts bot is active and ready. Open Settings in GROUPWARE to verify, pause, or disconnect your account anytime.',
+      buttonLabel: 'Check Settings',
+      buttonUrl: validUrl,
+    });
+  } else if (command === '/deadlines') {
+    await sendTelegramMessage({
+      chatId,
+      text: 'Open your GROUPWARE workspace to view all upcoming class and task deadlines with live countdowns.',
+      buttonLabel: 'View Deadlines',
+      buttonUrl: validUrl,
+    });
+  } else if (command === '/settings') {
+    await sendTelegramMessage({
+      chatId,
+      text: 'Manage your Telegram alerts, SMS fallback, and profile inside GROUPWARE Settings.',
+      buttonLabel: 'Open Settings',
+      buttonUrl: validUrl,
+    });
+  }
+
+  res.json({ ok: true });
+});
 
 app.get('/api/telegram/status', (_req, res) => {
   const provider = resolveTelegramProvider();
@@ -223,12 +308,11 @@ app.post('/api/telegram/send-event', async (req, res) => {
     lines.push('', `By: ${parsed.data.actorName.trim()}`);
   }
   const url = (parsed.data.appUrl || process.env.APP_URL || '').trim();
-  if (url && /^https?:\/\//i.test(url)) {
-    lines.push(`Open: ${url}`);
-  }
   const result = await sendTelegramMessage({
     chatId: parsed.data.chatId,
     text: lines.join('\n'),
+    buttonLabel: 'Open GROUPWARE',
+    buttonUrl: /^https?:\/\//i.test(url) ? url : undefined,
   });
   res.status(result.ok ? 200 : 502).json(result);
 });
@@ -240,7 +324,13 @@ app.post('/api/telegram/send-test', async (req, res) => {
     return;
   }
   const text = buildTestTelegramMessage(parsed.data.displayName);
-  const result = await sendTelegramMessage({ chatId: parsed.data.chatId, text });
+  const appUrl = (process.env.APP_URL || '').trim();
+  const result = await sendTelegramMessage({
+    chatId: parsed.data.chatId,
+    text,
+    buttonLabel: 'Open GROUPWARE',
+    buttonUrl: /^https?:\/\//i.test(appUrl) ? appUrl : undefined,
+  });
   res.status(result.ok ? 200 : 502).json(result);
 });
 
@@ -287,13 +377,19 @@ app.post('/api/telegram/send-deadline-reminders', async (req, res) => {
     }
     seen.add(key);
 
+    const targetUrl = (item.appUrl || process.env.APP_URL || '').trim();
     const text = buildDeadlineTelegramMessage({
       courseName: item.courseName,
       taskTitle: item.taskTitle,
       dueDate: item.dueDate,
-      appUrl: item.appUrl || process.env.APP_URL,
+      appUrl: targetUrl,
     });
-    const sendRes = await sendTelegramMessage({ chatId: item.chatId, text });
+    const sendRes = await sendTelegramMessage({
+      chatId: item.chatId,
+      text,
+      buttonLabel: 'Open Workspace',
+      buttonUrl: /^https?:\/\//i.test(targetUrl) ? targetUrl : undefined,
+    });
     if (sendRes.ok) sent += 1;
     else failed += 1;
     results.push(sendRes);
