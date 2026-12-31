@@ -211,6 +211,38 @@ export default function App() {
       active = false;
     };
   }, []);
+
+  // Auto-complete Telegram linking when returning from the bot's /start button
+  useEffect(() => {
+    if (!authReady || !user || !user.emailVerified) return;
+    const params = new URLSearchParams(window.location.search);
+    const tgChatId = params.get('tg_chat_id')?.trim();
+    const tgUid = params.get('tg_uid')?.trim();
+    if (!tgChatId) return;
+    if (tgUid && tgUid !== user.uid) return;
+
+    const tgUser = params.get('tg_user')?.trim() || '';
+    params.delete('tg_chat_id');
+    params.delete('tg_user');
+    params.delete('tg_uid');
+    const cleanSearch = params.toString();
+    const nextUrl = `${window.location.pathname}${cleanSearch ? `?${cleanSearch}` : ''}${window.location.hash}`;
+    window.history.replaceState({}, '', nextUrl);
+
+    void updateUserProfile({
+      telegramChatId: tgChatId.slice(0, 64),
+      telegramUsername: tgUser.slice(0, 64),
+      telegramDeadlinesEnabled: true,
+    })
+      .then(() => {
+        showToast(
+          `Telegram connected${tgUser ? ` (@${tgUser})` : ''}! Deadline alerts are now active.`,
+        );
+      })
+      .catch(() => {
+        showToast('Could not save Telegram connection. Try again from your profile menu.');
+      });
+  }, [authReady, user?.uid, user?.emailVerified]);
   const [viewHistory, setViewHistory] = useState<ActiveView[]>([]);
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
   const [toast, setToast] = useState<string | null>(null);
