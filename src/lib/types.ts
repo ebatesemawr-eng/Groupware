@@ -141,6 +141,8 @@ export interface ProjectElement {
   lastModifiedBy: string;
   lastModifiedByName: string;
   lastProposalId: string;
+  taskId?: string;
+  taskTitle?: string;
   updatedAt?: unknown;
 }
 
@@ -165,6 +167,8 @@ export interface Proposal {
   memberCountSnapshot: number;
   attachmentCount?: number;
   isFinalSubmission?: boolean;
+  taskId?: string;
+  taskTitle?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
   resolvedAt?: unknown;

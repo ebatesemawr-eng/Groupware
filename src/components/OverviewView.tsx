@@ -32,7 +32,11 @@ interface OverviewViewProps {
   onRejectWorkspaceRequest?: (req: WorkspaceJoinRequest) => Promise<void>;
   onSelectProposal: (proposalId: string) => void;
   onNavigate: (view: 'overview' | 'classes' | 'proposals' | 'assessment' | 'leaderboard' | 'audit') => void;
-  onOpenNewProposal: (element?: ProjectElement) => void;
+  onOpenNewProposal: (
+    element?: ProjectElement,
+    mode?: 'create' | 'modify' | 'delete',
+    defaultTaskId?: string,
+  ) => void;
   onOpenClassTasks?: () => void;
 }
 

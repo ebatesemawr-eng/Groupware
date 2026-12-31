@@ -44,7 +44,11 @@ interface TeamLeadDashboardProps {
   currentUid: string;
   onSelectProposal: (proposalId: string) => void;
   onNavigate: (view: 'overview' | 'classes' | 'proposals' | 'assessment' | 'leaderboard' | 'audit') => void;
-  onOpenNewProposal: (element?: ProjectElement) => void;
+  onOpenNewProposal: (
+    element?: ProjectElement,
+    mode?: 'create' | 'modify' | 'delete',
+    defaultTaskId?: string,
+  ) => void;
   onOpenClassTasks?: () => void;
 }
 
@@ -86,6 +90,7 @@ export function TeamLeadDashboard({
         return countdown
           ? {
               id: `task-${t.id}`,
+              taskId: t.id,
               title: t.title,
               subtitle: t.className ? `${t.className} · Task` : 'Assigned Task',
               dateStr: t.dueDate,
@@ -226,33 +231,45 @@ export function TeamLeadDashboard({
           </div>
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {studentDeadlines.map((item) => (
-              <button
+              <div
                 key={item.id}
-                type="button"
-                onClick={() => (onOpenClassTasks ? onOpenClassTasks() : onNavigate('classes'))}
-                className="text-left p-3 rounded-lg border border-slate-200/80 dark:border-[#26262a] bg-slate-50/60 dark:bg-[#19191d]/60 hover:border-emerald-500/40 transition-colors cursor-pointer"
+                className="text-left p-3 rounded-lg border border-slate-200/80 dark:border-[#26262a] bg-slate-50/60 dark:bg-[#19191d]/60 hover:border-emerald-500/40 transition-colors flex flex-col justify-between gap-2"
               >
-                <div className="flex items-center justify-between gap-2 mb-1">
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                    {item.subtitle}
-                  </span>
-                  <span
-                    className={`font-mono text-[11px] font-medium px-2 py-0.5 rounded-full shrink-0 ${
-                      item.countdown.isUrgent
-                        ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                        : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                    }`}
-                  >
-                    {item.countdown.shortLabel}
-                  </span>
-                </div>
-                <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
-                  {item.title}
-                </p>
-                <p className="text-[11px] font-mono text-slate-400 mt-1">
-                  Due {item.dateStr}
-                </p>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => (onOpenClassTasks ? onOpenClassTasks() : onNavigate('classes'))}
+                  className="text-left cursor-pointer"
+                >
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      {item.subtitle}
+                    </span>
+                    <span
+                      className={`font-mono text-[11px] font-medium px-2 py-0.5 rounded-full shrink-0 ${
+                        item.countdown.isUrgent
+                          ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                          : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                      }`}
+                    >
+                      {item.countdown.shortLabel}
+                    </span>
+                  </div>
+                  <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                    {item.title}
+                  </p>
+                  <p className="text-[11px] font-mono text-slate-400 mt-1">
+                    Due {item.dateStr}
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenNewProposal(undefined, 'create', item.taskId)}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer self-start"
+                >
+                  <Plus className="w-3 h-3" />
+                  Submit for task
+                </button>
+              </div>
             ))}
           </div>
         </div>
@@ -304,8 +321,8 @@ export function TeamLeadDashboard({
                       <p className="text-sm font-medium text-slate-900 dark:text-white truncate">
                         {p.title}
                       </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                        by {p.proposerName} · needs {remaining} more approval{remaining === 1 ? '' : 's'}
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 truncate">
+                        {p.taskTitle ? `${p.taskTitle} · ` : ''}by {p.proposerName} · needs {remaining} more approval{remaining === 1 ? '' : 's'}
                         {canVote ? ' · Review now' : ' · Your proposal'}
                       </p>
                     </div>

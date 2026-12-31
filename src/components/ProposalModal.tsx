@@ -1,8 +1,8 @@
-import { FileText, Paperclip, Trash2, UploadCloud, X } from 'lucide-react';
+import { ClipboardList, FileText, Paperclip, Trash2, UploadCloud, X } from 'lucide-react';
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { CATEGORY_OPTIONS, formatFileSize, SUBJECT_DOMAINS } from '../lib/categories.ts';
 import type { PendingAttachmentInput } from '../lib/groupwareService.ts';
-import type { ChangeType, ElementCategory, ProjectElement, SubjectDomain } from '../lib/types.ts';
+import type { ChangeType, ClassTask, ElementCategory, ProjectElement, SubjectDomain } from '../lib/types.ts';
 
 const MAX_ATTACHMENTS = 3;
 const MAX_FILE_BYTES = 5 * 1024 * 1024; // 5 MB max per uploaded document (chunked transparently in Firestore)
@@ -11,6 +11,8 @@ const ACCEPTED_TYPES =
 
 interface ProposalModalProps {
   elements?: ProjectElement[];
+  tasks?: ClassTask[];
+  defaultTaskId?: string;
   defaultElement?: ProjectElement | null;
   mode?: ChangeType;
   subjectDomain?: SubjectDomain;
@@ -26,6 +28,8 @@ interface ProposalModalProps {
     proposedContent: string;
     complexityWeight: number;
     isFinalSubmission: boolean;
+    taskId?: string;
+    taskTitle?: string;
     attachments: PendingAttachmentInput[];
   }) => Promise<void>;
 }
@@ -59,6 +63,8 @@ function readAsText(file: File): Promise<string> {
 }
 
 export function ProposalModal({
+  tasks = [],
+  defaultTaskId,
   defaultElement = null,
   mode,
   subjectDomain = 'general',
@@ -76,6 +82,15 @@ export function ProposalModal({
     : 'create';
   const activeElement = changeType === 'create' ? null : defaultElement;
 
+  const initialTaskId = (() => {
+    const candidate = defaultTaskId || activeElement?.taskId || '';
+    if (candidate && tasks.some((t) => t.id === candidate)) return candidate;
+    if (changeType === 'create' && tasks.length === 1) return tasks[0].id;
+    if (changeType === 'modify' && tasks.length > 0 && !activeElement?.taskId) return 'general';
+    return '';
+  })();
+
+  const [selectedTaskId, setSelectedTaskId] = useState(initialTaskId);
   const [elementTitle, setElementTitle] = useState(activeElement?.title || '');
   const [category, setCategory] = useState<ElementCategory>(activeElement?.category || defaultCat);
   const [title, setTitle] = useState('');
@@ -89,6 +104,11 @@ export function ProposalModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const selectedTask =
+    selectedTaskId && selectedTaskId !== 'general'
+      ? tasks.find((t) => t.id === selectedTaskId) || null
+      : null;
 
   const handleFilesSelected = async (e: ChangeEvent<HTMLInputElement>) => {
     setError(null);
@@ -162,6 +182,10 @@ export function ProposalModal({
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (tasks.length > 0 && changeType === 'create' && !selectedTaskId) {
+      setError('Please choose which class task you are submitting for.');
+      return;
+    }
     const finalElementTitle =
       changeType === 'create' ? elementTitle.trim() : activeElement?.title || elementTitle.trim();
     if (finalElementTitle.length < 2) {
@@ -184,6 +208,15 @@ export function ProposalModal({
           : proposedContent.trim() ||
             `Submitted supporting document(s): ${attachments.map((a) => a.fileName).join(', ')}`;
 
+      const resolvedTaskId =
+        changeType === 'delete'
+          ? activeElement?.taskId
+          : selectedTask?.id;
+      const resolvedTaskTitle =
+        changeType === 'delete'
+          ? activeElement?.taskTitle
+          : selectedTask?.title;
+
       await onSubmit({
         targetElement: activeElement,
         changeType,
@@ -194,6 +227,8 @@ export function ProposalModal({
         proposedContent: contentFallback,
         complexityWeight,
         isFinalSubmission: false,
+        taskId: resolvedTaskId,
+        taskTitle: resolvedTaskTitle,
         attachments,
       });
       onClose();
@@ -238,6 +273,52 @@ export function ProposalModal({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
+          {changeType !== 'delete' && tasks.length > 0 && (
+            <div className="rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50/70 dark:bg-[#0a0a0b] p-3.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
+                  <ClipboardList className="w-3.5 h-3.5 text-emerald-500" />
+                  Submitting For Task
+                </label>
+                <span className="text-[11px] font-mono text-slate-400">
+                  {tasks.length} class task{tasks.length === 1 ? '' : 's'}
+                </span>
+              </div>
+              <select
+                value={selectedTaskId}
+                onChange={(e) => setSelectedTaskId(e.target.value)}
+                required={changeType === 'create'}
+                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
+              >
+                <option value="">-- Choose a class task --</option>
+                {tasks.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.title} · {t.maxMarks} marks{t.dueDate ? ` · Due ${t.dueDate}` : ''}
+                  </option>
+                ))}
+                <option value="general">General workspace deliverable (no specific task)</option>
+              </select>
+              {selectedTask && (
+                <div className="text-xs text-slate-600 dark:text-slate-400 pt-1 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-emerald-600 dark:text-emerald-400">
+                    <span>{selectedTask.maxMarks} max marks</span>
+                    {selectedTask.dueDate && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>Due {selectedTask.dueDate}</span>
+                      </>
+                    )}
+                  </div>
+                  {selectedTask.description && (
+                    <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed">
+                      {selectedTask.description}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           {changeType === 'create' ? (
             <div className="grid sm:grid-cols-3 gap-3">
               <div className="sm:col-span-2">

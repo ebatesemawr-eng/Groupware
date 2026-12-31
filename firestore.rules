@@ -631,7 +631,8 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'id', 'workspaceId', 'title', 'category', 'content', 'version',
-          'complexityWeight', 'lastModifiedBy', 'lastModifiedByName', 'lastProposalId', 'updatedAt'
+          'complexityWeight', 'lastModifiedBy', 'lastModifiedByName', 'lastProposalId',
+          'taskId', 'taskTitle', 'updatedAt'
         ]) &&
         data.id == elementId && isValidId(data.id) &&
         data.workspaceId == workspaceId && isValidId(data.workspaceId) &&
@@ -643,6 +644,8 @@ service cloud.firestore {
         isValidId(data.lastModifiedBy) &&
         data.lastModifiedByName is string && data.lastModifiedByName.size() >= 1 && data.lastModifiedByName.size() <= 80 &&
         isValidId(data.lastProposalId) &&
+        (!('taskId' in data) || isValidId(data.taskId)) &&
+        (!('taskTitle' in data) || (data.taskTitle is string && data.taskTitle.size() >= 1 && data.taskTitle.size() <= 140)) &&
         data.updatedAt is timestamp;
     }
 
@@ -657,7 +660,8 @@ service cloud.firestore {
           'id', 'workspaceId', 'elementId', 'elementTitle', 'changeType', 'category',
           'title', 'rationale', 'previousContent', 'proposedContent', 'complexityWeight',
           'proposerId', 'proposerName', 'status', 'approvalCount', 'rejectionCount',
-          'requiredApprovals', 'memberCountSnapshot', 'attachmentCount', 'isFinalSubmission', 'createdAt', 'updatedAt', 'resolvedAt'
+          'requiredApprovals', 'memberCountSnapshot', 'attachmentCount', 'isFinalSubmission',
+          'taskId', 'taskTitle', 'createdAt', 'updatedAt', 'resolvedAt'
         ]) &&
         data.id == proposalId && isValidId(data.id) &&
         data.workspaceId == workspaceId && isValidId(data.workspaceId) &&
@@ -679,6 +683,8 @@ service cloud.firestore {
         data.memberCountSnapshot is number && data.memberCountSnapshot >= 1 && data.memberCountSnapshot <= 50 &&
         (!('attachmentCount' in data) || (data.attachmentCount is number && data.attachmentCount >= 0 && data.attachmentCount <= 5)) &&
         (!('isFinalSubmission' in data) || data.isFinalSubmission is bool) &&
+        (!('taskId' in data) || isValidId(data.taskId)) &&
+        (!('taskTitle' in data) || (data.taskTitle is string && data.taskTitle.size() >= 1 && data.taskTitle.size() <= 140)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp &&
         (!('resolvedAt' in data) || data.resolvedAt is timestamp);
@@ -1560,7 +1566,7 @@ service cloud.firestore {
           incoming().updatedAt == request.time &&
           incoming().diff(existing()).affectedKeys().hasOnly([
             'title', 'category', 'content', 'version', 'complexityWeight',
-            'lastModifiedBy', 'lastModifiedByName', 'lastProposalId', 'updatedAt'
+            'lastModifiedBy', 'lastModifiedByName', 'lastProposalId', 'taskId', 'taskTitle', 'updatedAt'
           ]) &&
           (isAdmin() ||
             isWorkspaceOwner(workspaceId) ||

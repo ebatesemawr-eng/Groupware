@@ -505,6 +505,8 @@ export async function createProposal(input: {
   proposedContent: string;
   complexityWeight: number;
   isFinalSubmission?: boolean;
+  taskId?: string;
+  taskTitle?: string;
   attachments?: PendingAttachmentInput[];
 }): Promise<string> {
   const { workspace } = input;
@@ -530,7 +532,9 @@ export async function createProposal(input: {
   const cleanTitle = sanitizeStr(input.title, 140);
   const cleanElementTitle = sanitizeStr(input.elementTitle, 120);
   const cleanProposerName = sanitizeStr(input.proposerName || 'Member', 80);
-  const summary = `Proposed ${input.changeType} on ${cleanElementTitle}: ${cleanTitle}`.slice(0, 300);
+  const cleanTaskId = input.taskId ? sanitizeStr(input.taskId, 128) : '';
+  const cleanTaskTitle = input.taskTitle ? sanitizeStr(input.taskTitle, 140) : '';
+  const summary = `Proposed ${input.changeType} on ${cleanElementTitle}${cleanTaskTitle ? ` (${cleanTaskTitle})` : ''}: ${cleanTitle}`.slice(0, 300);
   const digest = await computeAuditDigestClient({
     id: logId,
     workspaceId: workspace.id,
@@ -565,6 +569,8 @@ export async function createProposal(input: {
       memberCountSnapshot: workspace.memberCount,
       attachmentCount: validAttachments.length,
       ...(input.isFinalSubmission ? { isFinalSubmission: true } : {}),
+      ...(cleanTaskId ? { taskId: cleanTaskId } : {}),
+      ...(cleanTaskTitle ? { taskTitle: cleanTaskTitle } : {}),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -895,6 +901,8 @@ export async function castVoteOnProposal(input: {
           lastModifiedBy: proposal.proposerId,
           lastModifiedByName: proposal.proposerName,
           lastProposalId: proposal.id,
+          ...(proposal.taskId ? { taskId: sanitizeStr(proposal.taskId, 128) } : {}),
+          ...(proposal.taskTitle ? { taskTitle: sanitizeStr(proposal.taskTitle, 140) } : {}),
           updatedAt: serverTimestamp(),
         });
       }

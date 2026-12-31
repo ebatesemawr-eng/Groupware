@@ -180,7 +180,12 @@ export default function App() {
 
   const [selectedProposalId, setSelectedProposalId] = useState<string | null>(null);
   const [workspaceModalOpen, setWorkspaceModalOpen] = useState(false);
-  const [proposalModalState, setProposalModalState] = useState<{ open: boolean; element: ProjectElement | null }>({
+  const [proposalModalState, setProposalModalState] = useState<{
+    open: boolean;
+    element: ProjectElement | null;
+    mode?: ChangeType;
+    defaultTaskId?: string;
+  }>({
     open: false,
     element: null,
   });
@@ -819,6 +824,17 @@ export default function App() {
           activeMembershipRole !== 'lead' &&
           activeWorkspace.instructorId === user.uid)),
   );
+  const activeWorkspaceClass = useMemo(() => {
+    if (!activeWorkspace) return null;
+    const code = activeWorkspace.courseCode.trim().toUpperCase();
+    return classes.find((c) => c.classCode.trim().toUpperCase() === code) || null;
+  }, [activeWorkspace, classes]);
+
+  const activeWorkspaceTasks = useMemo(() => {
+    if (!activeWorkspaceClass) return [];
+    return studentTasks.filter((t) => t.classId === activeWorkspaceClass.id);
+  }, [activeWorkspaceClass, studentTasks]);
+
   // In Student Mode, instructors experience the authentic learner/team-member view
   const effectiveIsInstructor = activeMode === 'instructor' && isInstructor;
   const visibleProposals = useMemo(
@@ -1022,6 +1038,8 @@ export default function App() {
     proposedContent: string;
     complexityWeight: number;
     isFinalSubmission: boolean;
+    taskId?: string;
+    taskTitle?: string;
     attachments: PendingAttachmentInput[];
   }) => {
     if (!user || !activeWorkspace) return;
@@ -1040,12 +1058,13 @@ export default function App() {
     });
     setSelectedProposalId(propId);
     setActiveView('proposals');
+    const taskNote = payload.taskTitle ? ` for "${payload.taskTitle}"` : '';
     const docNote =
       payload.attachments.length > 0
         ? ` with ${payload.attachments.length} document${payload.attachments.length === 1 ? '' : 's'}`
         : '';
     showToast(
-      `Proposal submitted${docNote}. Teammates were notified for Approve / Reject peer review.`,
+      `Proposal submitted${taskNote}${docNote}. Teammates were notified for Approve / Reject peer review.`,
     );
   };
 
@@ -2020,7 +2039,7 @@ export default function App() {
                         <OverviewView
                           workspace={activeWorkspace}
                           classes={classes}
-                          studentTasks={studentTasks}
+                          studentTasks={activeWorkspaceClass ? activeWorkspaceTasks : studentTasks}
                           report={liveReport}
                           proposals={visibleProposals}
                           elements={elements}
@@ -2038,7 +2057,9 @@ export default function App() {
                             navigateToView('proposals');
                           }}
                           onNavigate={navigateToView}
-                          onOpenNewProposal={(el) => setProposalModalState({ open: true, element: el || null })}
+                          onOpenNewProposal={(el, mode, defaultTaskId) =>
+                            setProposalModalState({ open: true, element: el || null, mode, defaultTaskId })
+                          }
                         />
                       ) : (
                         <div className="space-y-4">
@@ -2561,6 +2582,7 @@ export default function App() {
               workspaceDescription={activeWorkspace.description}
               maxMarks={activeWorkspace.maxMarks}
               gradedMembers={liveReport.members}
+              tasks={activeWorkspaceTasks}
               currentUid={user.uid}
               isInstructor={effectiveIsInstructor}
               proposals={visibleProposals}
@@ -2569,9 +2591,9 @@ export default function App() {
               onSelectProposal={setSelectedProposalId}
               onVote={handleVote}
               onGradeStudent={handleGradeSingleStudent}
-              onOpenNewProposal={(el) => {
+              onOpenNewProposal={(el, mode, defaultTaskId) => {
                 if (activeMode !== 'instructor' && myTeamRole !== 'instructor') {
-                  setProposalModalState({ open: true, element: el || null });
+                  setProposalModalState({ open: true, element: el || null, mode, defaultTaskId });
                 }
               }}
             />
@@ -2614,7 +2636,10 @@ export default function App() {
       {proposalModalState.open && activeWorkspace && activeMode === 'student' && myTeamRole !== 'instructor' && (
         <ProposalModal
           elements={elements}
+          tasks={activeWorkspaceTasks}
+          defaultTaskId={proposalModalState.defaultTaskId}
           defaultElement={proposalModalState.element}
+          mode={proposalModalState.mode}
           subjectDomain={activeWorkspace.subjectDomain}
           requiredApprovals={computeRequiredApprovals(activeWorkspace.memberCount, activeWorkspace.quorumMode)}
           onClose={() => setProposalModalState({ open: false, element: null })}

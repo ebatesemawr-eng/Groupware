@@ -170,6 +170,8 @@
         "lastModifiedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "lastModifiedByName": { "type": "string", "minLength": 1, "maxLength": 80 },
         "lastProposalId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "taskId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "taskTitle": { "type": "string", "minLength": 1, "maxLength": 140 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
@@ -211,6 +213,8 @@
         "memberCountSnapshot": { "type": "number" },
         "attachmentCount": { "type": "number" },
         "isFinalSubmission": { "type": "boolean" },
+        "taskId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "taskTitle": { "type": "string", "minLength": 1, "maxLength": 140 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" },
         "resolvedAt": { "type": "string", "format": "date-time" }
