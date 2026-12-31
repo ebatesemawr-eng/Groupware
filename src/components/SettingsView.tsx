@@ -454,7 +454,7 @@ export function SettingsView({
                   setInstructorSaved(false);
                 }}
                 maxLength={300}
-                placeholder="e.g. Software Engineering, Database Systems"
+                placeholder="Enter the courses or topics you teach"
                 className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
               />
             </div>

@@ -164,14 +164,14 @@ export function AvatarPicker({
       {showUrlInput && (
         <div>
           <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
-            Custom Image URL <span className="font-normal">(https://...)</span>
+            Custom Image URL
           </label>
           <input
             type="url"
             value={value.startsWith('/avatars/') ? '' : value}
             onChange={(e) => onChange(e.target.value)}
             maxLength={500}
-            placeholder="https://images.unsplash.com/photo-..."
+            placeholder="Paste an image link"
             className={`w-full px-3 py-2 text-base sm:text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none ${
               accent === 'sky' ? 'focus:border-sky-500' : 'focus:border-emerald-500'
             }`}
