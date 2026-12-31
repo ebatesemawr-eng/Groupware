@@ -223,6 +223,12 @@ function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
+export function getWorkSplitLabel(gini: number): 'Balanced' | 'Moderate' | 'Uneven' {
+  if (gini <= 0.2) return 'Balanced';
+  if (gini <= 0.4) return 'Moderate';
+  return 'Uneven';
+}
+
 function computeGini(values: number[]): number {
   const n = values.length;
   if (n <= 1) return 0;
