@@ -13,6 +13,10 @@ import {
 import { collection, doc, limit, onSnapshot } from 'firebase/firestore';
 import { useEffect, useState } from 'react';
 import { db } from '../../lib/firebase.ts';
+import {
+  DEFAULT_GRADING_ENGINE,
+  formatEngineWeightLine,
+} from '../../lib/gradingEngineService.ts';
 import { formatDeadlineCountdown } from '../../lib/notificationService.ts';
 import {
   formatDeadlineDisplay,
@@ -22,6 +26,7 @@ import type {
   ClassRecord,
   ClassTask,
   ClassTeam,
+  GradingEngine,
   TaskAssignment,
   TaskAttachmentMeta,
 } from '../../lib/types.ts';
@@ -33,6 +38,8 @@ interface ClassTasksSectionProps {
   myTeamId: string;
   isClassInstructor: boolean;
   unassignedCount: number;
+  gradingEngines?: GradingEngine[];
+  onChangeGradingEngine?: (task: ClassTask, engineId: string) => Promise<void>;
   onAddTask: () => void;
   onOpenTaskDetail: (task: ClassTask, tab: 'overview' | 'questions' | 'assignments') => void;
   onEditTask: (task: ClassTask) => void;
@@ -57,6 +64,8 @@ export function ClassTasksSection({
   myTeamId,
   isClassInstructor,
   unassignedCount,
+  gradingEngines = [],
+  onChangeGradingEngine,
   onAddTask,
   onOpenTaskDetail,
   onEditTask,
@@ -69,6 +78,7 @@ export function ClassTasksSection({
   // Student-only: their single private assignment doc per taskId (never reads other teams' docs!)
   const [myAssignmentsByTaskId, setMyAssignmentsByTaskId] = useState<Record<string, TaskAssignment | null>>({});
   const [confirmDeleteTaskId, setConfirmDeleteTaskId] = useState<string | null>(null);
+  const [savingEngineTaskId, setSavingEngineTaskId] = useState<string | null>(null);
 
   const perGroupTaskIdsKey = tasks
     .filter((t) => t.questionMode === 'per_group')
@@ -225,6 +235,12 @@ export function ClassTasksSection({
                       {assignedCount} / {teams.length} groups assigned
                     </span>
                   )}
+                  <span className="text-slate-500 dark:text-slate-400">
+                    Engine:{' '}
+                    <span className="text-slate-700 dark:text-slate-200 font-medium">
+                      {t.gradingEngineName || t.gradingEngineSnapshot?.name || 'Default'}
+                    </span>
+                  </span>
                 </div>
 
                 {t.description && (
@@ -236,6 +252,39 @@ export function ClassTasksSection({
 
               {isClassInstructor && (
                 <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  {onChangeGradingEngine && (
+                    <select
+                      aria-label={`Grading engine for ${t.title}`}
+                      value={t.gradingEngineId || 'default'}
+                      disabled={savingEngineTaskId === t.id}
+                      onChange={async (e) => {
+                        const nextId = e.target.value;
+                        setSavingEngineTaskId(t.id);
+                        try {
+                          await onChangeGradingEngine(t, nextId);
+                        } finally {
+                          setSavingEngineTaskId(null);
+                        }
+                      }}
+                      className="px-2 py-1.5 text-[11px] font-medium rounded-md border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-700 dark:text-slate-200 focus:outline-none focus:border-sky-500 disabled:opacity-50 cursor-pointer max-w-[175px]"
+                    >
+                      <option value="default">
+                        Default ({formatEngineWeightLine(DEFAULT_GRADING_ENGINE)})
+                      </option>
+                      {gradingEngines.map((eng) => (
+                        <option key={eng.id} value={eng.id}>
+                          {eng.name} ({formatEngineWeightLine(eng)})
+                        </option>
+                      ))}
+                      {t.gradingEngineId &&
+                        t.gradingEngineId !== 'default' &&
+                        !gradingEngines.some((eng) => eng.id === t.gradingEngineId) && (
+                          <option value={t.gradingEngineId}>
+                            {t.gradingEngineName || 'Saved Engine'}
+                          </option>
+                        )}
+                    </select>
+                  )}
                   {isPerGroup && (
                     <button
                       type="button"

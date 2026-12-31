@@ -336,12 +336,66 @@ service cloud.firestore {
         (!('attachment' in p) || p.attachment == null || isValidTaskAttachment(p.attachment));
     }
 
+    function isValidGradingEngineSnapshot(snap) {
+      return snap is map &&
+        snap.keys().hasAll([
+          'id', 'name', 'maxMarks',
+          'weightProposals', 'weightCommits', 'weightReviews', 'weightConsistency',
+          'equityCurve', 'quorumMode', 'freeRiderThreshold'
+        ]) &&
+        snap.keys().hasOnly([
+          'id', 'name', 'maxMarks',
+          'weightProposals', 'weightCommits', 'weightReviews', 'weightConsistency',
+          'equityCurve', 'quorumMode', 'freeRiderThreshold'
+        ]) &&
+        isValidId(snap.id) &&
+        snap.name is string && snap.name.size() >= 1 && snap.name.size() <= 80 &&
+        snap.maxMarks is number && snap.maxMarks >= 1 && snap.maxMarks <= 1000 &&
+        snap.weightProposals is number && snap.weightProposals >= 0 && snap.weightProposals <= 100 &&
+        snap.weightCommits is number && snap.weightCommits >= 0 && snap.weightCommits <= 100 &&
+        snap.weightReviews is number && snap.weightReviews >= 0 && snap.weightReviews <= 100 &&
+        snap.weightConsistency is number && snap.weightConsistency >= 0 && snap.weightConsistency <= 100 &&
+        (snap.weightProposals + snap.weightCommits + snap.weightReviews + snap.weightConsistency) == 100 &&
+        snap.equityCurve in ['linear', 'dampened', 'tiered'] &&
+        snap.quorumMode in ['strict_majority', 'two_thirds', 'unanimous'] &&
+        snap.freeRiderThreshold is number && snap.freeRiderThreshold >= 5 && snap.freeRiderThreshold <= 35;
+    }
+
+    function isValidGradingEngine(data, engineId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'name', 'maxMarks',
+          'weightProposals', 'weightCommits', 'weightReviews', 'weightConsistency',
+          'equityCurve', 'quorumMode', 'freeRiderThreshold', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'name', 'description', 'maxMarks',
+          'weightProposals', 'weightCommits', 'weightReviews', 'weightConsistency',
+          'equityCurve', 'quorumMode', 'freeRiderThreshold', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == engineId && isValidId(data.id) &&
+        isValidId(data.ownerId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        (!('description' in data) || (data.description is string && data.description.size() <= 300)) &&
+        data.maxMarks is number && data.maxMarks >= 1 && data.maxMarks <= 1000 &&
+        data.weightProposals is number && data.weightProposals >= 0 && data.weightProposals <= 100 &&
+        data.weightCommits is number && data.weightCommits >= 0 && data.weightCommits <= 100 &&
+        data.weightReviews is number && data.weightReviews >= 0 && data.weightReviews <= 100 &&
+        data.weightConsistency is number && data.weightConsistency >= 0 && data.weightConsistency <= 100 &&
+        (data.weightProposals + data.weightCommits + data.weightReviews + data.weightConsistency) == 100 &&
+        data.equityCurve in ['linear', 'dampened', 'tiered'] &&
+        data.quorumMode in ['strict_majority', 'two_thirds', 'unanimous'] &&
+        data.freeRiderThreshold is number && data.freeRiderThreshold >= 5 && data.freeRiderThreshold <= 35 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     function isValidClassTask(data, classId, taskId) {
       return data.keys().hasAll(['id', 'classId', 'title', 'description', 'maxMarks', 'dueDate', 'createdBy', 'createdAt']) &&
         data.keys().hasOnly([
           'id', 'classId', 'title', 'description', 'maxMarks', 'dueDate',
           'groupLayout', 'minGroupSize', 'maxGroupSize', 'allowStudentCreateGroup',
           'questionMode', 'sharedQuestion',
+          'gradingEngineId', 'gradingEngineName', 'gradingEngineSnapshot',
           'createdBy', 'createdAt', 'updatedAt'
         ]) &&
         data.id == taskId && isValidId(data.id) &&
@@ -357,6 +411,9 @@ service cloud.firestore {
         (!('allowStudentCreateGroup' in data) || data.allowStudentCreateGroup is bool) &&
         (!('questionMode' in data) || data.questionMode in ['shared', 'per_group']) &&
         (!('sharedQuestion' in data) || data.sharedQuestion == null || isValidTaskQuestionPayload(data.sharedQuestion)) &&
+        (!('gradingEngineId' in data) || data.gradingEngineId == null || (data.gradingEngineId is string && data.gradingEngineId.size() <= 128 && isValidId(data.gradingEngineId))) &&
+        (!('gradingEngineName' in data) || data.gradingEngineName == null || (data.gradingEngineName is string && data.gradingEngineName.size() <= 80)) &&
+        (!('gradingEngineSnapshot' in data) || data.gradingEngineSnapshot == null || isValidGradingEngineSnapshot(data.gradingEngineSnapshot)) &&
         (!('updatedAt' in data) || data.updatedAt is timestamp) &&
         isValidId(data.createdBy) &&
         data.createdAt is timestamp;
@@ -977,6 +1034,36 @@ service cloud.firestore {
           incoming().createdAt == existing().createdAt &&
           incoming().diff(existing()).affectedKeys().hasOnly(['read']);
         allow delete: if isOwner(userId) || isAdmin();
+      }
+
+      match /gradingEngines/{engineId} {
+        allow get: if isValidId(userId) && isValidId(engineId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(engineId) &&
+          isOwner(userId) &&
+          isValidGradingEngine(incoming(), engineId) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(engineId) &&
+          isValidGradingEngine(incoming(), engineId) &&
+          (isAdmin() || (
+            isOwner(userId) &&
+            incoming().id == existing().id &&
+            incoming().ownerId == existing().ownerId &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'description', 'maxMarks',
+              'weightProposals', 'weightCommits', 'weightReviews', 'weightConsistency',
+              'equityCurve', 'quorumMode', 'freeRiderThreshold', 'updatedAt'
+            ])
+          ));
+        allow delete: if isVerified() && isValidId(userId) && isValidId(engineId) && (isOwner(userId) || isAdmin());
       }
     }
 

@@ -379,6 +379,27 @@ export interface TaskQuestionPayload {
   attachment?: TaskAttachmentMeta | null;
 }
 
+export interface GradingEngineSnapshot {
+  id: string;
+  name: string;
+  maxMarks: number;
+  weightProposals: number;
+  weightCommits: number;
+  weightReviews: number;
+  weightConsistency: number;
+  equityCurve: EquityCurve;
+  quorumMode: QuorumMode;
+  freeRiderThreshold: number;
+}
+
+export interface GradingEngine extends GradingEngineSnapshot {
+  ownerId: string;
+  description?: string;
+  isDefault?: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
 export interface ClassTask {
   id: string;
   classId: string;
@@ -392,6 +413,9 @@ export interface ClassTask {
   allowStudentCreateGroup?: boolean;
   questionMode?: TaskQuestionMode;
   sharedQuestion?: TaskQuestionPayload | null;
+  gradingEngineId?: string | null;
+  gradingEngineName?: string | null;
+  gradingEngineSnapshot?: GradingEngineSnapshot | null;
   createdBy: string;
   createdAt?: unknown;
   updatedAt?: unknown;

@@ -18,6 +18,7 @@ import type {
   ClassEnrollment,
   ClassTeam,
   ClassTeamMember,
+  GradingEngineSnapshot,
   TaskAttachmentChunk,
   TaskAttachmentMeta,
   TaskGroupLayout,
@@ -295,6 +296,9 @@ export async function updateClassTask(input: {
   sharedQuestionBody?: string;
   sharedAttachmentFile?: PendingTaskFile | null;
   removeSharedAttachment?: boolean;
+  gradingEngineId?: string | null;
+  gradingEngineName?: string | null;
+  gradingEngineSnapshot?: GradingEngineSnapshot | null;
 }): Promise<void> {
   const cleanTitle = cleanStr(input.title, 140);
   const cleanDue = cleanStr(input.dueDate, 40);
@@ -346,6 +350,15 @@ export async function updateClassTask(input: {
   }
   if (input.allowStudentCreateGroup !== undefined) {
     payload.allowStudentCreateGroup = input.allowStudentCreateGroup;
+  }
+  if (input.gradingEngineId !== undefined) {
+    payload.gradingEngineId = input.gradingEngineId;
+  }
+  if (input.gradingEngineName !== undefined) {
+    payload.gradingEngineName = input.gradingEngineName ? cleanStr(input.gradingEngineName, 80) : null;
+  }
+  if (input.gradingEngineSnapshot !== undefined) {
+    payload.gradingEngineSnapshot = input.gradingEngineSnapshot;
   }
 
   try {

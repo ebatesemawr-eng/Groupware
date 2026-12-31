@@ -3,16 +3,22 @@ import { useEffect, useState } from 'react';
 import { calculateAssessment } from '../lib/assessmentMath.ts';
 import { getSubjectLabel } from '../lib/categories.ts';
 import { fetchWorkspaceEvaluations, saveEvaluationPanel } from '../lib/groupwareService.ts';
+import {
+  DEFAULT_GRADING_ENGINE,
+  formatEngineWeightLine,
+} from '../lib/gradingEngineService.ts';
 import type {
   AssessmentMemberInput,
   AssessmentReport,
   EquityCurve,
   EvaluationPanel,
+  GradingEngine,
   QuorumMode,
   RubricWeights,
   Workspace,
 } from '../lib/types.ts';
 import { Avatar } from './Avatar.tsx';
+import { GradingEnginesPanel } from './GradingEnginesPanel.tsx';
 
 interface AssessmentViewProps {
   workspace: Workspace;
@@ -20,6 +26,8 @@ interface AssessmentViewProps {
   currentUserName: string;
   memberInputs: AssessmentMemberInput[];
   isInstructor: boolean;
+  gradingEngines?: GradingEngine[];
+  onToast?: (msg: string) => void;
   onSaveRubric: (payload: {
     maxMarks: number;
     weights: RubricWeights;
@@ -37,9 +45,13 @@ export function AssessmentView({
   currentUserName,
   memberInputs,
   isInstructor,
+  gradingEngines = [],
+  onToast,
   onSaveRubric,
   onSaveFinalMarks,
 }: AssessmentViewProps) {
+  const [sectionTab, setSectionTab] = useState<'team' | 'engines'>('team');
+  const [selectedPresetId, setSelectedPresetId] = useState<string>('');
   const [maxMarks, setMaxMarks] = useState(workspace.maxMarks);
   const [weights, setWeights] = useState<RubricWeights>({
     proposals: workspace.weightProposals,
@@ -221,7 +233,25 @@ export function AssessmentView({
     setEquityCurve(workspace.equityCurve);
     setQuorumMode(workspace.quorumMode);
     setFreeRiderThreshold(15);
+    setSelectedPresetId('');
     setStatusMessage(null);
+  };
+
+  const handleLoadEnginePreset = (engine: GradingEngine) => {
+    setMaxMarks(engine.maxMarks);
+    setWeights({
+      proposals: engine.weightProposals,
+      commits: engine.weightCommits,
+      reviews: engine.weightReviews,
+      consistency: engine.weightConsistency,
+    });
+    setEquityCurve(engine.equityCurve);
+    setQuorumMode(engine.quorumMode);
+    setFreeRiderThreshold(engine.freeRiderThreshold);
+    setSelectedPresetId(engine.id);
+    setStatusMessage(`Loaded "${engine.name}". Click Save Rubric to apply it to this team.`);
+    setSectionTab('team');
+    onToast?.(`Loaded grading engine "${engine.name}" into scoring formula.`);
   };
 
   const handleSave = async () => {
@@ -447,12 +477,12 @@ export function AssessmentView({
             <Download className="w-3.5 h-3.5" />
             {exporting ? 'Exporting...' : 'Export CSV'}
           </button>
-          {isInstructor && (
+          {isInstructor && sectionTab === 'team' && (
             <button
               type="button"
               onClick={handleSave}
               disabled={saving}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap"
             >
               <Save className="w-3.5 h-3.5" />
               {saving ? 'Saving...' : 'Save Rubric'}
@@ -460,6 +490,46 @@ export function AssessmentView({
           )}
         </div>
       </div>
+
+      {/* Instructor Segmented View Switch */}
+      {isInstructor && (
+        <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-[#0a0a0b] w-fit">
+          <button
+            type="button"
+            onClick={() => setSectionTab('team')}
+            className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+              sectionTab === 'team'
+                ? 'bg-white dark:bg-[#1c1c1f] text-slate-900 dark:text-white shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            Team Grading
+          </button>
+          <button
+            type="button"
+            onClick={() => setSectionTab('engines')}
+            className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+              sectionTab === 'engines'
+                ? 'bg-white dark:bg-[#1c1c1f] text-slate-900 dark:text-white shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            Grading Engines ({gradingEngines.length + 1})
+          </button>
+        </div>
+      )}
+
+      {isInstructor && sectionTab === 'engines' ? (
+        <GradingEnginesPanel
+          ownerUid={currentUid}
+          engines={gradingEngines}
+          activeWorkspaceTitle={workspace.title}
+          onApplyEngine={handleLoadEnginePreset}
+          onToast={onToast}
+          compactHeader
+        />
+      ) : (
+        <>
 
       {/* Student Personal Grade Card */}
       {!isInstructor && (() => {
@@ -528,6 +598,46 @@ export function AssessmentView({
               </button>
             )}
           </div>
+
+          {isInstructor && (
+            <div>
+              <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
+                Load Grading Engine
+              </label>
+              <div className="flex items-center gap-2">
+                <select
+                  value={selectedPresetId}
+                  onChange={(e) => {
+                    const id = e.target.value;
+                    if (!id) return;
+                    const found =
+                      id === 'default'
+                        ? DEFAULT_GRADING_ENGINE
+                        : gradingEngines.find((eng) => eng.id === id);
+                    if (found) handleLoadEnginePreset(found);
+                  }}
+                  className="flex-1 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
+                >
+                  <option value="">Choose preset to load...</option>
+                  <option value="default">
+                    Default ({formatEngineWeightLine(DEFAULT_GRADING_ENGINE)})
+                  </option>
+                  {gradingEngines.map((eng) => (
+                    <option key={eng.id} value={eng.id}>
+                      {eng.name} ({formatEngineWeightLine(eng)})
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => setSectionTab('engines')}
+                  className="px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#2a2a2d] text-slate-700 dark:text-slate-200 hover:border-sky-500/50 transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  Manage
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-4">
             <div>
@@ -637,15 +747,42 @@ export function AssessmentView({
               </span>
             </div>
 
+            <div
+              className="w-full h-2 rounded-full overflow-hidden flex bg-slate-100 dark:bg-[#1c1c1f]"
+              role="img"
+              aria-label={`Weights: ${weights.proposals}% submissions, ${weights.commits}% approved, ${weights.reviews}% reviews, ${weights.consistency}% quality`}
+            >
+              {([
+                { key: 'proposals', cls: 'bg-sky-500' },
+                { key: 'commits', cls: 'bg-emerald-500' },
+                { key: 'reviews', cls: 'bg-indigo-400' },
+                { key: 'consistency', cls: 'bg-amber-400' },
+              ] as const).map((seg) => {
+                const val = Math.max(0, weights[seg.key]);
+                const pct = weightSum > 0 ? (val / weightSum) * 100 : 25;
+                if (pct <= 0) return null;
+                return (
+                  <div
+                    key={seg.key}
+                    className={`${seg.cls} transition-all duration-200`}
+                    style={{ width: `${pct}%` }}
+                  />
+                );
+              })}
+            </div>
+
             {([
-              { key: 'proposals', label: 'Submissions Created', hint: 'Reward initiative & authorship' },
-              { key: 'commits', label: 'Approved Impact', hint: 'Approved deliverables weighted by complexity' },
-              { key: 'reviews', label: 'Peer Reviews Cast', hint: 'Reward active governance voting' },
-              { key: 'consistency', label: 'Approval Quality', hint: 'Ratio of approved vs. rejected work' },
+              { key: 'proposals', label: 'Submissions Created', hint: 'Reward initiative & authorship', dot: 'bg-sky-500' },
+              { key: 'commits', label: 'Approved Impact', hint: 'Approved deliverables weighted by complexity', dot: 'bg-emerald-500' },
+              { key: 'reviews', label: 'Peer Reviews Cast', hint: 'Reward active governance voting', dot: 'bg-indigo-400' },
+              { key: 'consistency', label: 'Approval Quality', hint: 'Ratio of approved vs. rejected work', dot: 'bg-amber-400' },
             ] as const).map((slider) => (
               <div key={slider.key}>
                 <div className="flex items-center justify-between text-xs mb-1.5">
-                  <span className="text-slate-800 dark:text-slate-200 font-medium">{slider.label}</span>
+                  <span className="inline-flex items-center gap-2 text-slate-800 dark:text-slate-200 font-medium">
+                    <span className={`w-2 h-2 rounded-full ${slider.dot}`} />
+                    {slider.label}
+                  </span>
                   <span className={`font-mono tabular-nums ${isInstructor ? 'text-sky-600 dark:text-sky-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
                     {weights[slider.key]}%
                   </span>
@@ -1078,6 +1215,8 @@ export function AssessmentView({
             </p>
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );

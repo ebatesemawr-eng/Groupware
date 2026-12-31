@@ -50,12 +50,18 @@ import {
   saveSharedQuestionAttachment,
   updateClassTask,
 } from '../lib/taskQuestionService.ts';
+import {
+  DEFAULT_GRADING_ENGINE,
+  toGradingEngineSnapshot,
+  updateClassTaskGradingEngine,
+} from '../lib/gradingEngineService.ts';
 import type {
   ClassEnrollment,
   ClassJoinRequest,
   ClassRecord,
   ClassTask,
   ClassTeam,
+  GradingEngine,
   RemainderMode,
   UserClassJoinRequest,
   UserWorkspaceJoinRequest,
@@ -76,6 +82,7 @@ interface ClassesViewProps {
   classes: ClassRecord[];
   selectedClassId: string | null;
   initialDetailTab?: 'teams' | 'students' | 'tasks';
+  gradingEngines?: GradingEngine[];
   pendingRequestsByClassId?: Record<string, ClassJoinRequest[]>;
   studentJoinRequests?: UserClassJoinRequest[];
   studentWorkspaceJoinRequests?: UserWorkspaceJoinRequest[];
@@ -179,6 +186,7 @@ export function ClassesView({
   classes,
   selectedClassId,
   initialDetailTab,
+  gradingEngines = [],
   pendingRequestsByClassId = {},
   studentJoinRequests = [],
   studentWorkspaceJoinRequests = [],
@@ -745,9 +753,42 @@ export function ClassesView({
     }
   };
 
+  const resolveTaskEngine = (engineId: string): GradingEngine => {
+    if (!engineId || engineId === 'default') return DEFAULT_GRADING_ENGINE;
+    return gradingEngines.find((eng) => eng.id === engineId) || DEFAULT_GRADING_ENGINE;
+  };
+
+  const handleChangeTaskGradingEngine = async (task: ClassTask, engineId: string) => {
+    if (!activeClass) return;
+    const engine = resolveTaskEngine(engineId);
+    const snapshot = toGradingEngineSnapshot(engine);
+    try {
+      await updateClassTaskGradingEngine({
+        classId: activeClass.id,
+        taskId: task.id,
+        engine,
+      });
+      setActiveTaskDetail((prev) =>
+        prev && prev.id === task.id
+          ? {
+              ...prev,
+              gradingEngineId: snapshot.id,
+              gradingEngineName: snapshot.name,
+              gradingEngineSnapshot: snapshot,
+            }
+          : prev,
+      );
+      onToast(`Updated grading engine for "${task.title}" to ${snapshot.name}.`);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Unable to update grading engine.');
+    }
+  };
+
   const handleSubmitTaskForm = async (values: TaskFormSubmitValues) => {
     if (!activeClass) return;
     setBusy(true);
+    const chosenEngine = resolveTaskEngine(values.gradingEngineId);
+    const engineSnapshot = toGradingEngineSnapshot(chosenEngine);
     try {
       if (editingTask) {
         await updateClassTask({
@@ -772,6 +813,9 @@ export function ClassesView({
           sharedQuestionBody: values.sharedQuestionBody,
           sharedAttachmentFile: values.sharedAttachmentFile,
           removeSharedAttachment: values.removeSharedAttachment,
+          gradingEngineId: engineSnapshot.id,
+          gradingEngineName: engineSnapshot.name,
+          gradingEngineSnapshot: engineSnapshot,
         });
         // Sync activeTaskDetail if open for the same task
         setActiveTaskDetail((prev) =>
@@ -787,6 +831,9 @@ export function ClassesView({
                 maxGroupSize: values.maxGroupSize,
                 allowStudentCreateGroup: values.allowStudentCreateGroup,
                 questionMode: values.questionMode,
+                gradingEngineId: engineSnapshot.id,
+                gradingEngineName: engineSnapshot.name,
+                gradingEngineSnapshot: engineSnapshot,
               }
             : prev,
         );
@@ -820,6 +867,9 @@ export function ClassesView({
           allowStudentCreateGroup: values.allowStudentCreateGroup,
           questionMode: values.questionMode,
           sharedQuestion: initialShared,
+          gradingEngineId: engineSnapshot.id,
+          gradingEngineName: engineSnapshot.name,
+          gradingEngineSnapshot: engineSnapshot,
         });
 
         if (values.questionMode === 'shared' && values.sharedAttachmentFile) {
@@ -1538,6 +1588,8 @@ export function ClassesView({
             myTeamId={myEnrollment?.teamId || ''}
             isClassInstructor={isClassInstructor}
             unassignedCount={unassignedStudents.length}
+            gradingEngines={gradingEngines}
+            onChangeGradingEngine={isClassInstructor ? handleChangeTaskGradingEngine : undefined}
             onAddTask={() => {
               setEditingTask(null);
               setShowCreateTask(true);
@@ -1942,6 +1994,7 @@ export function ClassesView({
           activeClass={activeClass}
           teamsCount={teams.length}
           unassignedCount={unassignedStudents.length}
+          gradingEngines={gradingEngines}
           initialTask={editingTask}
           busy={busy}
           onClose={() => {
@@ -1959,6 +2012,8 @@ export function ClassesView({
           teams={teams}
           instructorUid={currentUid}
           instructorName={displayName}
+          gradingEngines={gradingEngines}
+          onChangeGradingEngine={isClassInstructor ? handleChangeTaskGradingEngine : undefined}
           initialTab={activeTaskDetailTab}
           onClose={() => setActiveTaskDetail(null)}
           onEditTask={(task) => {

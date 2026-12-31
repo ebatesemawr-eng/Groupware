@@ -519,10 +519,39 @@
         "minGroupSize": { "type": "number" },
         "maxGroupSize": { "type": "number" },
         "allowStudentCreateGroup": { "type": "boolean" },
+        "gradingEngineId": { "type": "string", "maxLength": 128 },
+        "gradingEngineName": { "type": "string", "maxLength": 80 },
+        "gradingEngineSnapshot": { "type": "object" },
         "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "classId", "title", "description", "maxMarks", "dueDate", "createdBy", "createdAt"]
+    },
+    "GradingEngine": {
+      "title": "GradingEngine",
+      "description": "Instructor-defined reusable grading formula with custom weights, equity curve, quorum mode, and free-rider threshold.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 300 },
+        "maxMarks": { "type": "number" },
+        "weightProposals": { "type": "number" },
+        "weightCommits": { "type": "number" },
+        "weightReviews": { "type": "number" },
+        "weightConsistency": { "type": "number" },
+        "equityCurve": { "type": "string", "enum": ["linear", "dampened", "tiered"] },
+        "quorumMode": { "type": "string", "enum": ["strict_majority", "two_thirds", "unanimous"] },
+        "freeRiderThreshold": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "ownerId", "name", "maxMarks",
+        "weightProposals", "weightCommits", "weightReviews", "weightConsistency",
+        "equityCurve", "quorumMode", "freeRiderThreshold", "createdAt", "updatedAt"
+      ]
     },
     "ClassJoinRequest": {
       "title": "ClassJoinRequest",
@@ -640,6 +669,10 @@
     "/users/{userId}/notifications/{notificationId}": {
       "schema": { "$ref": "#/entities/UserNotification" },
       "description": "Per-user role-scoped notifications."
+    },
+    "/users/{userId}/gradingEngines/{engineId}": {
+      "schema": { "$ref": "#/entities/GradingEngine" },
+      "description": "Instructor-owned reusable grading engine presets."
     },
     "/inviteCodes/{code}": {
       "schema": { "$ref": "#/entities/InviteCode" },

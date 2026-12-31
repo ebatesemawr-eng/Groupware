@@ -37,10 +37,17 @@ import {
   updateTaskQuestion,
   type PendingTaskFile,
 } from '../../lib/taskQuestionService.ts';
+import {
+  DEFAULT_GRADING_ENGINE,
+  formatEngineWeightLine,
+  formatEquityCurveLabel,
+  formatQuorumModeLabel,
+} from '../../lib/gradingEngineService.ts';
 import type {
   ClassRecord,
   ClassTask,
   ClassTeam,
+  GradingEngine,
   TaskAssignment,
   TaskAttachmentMeta,
   TaskQuestion,
@@ -52,6 +59,8 @@ interface TaskDetailModalProps {
   teams: ClassTeam[];
   instructorUid: string;
   instructorName: string;
+  gradingEngines?: GradingEngine[];
+  onChangeGradingEngine?: (task: ClassTask, engineId: string) => Promise<void>;
   initialTab?: 'overview' | 'questions' | 'assignments';
   onClose: () => void;
   onEditTask: (task: ClassTask) => void;
@@ -74,6 +83,8 @@ export function TaskDetailModal({
   teams,
   instructorUid,
   instructorName,
+  gradingEngines = [],
+  onChangeGradingEngine,
   initialTab = 'overview',
   onClose,
   onEditTask,
@@ -441,6 +452,61 @@ export function TaskDetailModal({
                   </p>
                 )}
               </div>
+
+              {(() => {
+                const engineId = task.gradingEngineId || 'default';
+                const liveEngine =
+                  engineId === 'default'
+                    ? DEFAULT_GRADING_ENGINE
+                    : gradingEngines.find((eng) => eng.id === engineId) ||
+                      task.gradingEngineSnapshot ||
+                      DEFAULT_GRADING_ENGINE;
+                return (
+                  <div className="rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-1 min-w-0">
+                      <p className="text-xs font-semibold text-slate-900 dark:text-white">
+                        Grading Engine: {task.gradingEngineName || liveEngine.name}
+                      </p>
+                      <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                        {formatEngineWeightLine(liveEngine)} · {formatEquityCurveLabel(liveEngine.equityCurve)} · {formatQuorumModeLabel(liveEngine.quorumMode)} · Flag &lt; {liveEngine.freeRiderThreshold}%
+                      </p>
+                    </div>
+                    {onChangeGradingEngine && (
+                      <select
+                        aria-label="Change task grading engine"
+                        disabled={busy}
+                        value={engineId}
+                        onChange={async (e) => {
+                          const nextId = e.target.value;
+                          setBusy(true);
+                          try {
+                            await onChangeGradingEngine(task, nextId);
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                        className="w-full sm:w-56 px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500 disabled:opacity-50"
+                      >
+                        <option value="default">
+                          Default ({formatEngineWeightLine(DEFAULT_GRADING_ENGINE)})
+                        </option>
+                        {gradingEngines.map((eng) => (
+                          <option key={eng.id} value={eng.id}>
+                            {eng.name} ({formatEngineWeightLine(eng)})
+                          </option>
+                        ))}
+                        {task.gradingEngineId &&
+                          task.gradingEngineId !== 'default' &&
+                          !gradingEngines.some((eng) => eng.id === task.gradingEngineId) && (
+                            <option value={task.gradingEngineId}>
+                              {task.gradingEngineName || 'Saved Engine'}
+                            </option>
+                          )}
+                      </select>
+                    )}
+                  </div>
+                );
+              })()}
 
               {!isPerGroup && (
                 <div className="rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-4 space-y-2">

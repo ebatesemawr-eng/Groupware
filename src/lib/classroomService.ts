@@ -27,6 +27,7 @@ import type {
   ClassTask,
   ClassTeam,
   CodeResolutionResult,
+  GradingEngineSnapshot,
   RemainderMode,
   TaskGroupLayout,
   TaskQuestionMode,
@@ -1148,6 +1149,9 @@ export async function createClassTask(input: {
   allowStudentCreateGroup?: boolean;
   questionMode?: TaskQuestionMode;
   sharedQuestion?: TaskQuestionPayload | null;
+  gradingEngineId?: string | null;
+  gradingEngineName?: string | null;
+  gradingEngineSnapshot?: GradingEngineSnapshot | null;
 }): Promise<ClassTask> {
   const taskId = generateSafeId('tsk');
   const cleanTitle = cleanStr(input.title, 140);
@@ -1185,6 +1189,15 @@ export async function createClassTask(input: {
   }
   if (input.allowStudentCreateGroup !== undefined) {
     data.allowStudentCreateGroup = input.allowStudentCreateGroup;
+  }
+  if (input.gradingEngineId !== undefined) {
+    data.gradingEngineId = input.gradingEngineId;
+  }
+  if (input.gradingEngineName !== undefined) {
+    data.gradingEngineName = input.gradingEngineName ? cleanStr(input.gradingEngineName, 80) : null;
+  }
+  if (input.gradingEngineSnapshot !== undefined) {
+    data.gradingEngineSnapshot = input.gradingEngineSnapshot;
   }
   try {
     await setDoc(doc(db, 'classes', input.classId, 'tasks', taskId), data);

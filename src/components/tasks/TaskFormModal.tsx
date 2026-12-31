@@ -4,9 +4,16 @@ import {
   readFileAsDataUrl,
   type PendingTaskFile,
 } from '../../lib/taskQuestionService.ts';
+import {
+  DEFAULT_GRADING_ENGINE,
+  formatEngineWeightLine,
+  formatEquityCurveLabel,
+  formatQuorumModeLabel,
+} from '../../lib/gradingEngineService.ts';
 import type {
   ClassRecord,
   ClassTask,
+  GradingEngine,
   TaskGroupLayout,
   TaskQuestionMode,
 } from '../../lib/types.ts';
@@ -26,6 +33,7 @@ export interface TaskFormSubmitValues {
   sharedQuestionBody: string;
   sharedAttachmentFile: PendingTaskFile | null;
   removeSharedAttachment: boolean;
+  gradingEngineId: string;
   openGroupBuilderAfter: boolean;
   openQuestionsAfter: boolean;
 }
@@ -36,6 +44,7 @@ interface TaskFormModalProps {
   activeClass: ClassRecord;
   teamsCount: number;
   unassignedCount: number;
+  gradingEngines?: GradingEngine[];
   initialTask?: ClassTask | null;
   busy: boolean;
   onClose: () => void;
@@ -49,6 +58,7 @@ export function TaskFormModal({
   activeClass,
   teamsCount,
   unassignedCount,
+  gradingEngines = [],
   initialTask,
   busy,
   onClose,
@@ -59,6 +69,7 @@ export function TaskFormModal({
   const [description, setDescription] = useState('');
   const [maxMarks, setMaxMarks] = useState(50);
   const [dueDate, setDueDate] = useState('');
+  const [gradingEngineId, setGradingEngineId] = useState<string>('default');
   const [groupLayout, setGroupLayout] = useState<TaskGroupLayout>('custom_layout');
   const [minGroupSize, setMinGroupSize] = useState('2');
   const [maxGroupSize, setMaxGroupSize] = useState('5');
@@ -83,6 +94,7 @@ export function TaskFormModal({
       setDescription(initialTask.description || '');
       setMaxMarks(initialTask.maxMarks || 50);
       setDueDate(initialTask.dueDate || '');
+      setGradingEngineId(initialTask.gradingEngineId || 'default');
       setGroupLayout(initialTask.groupLayout || (teamsCount > 0 ? 'first_layout' : 'custom_layout'));
       setMinGroupSize(String(initialTask.minGroupSize ?? activeClass.targetGroupSize ?? 2));
       setMaxGroupSize(String(initialTask.maxGroupSize ?? activeClass.maxGroupSize ?? 5));
@@ -99,6 +111,7 @@ export function TaskFormModal({
       setDescription('');
       setMaxMarks(50);
       setDueDate('');
+      setGradingEngineId('default');
       setGroupLayout(teamsCount > 0 ? 'first_layout' : 'custom_layout');
       setMinGroupSize(String(Math.max(2, activeClass.targetGroupSize || 2)));
       setMaxGroupSize(String(Math.max(2, activeClass.maxGroupSize || 5)));
@@ -176,6 +189,7 @@ export function TaskFormModal({
       sharedQuestionBody: sharedBody,
       sharedAttachmentFile: sharedFile,
       removeSharedAttachment: removeExistingFile,
+      gradingEngineId: gradingEngineId || 'default',
       openGroupBuilderAfter: !isFirstLayout && openGroupBuilderAfter && unassignedCount > 0,
       openQuestionsAfter: questionMode === 'per_group' && openQuestionsAfter,
     });
@@ -263,6 +277,46 @@ export function TaskFormModal({
               <SmartDeadlinePicker value={dueDate} onChange={setDueDate} />
             </div>
           </div>
+
+          {/* Grading Engine Selector */}
+          {(() => {
+            const selectedEngine =
+              gradingEngineId === 'default'
+                ? DEFAULT_GRADING_ENGINE
+                : gradingEngines.find((eng) => eng.id === gradingEngineId) || DEFAULT_GRADING_ENGINE;
+            return (
+              <div className="rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-slate-50/70 dark:bg-[#0a0a0b] p-4 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-semibold text-slate-900 dark:text-white">
+                    Grading Engine
+                  </label>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Optional · defaults to Default
+                  </span>
+                </div>
+                <select
+                  value={gradingEngineId}
+                  onChange={(e) => setGradingEngineId(e.target.value)}
+                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
+                >
+                  <option value="default">
+                    Default — {formatEngineWeightLine(DEFAULT_GRADING_ENGINE)} ({formatEquityCurveLabel(DEFAULT_GRADING_ENGINE.equityCurve)})
+                  </option>
+                  {gradingEngines.map((eng) => (
+                    <option key={eng.id} value={eng.id}>
+                      {eng.name} — {formatEngineWeightLine(eng)} ({formatEquityCurveLabel(eng.equityCurve)})
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                  {formatEngineWeightLine(selectedEngine)} (Submissions / Approved / Reviews / Quality) · {formatQuorumModeLabel(selectedEngine.quorumMode)} · Flag &lt; {selectedEngine.freeRiderThreshold}%
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  You can switch this grading engine anytime later from the task inside the class.
+                </p>
+              </div>
+            );
+          })()}
 
           {/* Question Mode */}
           <div className="rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-slate-50/70 dark:bg-[#0a0a0b] p-4 space-y-3">

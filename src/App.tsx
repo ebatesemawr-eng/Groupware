@@ -40,6 +40,7 @@ import { AuthScreen } from './components/AuthScreen.tsx';
 import { Avatar } from './components/Avatar.tsx';
 import { ClassesView } from './components/ClassesView.tsx';
 import { EditProfileModal } from './components/EditProfileModal.tsx';
+import { GradingEnginesPanel } from './components/GradingEnginesPanel.tsx';
 import { GroupwareLogo } from './components/GroupwareLogo.tsx';
 import { LeaderboardView } from './components/LeaderboardView.tsx';
 import { OverviewView } from './components/OverviewView.tsx';
@@ -65,6 +66,7 @@ import {
   markSingleNotificationRead,
 } from './lib/notificationService.ts';
 import { formatDeadlineDisplay } from './lib/taskQuestionService.ts';
+import { subscribeGradingEngines } from './lib/gradingEngineService.ts';
 import {
   approveWorkspaceJoinRequestsBatch,
   castVoteOnProposal,
@@ -87,6 +89,7 @@ import type {
   ClassTask,
   ElementCategory,
   EquityCurve,
+  GradingEngine,
   ProjectElement,
   Proposal,
   QuorumMode,
@@ -159,6 +162,7 @@ export default function App() {
   const [pendingRequestsByClassId, setPendingRequestsByClassId] = useState<Record<string, ClassJoinRequest[]>>({});
   const [pendingWorkspaceRequests, setPendingWorkspaceRequests] = useState<WorkspaceJoinRequest[]>([]);
   const [studentTasks, setStudentTasks] = useState<Array<ClassTask & { className: string }>>([]);
+  const [gradingEngines, setGradingEngines] = useState<GradingEngine[]>([]);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const [memberships, setMemberships] = useState<UserMembership[]>([]);
@@ -215,17 +219,18 @@ export default function App() {
     };
   }, []);
 
-  // Auto-complete Telegram linking and handle ?view=settings deep links
+  useEffect(() => {
+    if (!authReady || !user || !user.emailVerified || !isInstructorAccount) {
+      setGradingEngines([]);
+      return;
+    }
+    return subscribeGradingEngines(user.uid, setGradingEngines);
+  }, [authReady, user, isInstructorAccount]);
+
+  // Auto-complete Telegram linking when returning from the bot's /start button
   useEffect(() => {
     if (!authReady || !user || !user.emailVerified) return;
     const params = new URLSearchParams(window.location.search);
-    const requestedView = params.get('view')?.trim();
-    if (requestedView === 'settings') {
-      params.delete('view');
-      const cleanSearch = params.toString();
-      window.history.replaceState({}, '', `${window.location.pathname}${cleanSearch ? `?${cleanSearch}` : ''}${window.location.hash}`);
-      setActiveView('settings');
-    }
     const tgChatId = params.get('tg_chat_id')?.trim();
     const tgUid = params.get('tg_uid')?.trim();
     if (!tgChatId) return;
@@ -1841,6 +1846,7 @@ export default function App() {
               classes={classes}
               selectedClassId={selectedClassId}
               initialDetailTab={initialClassDetailTab}
+              gradingEngines={gradingEngines}
               pendingRequestsByClassId={pendingRequestsByClassId}
               studentJoinRequests={studentJoinRequests}
               studentWorkspaceJoinRequests={studentWorkspaceJoinRequests}
@@ -2295,6 +2301,12 @@ export default function App() {
                 </div>
               );
             })()
+          ) : activeView === 'assessment' && !activeWorkspace && activeMode === 'instructor' ? (
+            <GradingEnginesPanel
+              ownerUid={user.uid}
+              engines={gradingEngines}
+              onToast={showToast}
+            />
           ) : !activeWorkspace ? (
             (() => {
               const isTeacher = activeMode === 'instructor';
@@ -2486,6 +2498,8 @@ export default function App() {
               currentUserName={profile?.displayName || user.displayName || 'Instructor'}
               memberInputs={memberInputs}
               isInstructor={effectiveIsInstructor}
+              gradingEngines={gradingEngines}
+              onToast={showToast}
               onSaveRubric={handleSaveRubric}
               onSaveFinalMarks={handleSaveFinalMarks}
             />
