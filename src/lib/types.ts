@@ -56,6 +56,9 @@ export interface UserProfile {
   studentAdvice?: string;
   phoneNumber?: string;
   smsDeadlinesEnabled?: boolean;
+  telegramChatId?: string;
+  telegramUsername?: string;
+  telegramDeadlinesEnabled?: boolean;
   createdAt?: unknown;
   updatedAt?: unknown;
 }

@@ -1,6 +1,7 @@
 import {
   ArrowLeftRight,
   CheckCircle2,
+  ExternalLink,
   KeyRound,
   LogOut,
   Mail,
@@ -9,6 +10,7 @@ import {
   RefreshCw,
   Send,
   ShieldCheck,
+  Unlink,
   User as UserIcon,
 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -45,6 +47,16 @@ export function SettingsView({
   const [sendingTestSms, setSendingTestSms] = useState(false);
   const [testSmsFeedback, setTestSmsFeedback] = useState<string | null>(null);
 
+  const [telegramBotUsername, setTelegramBotUsername] = useState<string | null>(null);
+  const [telegramChatId, setTelegramChatId] = useState('');
+  const [telegramUsername, setTelegramUsername] = useState('');
+  const [telegramDeadlinesEnabled, setTelegramDeadlinesEnabled] = useState(false);
+  const [checkingTelegramLink, setCheckingTelegramLink] = useState(false);
+  const [savingTelegram, setSavingTelegram] = useState(false);
+  const [telegramError, setTelegramError] = useState<string | null>(null);
+  const [telegramFeedback, setTelegramFeedback] = useState<string | null>(null);
+  const [sendingTestTelegram, setSendingTestTelegram] = useState(false);
+
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileSaved, setProfileSaved] = useState(false);
@@ -66,7 +78,25 @@ export function SettingsView({
     setStudentAdvice(profile?.studentAdvice || '');
     setPhoneNumber(profile?.phoneNumber || '');
     setSmsDeadlinesEnabled(Boolean(profile?.smsDeadlinesEnabled));
+    setTelegramChatId(profile?.telegramChatId || '');
+    setTelegramUsername(profile?.telegramUsername || '');
+    setTelegramDeadlinesEnabled(Boolean(profile?.telegramDeadlinesEnabled));
   }, [profile, user]);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/telegram/status')
+      .then((res) => res.json())
+      .then((data: { botUsername?: string | null }) => {
+        if (active && data.botUsername) setTelegramBotUsername(data.botUsername);
+      })
+      .catch(() => {
+        // Non-blocking status lookup
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleSaveProfile = async (e: FormEvent) => {
     e.preventDefault();
@@ -128,6 +158,130 @@ export function SettingsView({
       setResetError(err instanceof Error ? err.message : 'Unable to send reset email.');
     } finally {
       setSendingReset(false);
+    }
+  };
+
+  const handleVerifyTelegramLink = async () => {
+    const linkCode = user?.uid || '';
+    if (!linkCode) return;
+    setTelegramError(null);
+    setTelegramFeedback(null);
+    setCheckingTelegramLink(true);
+    try {
+      const res = await fetch('/api/telegram/check-link', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ linkCode }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        provider?: string;
+        linked?: boolean;
+        chatId?: string;
+        username?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.ok) {
+        setTelegramError(data.error || 'Unable to verify Telegram connection.');
+        return;
+      }
+      if (!data.linked || !data.chatId) {
+        setTelegramError('No /start message found yet. Open the bot link, tap Start, then try again.');
+        return;
+      }
+      await updateUserProfile({
+        telegramChatId: data.chatId,
+        telegramUsername: data.username || '',
+        telegramDeadlinesEnabled: true,
+      });
+      setTelegramChatId(data.chatId);
+      setTelegramUsername(data.username || '');
+      setTelegramDeadlinesEnabled(true);
+      const msg =
+        data.provider === 'mock'
+          ? 'Telegram connected in mock mode (add TELEGRAM_BOT_TOKEN & TELEGRAM_BOT_USERNAME for live delivery).'
+          : `Connected to Telegram${data.username ? ` (@${data.username})` : ''}!`;
+      setTelegramFeedback(msg);
+      onToast(msg);
+    } catch {
+      setTelegramError('Unable to reach the Telegram server endpoint.');
+    } finally {
+      setCheckingTelegramLink(false);
+    }
+  };
+
+  const handleToggleTelegramAlerts = async (enabled: boolean) => {
+    setTelegramError(null);
+    setTelegramFeedback(null);
+    setSavingTelegram(true);
+    try {
+      await updateUserProfile({ telegramDeadlinesEnabled: enabled });
+      setTelegramDeadlinesEnabled(enabled);
+      onToast(enabled ? 'Telegram deadline alerts enabled.' : 'Telegram deadline alerts paused.');
+    } catch (err) {
+      setTelegramError(err instanceof Error ? err.message : 'Unable to update Telegram setting.');
+    } finally {
+      setSavingTelegram(false);
+    }
+  };
+
+  const handleDisconnectTelegram = async () => {
+    setTelegramError(null);
+    setTelegramFeedback(null);
+    setSavingTelegram(true);
+    try {
+      await updateUserProfile({
+        telegramChatId: '',
+        telegramUsername: '',
+        telegramDeadlinesEnabled: false,
+      });
+      setTelegramChatId('');
+      setTelegramUsername('');
+      setTelegramDeadlinesEnabled(false);
+      onToast('Telegram disconnected.');
+    } catch (err) {
+      setTelegramError(err instanceof Error ? err.message : 'Unable to disconnect Telegram.');
+    } finally {
+      setSavingTelegram(false);
+    }
+  };
+
+  const handleSendTestTelegram = async () => {
+    if (!telegramChatId) {
+      setTelegramError('Connect your Telegram account first.');
+      return;
+    }
+    setTelegramError(null);
+    setTelegramFeedback(null);
+    setSendingTestTelegram(true);
+    try {
+      const res = await fetch('/api/telegram/send-test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chatId: telegramChatId,
+          displayName: displayName.trim() || profile?.displayName || user?.displayName || undefined,
+        }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        provider?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.ok) {
+        setTelegramError(data.error || 'Unable to send test Telegram alert.');
+        return;
+      }
+      const msg =
+        data.provider === 'mock'
+          ? 'Test Telegram alert simulated (mock mode — add TELEGRAM_BOT_TOKEN for real push alerts).'
+          : 'Test Telegram alert sent! Check your Telegram app.';
+      setTelegramFeedback(msg);
+      onToast(msg);
+    } catch {
+      setTelegramError('Unable to reach the Telegram server endpoint.');
+    } finally {
+      setSendingTestTelegram(false);
     }
   };
 
@@ -454,6 +608,113 @@ export function SettingsView({
           </form>
         </section>
       )}
+
+      {/* Telegram Bot Deadline Alerts (Free, Unlimited, No License) */}
+      <section className="rounded-2xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-5 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <Send className="w-4 h-4 text-sky-500" />
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+                Telegram Deadline Alerts
+              </h2>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">
+                Free · Instant
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              Get instant push notifications on Telegram before class and task deadlines — no phone verification needed.
+            </p>
+          </div>
+          {telegramChatId && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-sky-500/15 text-sky-700 dark:text-sky-300">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              {telegramUsername ? `@${telegramUsername}` : 'Connected'}
+            </span>
+          )}
+        </div>
+
+        {!telegramChatId ? (
+          <div className="rounded-xl border border-slate-100 dark:border-[#202023] bg-slate-50/70 dark:bg-[#0a0a0b] p-4 space-y-3">
+            <ol className="text-xs text-slate-600 dark:text-slate-300 space-y-1.5 list-decimal list-inside">
+              <li>
+                Open the GROUPWARE bot in Telegram
+                {telegramBotUsername ? (
+                  <>
+                    {' '}(<span className="font-mono">@{telegramBotUsername}</span>)
+                  </>
+                ) : null}{' '}
+                and tap <strong>Start</strong>.
+              </li>
+              <li>Come back here and click <strong>Verify Connection</strong>.</li>
+            </ol>
+            <div className="flex flex-wrap items-center gap-2">
+              {telegramBotUsername && user?.uid ? (
+                <a
+                  href={`https://t.me/${telegramBotUsername}?start=${encodeURIComponent(user.uid)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-full bg-sky-500 text-slate-950 hover:bg-sky-400 transition-colors"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Connect Telegram
+                </a>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => void handleVerifyTelegramLink()}
+                disabled={checkingTelegramLink}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-full border border-slate-200 dark:border-[#2a2a2d] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c1c1f] disabled:opacity-60 transition-colors cursor-pointer"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                {checkingTelegramLink ? 'Checking...' : 'Verify Connection'}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-slate-100 dark:border-[#202023] bg-slate-50/70 dark:bg-[#0a0a0b] p-4">
+            <label className="flex items-center gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={telegramDeadlinesEnabled}
+                disabled={savingTelegram}
+                onChange={(e) => void handleToggleTelegramAlerts(e.target.checked)}
+                className="w-4 h-4 accent-sky-500 rounded cursor-pointer"
+              />
+              <span className="text-xs font-medium text-slate-700 dark:text-slate-200">
+                Send deadline reminders to Telegram
+              </span>
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void handleSendTestTelegram()}
+                disabled={sendingTestTelegram}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-full bg-sky-500 text-slate-950 hover:bg-sky-400 disabled:opacity-60 transition-colors cursor-pointer"
+              >
+                <Send className="w-3.5 h-3.5" />
+                {sendingTestTelegram ? 'Sending...' : 'Send Test Alert'}
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleDisconnectTelegram()}
+                disabled={savingTelegram}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-full border border-slate-200 dark:border-[#2a2a2d] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1c1c1f] disabled:opacity-60 transition-colors cursor-pointer"
+              >
+                <Unlink className="w-3.5 h-3.5" />
+                Disconnect
+              </button>
+            </div>
+          </div>
+        )}
+
+        {telegramError && (
+          <p className="text-xs text-rose-600 dark:text-rose-400">{telegramError}</p>
+        )}
+        {telegramFeedback && (
+          <p className="text-xs text-sky-600 dark:text-sky-400">{telegramFeedback}</p>
+        )}
+      </section>
 
       {/* SMS Deadline Reminders (AfroMessage) */}
       <section className="rounded-2xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-5 sm:p-6">

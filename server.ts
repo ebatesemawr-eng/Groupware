@@ -101,6 +101,153 @@ import {
   sendSmsMessage,
 } from './src/lib/smsService.ts';
 
+import {
+  buildDeadlineTelegramMessage,
+  buildTestTelegramMessage,
+  findTelegramStartLink,
+  getTelegramBotUsername,
+  resolveTelegramProvider,
+  sendTelegramMessage,
+  shouldSendTelegramEvent,
+} from './src/lib/telegramService.ts';
+
+app.get('/api/telegram/status', (_req, res) => {
+  const provider = resolveTelegramProvider();
+  const botUsername = getTelegramBotUsername();
+  res.json({
+    ok: true,
+    provider,
+    configured: provider === 'telegram' && Boolean(botUsername),
+    botUsername: botUsername || null,
+  });
+});
+
+const TelegramCheckLinkSchema = z.object({
+  linkCode: z.string().min(4).max(80).regex(/^[a-zA-Z0-9_-]+$/),
+});
+
+app.post('/api/telegram/check-link', async (req, res) => {
+  const parsed = TelegramCheckLinkSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ ok: false, linked: false, error: 'Invalid Telegram link code.' });
+    return;
+  }
+  const result = await findTelegramStartLink(parsed.data.linkCode);
+  res.status(result.ok ? 200 : 502).json(result);
+});
+
+const TelegramTestRequestSchema = z.object({
+  chatId: z.string().min(1).max(64),
+  displayName: z.string().max(80).optional(),
+});
+
+const TelegramEventRequestSchema = z.object({
+  chatId: z.string().min(1).max(64),
+  type: z.string().min(1).max(64).optional(),
+  title: z.string().min(1).max(120),
+  message: z.string().min(1).max(400),
+  actorName: z.string().max(80).optional(),
+  appUrl: z.string().max(300).optional(),
+});
+
+app.post('/api/telegram/send-event', async (req, res) => {
+  const parsed = TelegramEventRequestSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ ok: false, error: 'Invalid Telegram event payload.' });
+    return;
+  }
+  if (parsed.data.type && !shouldSendTelegramEvent(parsed.data.type)) {
+    res.json({ ok: true, skipped: true, reason: 'Event type is in-app only.' });
+    return;
+  }
+  const lines = [
+    `GROUPWARE: ${parsed.data.title.trim()}`,
+    '',
+    parsed.data.message.trim(),
+  ];
+  if (parsed.data.actorName?.trim()) {
+    lines.push('', `By: ${parsed.data.actorName.trim()}`);
+  }
+  const url = (parsed.data.appUrl || process.env.APP_URL || '').trim();
+  if (url && /^https?:\/\//i.test(url)) {
+    lines.push(`Open: ${url}`);
+  }
+  const result = await sendTelegramMessage({
+    chatId: parsed.data.chatId,
+    text: lines.join('\n'),
+  });
+  res.status(result.ok ? 200 : 502).json(result);
+});
+
+app.post('/api/telegram/send-test', async (req, res) => {
+  const parsed = TelegramTestRequestSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ ok: false, error: 'Connect your Telegram account first.' });
+    return;
+  }
+  const text = buildTestTelegramMessage(parsed.data.displayName);
+  const result = await sendTelegramMessage({ chatId: parsed.data.chatId, text });
+  res.status(result.ok ? 200 : 502).json(result);
+});
+
+const TelegramDeadlineItemSchema = z.object({
+  chatId: z.string().min(1).max(64),
+  courseName: z.string().min(1).max(120),
+  taskTitle: z.string().min(1).max(140),
+  dueDate: z.string().min(1).max(40),
+  appUrl: z.string().max(300).optional(),
+  dedupeKey: z.string().min(1).max(160).optional(),
+});
+
+const TelegramBatchRequestSchema = z.object({
+  reminders: z.array(TelegramDeadlineItemSchema).min(1).max(100),
+});
+
+app.post('/api/telegram/send-deadline-reminders', async (req, res) => {
+  const cronSecret = process.env.TELEGRAM_CRON_SECRET?.trim() || process.env.SMS_CRON_SECRET?.trim();
+  if (cronSecret) {
+    const authHeader = req.headers.authorization || '';
+    if (authHeader !== `Bearer ${cronSecret}`) {
+      res.status(401).json({ ok: false, error: 'Unauthorized Telegram reminder request.' });
+      return;
+    }
+  }
+
+  const parsed = TelegramBatchRequestSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ ok: false, error: 'Invalid Telegram reminder payload.', details: parsed.error.flatten() });
+    return;
+  }
+
+  const seen = new Set<string>();
+  const results = [];
+  let sent = 0;
+  let failed = 0;
+  let skipped = 0;
+
+  for (const item of parsed.data.reminders) {
+    const key = item.dedupeKey || `${item.chatId}|${item.courseName}|${item.taskTitle}|${item.dueDate}`;
+    if (seen.has(key)) {
+      skipped += 1;
+      continue;
+    }
+    seen.add(key);
+
+    const text = buildDeadlineTelegramMessage({
+      courseName: item.courseName,
+      taskTitle: item.taskTitle,
+      dueDate: item.dueDate,
+      appUrl: item.appUrl || process.env.APP_URL,
+    });
+    const sendRes = await sendTelegramMessage({ chatId: item.chatId, text });
+    if (sendRes.ok) sent += 1;
+    else failed += 1;
+    results.push(sendRes);
+  }
+
+  res.json({ ok: failed === 0, sent, failed, skipped, results });
+});
+
 const SmsTestRequestSchema = z.object({
   phoneNumber: z.string().min(7).max(24),
   displayName: z.string().max(80).optional(),
