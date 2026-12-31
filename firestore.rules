@@ -951,7 +951,8 @@ service cloud.firestore {
           incoming().status == 'pending' &&
           incoming().requestedAt == request.time &&
           incoming().updatedAt == request.time &&
-          exists(classPath(classId));
+          exists(classPath(classId)) &&
+          userId != get(classPath(classId)).data.instructorId;
         allow update: if isVerified() &&
           isValidId(userId) &&
           isValidId(classId) &&
@@ -981,7 +982,8 @@ service cloud.firestore {
           incoming().status == 'pending' &&
           incoming().requestedAt == request.time &&
           incoming().updatedAt == request.time &&
-          exists(workspacePath(workspaceId));
+          exists(workspacePath(workspaceId)) &&
+          userId != get(workspacePath(workspaceId)).data.instructorId;
         allow update: if isVerified() &&
           isValidId(userId) &&
           isValidId(workspaceId) &&
@@ -1020,7 +1022,11 @@ service cloud.firestore {
                   get(classPath(incoming().classId)).data.instructorId == userId))) ||
             ('workspaceId' in incoming() &&
               incoming().workspaceId.size() > 0 &&
-              (isWorkspaceMember(incoming().workspaceId) ||
+              ((isWorkspaceOwner(incoming().workspaceId) &&
+                  (exists(memberPath(incoming().workspaceId, userId)) || userId == get(workspacePath(incoming().workspaceId)).data.instructorId)) ||
+                (isWorkspaceMember(incoming().workspaceId) &&
+                  incoming().type in ['proposal_submitted', 'final_submitted', 'proposal_approved', 'proposal_rejected'] &&
+                  (exists(memberPath(incoming().workspaceId, userId)) || userId == get(workspacePath(incoming().workspaceId)).data.instructorId)) ||
                 (incoming().type == 'join_request' &&
                   exists(workspacePath(incoming().workspaceId)) &&
                   get(workspacePath(incoming().workspaceId)).data.instructorId == userId)))
@@ -1090,7 +1096,10 @@ service cloud.firestore {
         isValidTeamJoinCodeLookup(incoming(), code) &&
         isClassMember(incoming().classId) &&
         incoming().createdBy == request.auth.uid &&
-        incoming().createdAt == request.time;
+        incoming().createdAt == request.time &&
+        existsAfter(/databases/$(database)/documents/classes/$(incoming().classId)/teams/$(incoming().teamId)) &&
+        (isClassOwner(incoming().classId) ||
+          getAfter(/databases/$(database)/documents/classes/$(incoming().classId)/teams/$(incoming().teamId)).data.createdBy == request.auth.uid);
       allow update, delete: if isAdmin() || (isVerified() && isClassOwner(existing().classId));
     }
 
@@ -1111,7 +1120,7 @@ service cloud.firestore {
     // Academic Classes (Google Classroom Model)
     match /classes/{classId} {
       allow get: if isValidId(classId) && isClassMember(classId);
-      allow list: if isSignedIn() && (existing().instructorId == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (existing().instructorId == request.auth.uid || isAdmin());
       allow create: if isVerified() &&
         isValidId(classId) &&
         isValidClassRecord(incoming(), classId) &&
@@ -1139,6 +1148,7 @@ service cloud.firestore {
               'instructorBio', 'instructorTeaches', 'instructorAdvice', 'updatedAt'
             ])) ||
           (isClassMember(classId) &&
+            incoming().teamCount == existing().teamCount + 1 &&
             incoming().diff(existing()).affectedKeys().hasOnly(['teamCount', 'updatedAt']))
         );
       allow delete: if isVerified() && isValidId(classId) && (existing().instructorId == request.auth.uid || isAdmin());
@@ -1152,6 +1162,7 @@ service cloud.firestore {
           isValidId(userId) &&
           isValidClassEnrollment(incoming(), classId, userId) &&
           incoming().joinedAt == request.time &&
+          userId != get(classPath(classId)).data.instructorId &&
           (isAdmin() || isClassOwner(classId));
         allow update: if isVerified() &&
           isValidId(classId) &&
@@ -1183,7 +1194,8 @@ service cloud.firestore {
           !('approvedBy' in incoming()) &&
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time &&
-          exists(classPath(classId));
+          exists(classPath(classId)) &&
+          userId != get(classPath(classId)).data.instructorId;
         allow update: if isVerified() &&
           isValidId(classId) &&
           isValidId(userId) &&
@@ -1221,6 +1233,8 @@ service cloud.firestore {
             isAdmin() ||
             isClassOwner(classId) ||
             (get(classPath(classId)).data.allowStudentCreateGroup == true &&
+              exists(enrollmentPath(classId, request.auth.uid)) &&
+              get(enrollmentPath(classId, request.auth.uid)).data.teamId == '' &&
               incoming().maxMembers == get(classPath(classId)).data.maxGroupSize &&
               incoming().memberCount <= 1 &&
               incoming().isLocked == false)
@@ -1259,7 +1273,15 @@ service cloud.firestore {
             isClassMember(classId) &&
             isValidClassTeamMember(incoming(), classId, teamId, userId) &&
             incoming().joinedAt == request.time &&
-            (isAdmin() || isClassOwner(classId) || (userId == request.auth.uid && exists(enrollmentPath(classId, request.auth.uid))));
+            userId != get(classPath(classId)).data.instructorId &&
+            (isAdmin() || isClassOwner(classId) || (
+              userId == request.auth.uid &&
+              exists(enrollmentPath(classId, request.auth.uid)) &&
+              get(enrollmentPath(classId, request.auth.uid)).data.teamId == '' &&
+              getAfter(/databases/$(database)/documents/classes/$(classId)/teams/$(teamId)).data.isLocked == false &&
+              getAfter(/databases/$(database)/documents/classes/$(classId)/teams/$(teamId)).data.memberCount <=
+                getAfter(/databases/$(database)/documents/classes/$(classId)/teams/$(teamId)).data.maxMembers
+            ));
           allow update: if false;
           allow delete: if isVerified() && isValidId(classId) && isValidId(teamId) && isValidId(userId) &&
             (isClassOwner(classId) || isAdmin());
@@ -1351,7 +1373,7 @@ service cloud.firestore {
     // Project Workspaces
     match /workspaces/{workspaceId} {
       allow get: if isValidId(workspaceId) && isWorkspaceMember(workspaceId);
-      allow list: if isSignedIn() && (existing().instructorId == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (existing().instructorId == request.auth.uid || isAdmin());
       allow create: if isVerified() &&
         isValidId(workspaceId) &&
         isValidWorkspace(incoming(), workspaceId) &&
@@ -1381,6 +1403,12 @@ service cloud.firestore {
                 'memberCount', 'proposalCount', 'committedCount', 'updatedAt'
               ])) ||
             (isWorkspaceMember(workspaceId) &&
+              incoming().memberCount >= existing().memberCount &&
+              incoming().memberCount <= existing().memberCount + 1 &&
+              incoming().proposalCount >= existing().proposalCount &&
+              incoming().proposalCount <= existing().proposalCount + 1 &&
+              incoming().committedCount >= existing().committedCount &&
+              incoming().committedCount <= existing().committedCount + 1 &&
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'memberCount', 'proposalCount', 'committedCount', 'updatedAt'
               ]))
@@ -1398,7 +1426,8 @@ service cloud.firestore {
           incoming().status == 'pending' &&
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time &&
-          exists(workspacePath(workspaceId));
+          exists(workspacePath(workspaceId)) &&
+          userId != get(workspacePath(workspaceId)).data.instructorId;
         allow update: if isVerified() &&
           isValidId(workspaceId) &&
           isValidId(userId) &&
@@ -1436,16 +1465,13 @@ service cloud.firestore {
             isAdmin() ||
             (memberId == request.auth.uid &&
               incoming().isDemoRoster == false &&
-              incoming().teamRole in ['lead', 'member'] &&
+              incoming().teamRole == 'member' &&
+              memberId != get(workspacePath(workspaceId)).data.instructorId &&
               incoming().proposalsCreated == 0 &&
               incoming().proposalsCommitted == 0 &&
               incoming().proposalsRejected == 0 &&
               incoming().reviewsCast == 0 &&
               incoming().weightedImpact == 0) ||
-            (memberId == request.auth.uid &&
-              incoming().isDemoRoster == false &&
-              incoming().teamRole == 'instructor' &&
-              isInstructorUser()) ||
             (memberId == request.auth.uid &&
               incoming().isDemoRoster == false &&
               isWorkspaceOwner(workspaceId)) ||
@@ -1478,6 +1504,10 @@ service cloud.firestore {
               ])) ||
             (isWorkspaceMember(workspaceId) &&
               memberId == request.auth.uid &&
+              incoming().proposalsCreated >= existing().proposalsCreated &&
+              incoming().proposalsCreated <= existing().proposalsCreated + 1 &&
+              incoming().reviewsCast >= existing().reviewsCast &&
+              incoming().reviewsCast <= existing().reviewsCast + 1 &&
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'proposalsCreated', 'reviewsCast', 'updatedAt'
               ])) ||
@@ -1506,7 +1536,10 @@ service cloud.firestore {
           isValidId(elementId) &&
           isWorkspaceMember(workspaceId) &&
           isValidElement(incoming(), workspaceId, elementId) &&
-          incoming().updatedAt == request.time;
+          incoming().updatedAt == request.time &&
+          (isAdmin() ||
+            isWorkspaceOwner(workspaceId) ||
+            getAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/proposals/$(incoming().lastProposalId)).data.status == 'committed');
         allow update: if isVerified() &&
           isValidId(workspaceId) &&
           isValidId(elementId) &&
@@ -1519,7 +1552,10 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly([
             'title', 'category', 'content', 'version', 'complexityWeight',
             'lastModifiedBy', 'lastModifiedByName', 'lastProposalId', 'updatedAt'
-          ]);
+          ]) &&
+          (isAdmin() ||
+            isWorkspaceOwner(workspaceId) ||
+            getAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/proposals/$(incoming().lastProposalId)).data.status == 'committed');
         allow delete: if isVerified() && isValidId(workspaceId) && isValidId(elementId) &&
           (isWorkspaceInstructorRole(workspaceId) || isAdmin());
       }
@@ -1560,17 +1596,33 @@ service cloud.firestore {
           incoming().updatedAt == request.time &&
           (
             isAdmin() ||
-            // Pending vote count update
+            // Pending vote count update (must match an atomic new vote by this caller)
             (existing().status == 'pending' &&
               incoming().status == 'pending' &&
               !('resolvedAt' in incoming()) &&
               isWorkspaceMember(workspaceId) &&
+              !exists(/databases/$(database)/documents/workspaces/$(workspaceId)/proposals/$(proposalId)/votes/$(request.auth.uid)) &&
+              existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/proposals/$(proposalId)/votes/$(request.auth.uid)) &&
+              ((getAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/proposals/$(proposalId)/votes/$(request.auth.uid)).data.decision == 'approve' &&
+                incoming().approvalCount == existing().approvalCount + 1 &&
+                incoming().rejectionCount == existing().rejectionCount) ||
+               (getAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/proposals/$(proposalId)/votes/$(request.auth.uid)).data.decision == 'reject' &&
+                incoming().rejectionCount == existing().rejectionCount + 1 &&
+                incoming().approvalCount == existing().approvalCount)) &&
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'approvalCount', 'rejectionCount', 'updatedAt'
               ])) ||
-            // Peer-quorum auto-commit or auto-reject for all student proposals
+            // Peer-quorum auto-commit or auto-reject for all student proposals (must match an atomic new vote by this caller)
             (existing().status == 'pending' &&
               isWorkspaceMember(workspaceId) &&
+              !exists(/databases/$(database)/documents/workspaces/$(workspaceId)/proposals/$(proposalId)/votes/$(request.auth.uid)) &&
+              existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/proposals/$(proposalId)/votes/$(request.auth.uid)) &&
+              ((getAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/proposals/$(proposalId)/votes/$(request.auth.uid)).data.decision == 'approve' &&
+                incoming().approvalCount == existing().approvalCount + 1 &&
+                incoming().rejectionCount == existing().rejectionCount) ||
+               (getAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/proposals/$(proposalId)/votes/$(request.auth.uid)).data.decision == 'reject' &&
+                incoming().rejectionCount == existing().rejectionCount + 1 &&
+                incoming().approvalCount == existing().approvalCount)) &&
               incoming().resolvedAt == request.time &&
               (
                 (incoming().status == 'committed' && incoming().approvalCount >= existing().requiredApprovals) ||
@@ -1596,7 +1648,6 @@ service cloud.firestore {
             (
               (voterUid == request.auth.uid &&
                 get(/databases/$(database)/documents/workspaces/$(workspaceId)/proposals/$(proposalId)).data.proposerId != request.auth.uid) ||
-              isWorkspaceOwner(workspaceId) ||
               isAdmin()
             );
           allow update, delete: if false;
@@ -1658,7 +1709,11 @@ service cloud.firestore {
           incoming().createdAt == request.time &&
           (
             (isWorkspaceMember(workspaceId) &&
-              (incoming().actorId == request.auth.uid || isWorkspaceOwner(workspaceId) || isAdmin())) ||
+              (incoming().actorId == request.auth.uid || isAdmin())) ||
+            // Workspace owner approving a student join request logs member_joined under the student's actorId
+            (isWorkspaceOwner(workspaceId) &&
+              incoming().action == 'member_joined' &&
+              existsAfter(memberPath(workspaceId, incoming().actorId))) ||
             // Atomic self-join log written in the exact same batch as the new member doc
             (!exists(memberPath(workspaceId, request.auth.uid)) &&
               existsAfter(memberPath(workspaceId, request.auth.uid)) &&
