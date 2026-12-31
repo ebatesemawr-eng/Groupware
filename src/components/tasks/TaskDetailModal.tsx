@@ -441,9 +441,9 @@ export function TaskDetailModal({
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <Users className="w-3.5 h-3.5 text-sky-500" />
-                    {task.minGroupSize && task.maxGroupSize
-                      ? `Groups: ${task.minGroupSize}–${task.maxGroupSize} members`
-                      : `Class default: ${activeClass.targetGroupSize}–${activeClass.maxGroupSize}`}
+                    {task.minGroupSize != null
+                      ? `Groups: ${task.minGroupSize}${task.maxGroupSize != null ? `–${task.maxGroupSize}` : '+'} members`
+                      : `Class default: ${activeClass.targetGroupSize}${activeClass.maxGroupSize != null ? `–${activeClass.maxGroupSize}` : '+'} members`}
                   </span>
                 </div>
                 {task.description && (
@@ -941,7 +941,9 @@ export function TaskDetailModal({
                               {team.teamName}
                             </p>
                             <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
-                              {team.memberCount} / {team.maxMembers} members
+                              {team.maxMembers != null
+                                ? `${team.memberCount} / ${team.maxMembers} members`
+                                : `${team.memberCount} member${team.memberCount === 1 ? '' : 's'}`}
                               {assigned ? ` · ${assigned.assignedMode === 'random' ? 'Random' : 'Manual'}` : ' · Unassigned'}
                             </p>
                           </div>

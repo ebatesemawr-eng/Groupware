@@ -86,11 +86,10 @@ interface ClassesViewProps {
   pendingRequestsByClassId?: Record<string, ClassJoinRequest[]>;
   studentJoinRequests?: UserClassJoinRequest[];
   studentWorkspaceJoinRequests?: UserWorkspaceJoinRequest[];
-  onSelectClass: (classId: string | null) => void;
+  onSelectClass: (classId: string | null, tab?: 'teams' | 'students' | 'tasks') => void;
   onRefreshClasses: (selectId?: string) => Promise<void>;
   onOpenWorkspace: (workspaceId: string, meta?: { title: string; courseCode: string; classId?: string }) => void;
   onWorkspaceSynced?: (workspaceId?: string) => Promise<void>;
-  onOpenJoinCode: () => void;
   onSubmitJoinCode?: (code: string) => Promise<void>;
   onViewTeacherProfile?: (teacher: { instructorId: string; instructorName: string; className?: string }) => void;
   onToast: (msg: string) => void;
@@ -194,7 +193,6 @@ export function ClassesView({
   onRefreshClasses,
   onOpenWorkspace,
   onWorkspaceSynced,
-  onOpenJoinCode,
   onSubmitJoinCode,
   onViewTeacherProfile,
   onToast,
@@ -535,6 +533,10 @@ export function ClassesView({
 
   const handleCreateClassSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (className.trim().length < 2) {
+      onToast('Class name must be at least 2 characters.');
+      return;
+    }
     setBusy(true);
     try {
       const created = await createClass({
@@ -2089,17 +2091,8 @@ export function ClassesView({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-auto">
-          {activeMode === 'student' && (
-            <button
-              type="button"
-              onClick={onOpenJoinCode}
-              className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              Join with Code
-            </button>
-          )}
-          {activeMode === 'instructor' && isInstructorAccount && (
+        {activeMode === 'instructor' && isInstructorAccount && (
+          <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-auto">
             <button
               type="button"
               onClick={() => setShowCreateClass(true)}
@@ -2108,8 +2101,8 @@ export function ClassesView({
               <Plus className="w-3.5 h-3.5" />
               Create Class
             </button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {/* Student Inline Join Class Request Bar */}
@@ -2168,7 +2161,7 @@ export function ClassesView({
                 type="button"
                 onClick={() => {
                   setDetailTab('students');
-                  onSelectClass(cls.id);
+                  onSelectClass(cls.id, 'students');
                 }}
                 className="text-left rounded-lg border border-amber-500/30 bg-white dark:bg-[#141416] p-3.5 hover:border-amber-500 transition-colors cursor-pointer flex items-center justify-between gap-3"
               >
@@ -2260,8 +2253,8 @@ export function ClassesView({
                   ? 'Create your first class to generate shareable student class codes, team caps, and deadline countdowns.'
                   : 'Submit the class code shared by your instructor above to request access.'}
               </p>
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                {activeMode === 'instructor' && isInstructorAccount ? (
+              {activeMode === 'instructor' && isInstructorAccount && (
+                <div className="flex flex-wrap items-center justify-center gap-2">
                   <button
                     type="button"
                     onClick={() => setShowCreateClass(true)}
@@ -2269,16 +2262,8 @@ export function ClassesView({
                   >
                     Create First Class
                   </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={onOpenJoinCode}
-                    className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 cursor-pointer"
-                  >
-                    Join with Class Code
-                  </button>
-                )}
-              </div>
+                </div>
+              )}
             </div>
           );
         }
@@ -2303,8 +2288,9 @@ export function ClassesView({
                     key={cls.id}
                     type="button"
                     onClick={() => {
-                      setDetailTab(classPendingCount > 0 && activeMode === 'instructor' ? 'students' : 'teams');
-                      onSelectClass(cls.id);
+                      const targetTab = classPendingCount > 0 && activeMode === 'instructor' ? 'students' : 'teams';
+                      setDetailTab(targetTab);
+                      onSelectClass(cls.id, targetTab);
                     }}
                     className={`group text-left rounded-2xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] overflow-hidden hover:shadow-md transition-all cursor-pointer flex flex-col justify-between ${
                       activeMode === 'student' ? 'hover:border-emerald-500/60' : 'hover:border-sky-500/60'
@@ -2401,7 +2387,7 @@ export function ClassesView({
               <div className="grid sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Class Name</label>
-                  <input type="text" required maxLength={150} value={className} onChange={(e) => setClassName(e.target.value)} placeholder="Database Systems — Sec A" className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] focus:outline-none focus:border-sky-500" />
+                  <input type="text" required minLength={2} maxLength={150} value={className} onChange={(e) => setClassName(e.target.value)} placeholder="Database Systems — Sec A" className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] focus:outline-none focus:border-sky-500" />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Custom Code</label>

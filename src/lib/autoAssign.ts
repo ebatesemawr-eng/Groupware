@@ -4,7 +4,7 @@ export interface AutoAssignTeamInput {
   id: string;
   teamName: string;
   memberIds: string[];
-  maxMembers: number;
+  maxMembers: number | null;
   isLocked: boolean;
 }
 
@@ -18,7 +18,7 @@ export interface AutoAssignTeamOutput {
   teamId: string;
   teamName: string;
   isNew: boolean;
-  maxMembers: number;
+  maxMembers: number | null;
   addedStudents: AutoAssignStudentInput[];
   finalCount: number;
 }
@@ -51,13 +51,16 @@ export function computeAutoAssignPlan(input: {
   existingTeams: AutoAssignTeamInput[];
   unassignedStudents: AutoAssignStudentInput[];
   targetSize: number;
-  maxSize: number;
+  maxSize?: number | null;
   remainderMode: 'spread' | 'small_group';
   groupingMethod?: GroupingMethod;
   fillExistingOpenTeams?: boolean;
 }): AutoAssignTeamOutput[] {
   const target = Math.max(2, Math.floor(input.targetSize));
-  const cap = Math.max(target, Math.floor(input.maxSize));
+  const cap =
+    input.maxSize !== null && input.maxSize !== undefined && Number.isFinite(input.maxSize)
+      ? Math.max(target, Math.floor(input.maxSize))
+      : null;
 
   let remaining: AutoAssignStudentInput[];
   if (input.groupingMethod === 'random') {
@@ -110,14 +113,14 @@ export function computeAutoAssignPlan(input: {
       unlockedIndexes.sort((a, b) => working[a.idx].finalCount - working[b.idx].finalCount);
       const smallest = unlockedIndexes[0];
       const team = working[smallest.idx];
-      if (team.finalCount >= target || team.finalCount >= cap) {
+      if (team.finalCount >= target || (cap !== null && team.finalCount >= cap)) {
         unlockedIndexes.shift();
         continue;
       }
       const nextStudent = remaining.shift()!;
       team.addedStudents.push(nextStudent);
       team.finalCount += 1;
-      if (team.maxMembers < team.finalCount) {
+      if (team.maxMembers !== null && team.maxMembers < team.finalCount) {
         team.maxMembers = team.finalCount;
       }
     }
@@ -152,7 +155,7 @@ export function computeAutoAssignPlan(input: {
         const s = remaining.shift()!;
         candidate.addedStudents.push(s);
         candidate.finalCount += 1;
-        if (candidate.maxMembers < candidate.finalCount) {
+        if (candidate.maxMembers !== null && candidate.maxMembers < candidate.finalCount) {
           candidate.maxMembers = candidate.finalCount;
         }
         cursor += 1;
@@ -165,7 +168,7 @@ export function computeAutoAssignPlan(input: {
         teamName: name,
         isNew: true,
         isLocked: false,
-        maxMembers: Math.max(cap, remaining.length),
+        maxMembers: cap === null ? null : Math.max(cap, remaining.length),
         addedStudents: [...remaining],
         finalCount: remaining.length,
       });
