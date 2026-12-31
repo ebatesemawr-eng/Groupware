@@ -1,3 +1,5 @@
+import crypto from 'node:crypto';
+
 interface VercelLikeRequest {
   method?: string;
   body?: unknown;
@@ -10,6 +12,26 @@ interface VercelLikeResponse {
   json: (payload: unknown) => void;
 }
 
+interface ServiceAccount {
+  client_email: string;
+  private_key: string;
+  project_id: string;
+}
+
+interface LinkedUserRecord {
+  uid: string;
+  displayName: string;
+  alertsEnabled: boolean;
+  activeRoleMode: string;
+}
+
+interface UpcomingDeadline {
+  courseName: string;
+  title: string;
+  dueDate: string;
+  sortMs: number;
+}
+
 function parseBody(body: unknown): Record<string, unknown> {
   if (typeof body === 'string') {
     try {
@@ -19,6 +41,198 @@ function parseBody(body: unknown): Record<string, unknown> {
     }
   }
   return (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+}
+
+function base64UrlEncode(input: string | Buffer): string {
+  return Buffer.from(input)
+    .toString('base64')
+    .replace(/=/g, '')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_');
+}
+
+function loadServiceAccount(): ServiceAccount | null {
+  const raw = process.env.FIREBASE_SERVICE_ACCOUNT_KEY?.trim();
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<ServiceAccount>;
+    if (!parsed.client_email || !parsed.private_key || !parsed.project_id) return null;
+    return {
+      client_email: parsed.client_email,
+      private_key: parsed.private_key.replace(/\\n/g, '\n'),
+      project_id: parsed.project_id,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function getGoogleAccessToken(sa: ServiceAccount): Promise<string | null> {
+  const now = Math.floor(Date.now() / 1000);
+  const header = base64UrlEncode(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+  const claim = base64UrlEncode(
+    JSON.stringify({
+      iss: sa.client_email,
+      scope: 'https://www.googleapis.com/auth/datastore',
+      aud: 'https://oauth2.googleapis.com/token',
+      iat: now,
+      exp: now + 3600,
+    }),
+  );
+  const unsigned = `${header}.${claim}`;
+  const signer = crypto.createSign('RSA-SHA256');
+  signer.update(unsigned);
+  const signature = base64UrlEncode(signer.sign(sa.private_key));
+
+  const res = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+      assertion: `${unsigned}.${signature}`,
+    }).toString(),
+  });
+  if (!res.ok) return null;
+  const data = (await res.json()) as { access_token?: string };
+  return data.access_token || null;
+}
+
+type FirestoreFields = Record<
+  string,
+  { stringValue?: string; booleanValue?: boolean } | undefined
+>;
+
+function readString(fields: FirestoreFields | undefined, key: string): string {
+  return fields?.[key]?.stringValue?.trim() || '';
+}
+
+function readBool(fields: FirestoreFields | undefined, key: string, fallback = false): boolean {
+  const val = fields?.[key]?.booleanValue;
+  return typeof val === 'boolean' ? val : fallback;
+}
+
+function parseDueMs(dateStr: string): number | null {
+  const trimmed = dateStr.trim();
+  if (!trimmed) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const [y, m, d] = trimmed.split('-').map(Number);
+    return new Date(y, m - 1, d, 23, 59, 59, 999).getTime();
+  }
+  const ms = Date.parse(trimmed);
+  return Number.isNaN(ms) ? null : ms;
+}
+
+async function lookupLinkedUser(
+  sa: ServiceAccount,
+  accessToken: string,
+  chatId: string,
+): Promise<LinkedUserRecord | null> {
+  const baseUrl = `https://firestore.googleapis.com/v1/projects/${sa.project_id}/databases/(default)/documents`;
+  const res = await fetch(`${baseUrl}:runQuery`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: 'users' }],
+        where: {
+          fieldFilter: {
+            field: { fieldPath: 'telegramChatId' },
+            op: 'EQUAL',
+            value: { stringValue: chatId },
+          },
+        },
+        limit: 1,
+      },
+    }),
+  });
+  if (!res.ok) return null;
+  const rows = (await res.json()) as Array<{ document?: { fields?: FirestoreFields } }>;
+  const doc = rows.find((r) => r.document)?.document;
+  if (!doc?.fields) return null;
+  const uid = readString(doc.fields, 'uid');
+  if (!uid) return null;
+  return {
+    uid,
+    displayName: readString(doc.fields, 'displayName') || 'Student',
+    alertsEnabled: readBool(doc.fields, 'telegramDeadlinesEnabled', true),
+    activeRoleMode: readString(doc.fields, 'activeRoleMode') || 'student',
+  };
+}
+
+async function fetchUpcomingDeadlines(
+  sa: ServiceAccount,
+  accessToken: string,
+  uid: string,
+): Promise<UpcomingDeadline[]> {
+  const baseUrl = `https://firestore.googleapis.com/v1/projects/${sa.project_id}/databases/(default)/documents`;
+  const headers = { Authorization: `Bearer ${accessToken}` };
+  const enrollRes = await fetch(`${baseUrl}/users/${encodeURIComponent(uid)}/classEnrollments?pageSize=20`, {
+    headers,
+  });
+  if (!enrollRes.ok) return [];
+  const enrollData = (await enrollRes.json()) as {
+    documents?: Array<{ fields?: FirestoreFields }>;
+  };
+
+  const nowMs = Date.now();
+  const deadlines: UpcomingDeadline[] = [];
+
+  for (const doc of enrollData.documents || []) {
+    const classId = readString(doc.fields, 'classId');
+    if (!classId) continue;
+
+    const [clsRes, tasksRes] = await Promise.all([
+      fetch(`${baseUrl}/classes/${encodeURIComponent(classId)}`, { headers }),
+      fetch(`${baseUrl}/classes/${encodeURIComponent(classId)}/tasks?pageSize=25`, { headers }),
+    ]);
+
+    let courseName = readString(doc.fields, 'className') || 'Class';
+    if (clsRes.ok) {
+      const clsDoc = (await clsRes.json()) as { fields?: FirestoreFields };
+      courseName = readString(clsDoc.fields, 'className') || courseName;
+      const formationDeadline = readString(clsDoc.fields, 'formationDeadline');
+      const ms = parseDueMs(formationDeadline);
+      if (ms !== null && ms >= nowMs) {
+        deadlines.push({
+          courseName,
+          title: 'Team formation deadline',
+          dueDate: formationDeadline,
+          sortMs: ms,
+        });
+      }
+    }
+
+    if (tasksRes.ok) {
+      const tasksData = (await tasksRes.json()) as {
+        documents?: Array<{ fields?: FirestoreFields }>;
+      };
+      for (const task of tasksData.documents || []) {
+        const title = readString(task.fields, 'title') || 'Task';
+        const dueDate = readString(task.fields, 'dueDate');
+        const ms = parseDueMs(dueDate);
+        if (ms !== null && ms >= nowMs) {
+          deadlines.push({ courseName, title, dueDate, sortMs: ms });
+        }
+      }
+    }
+  }
+
+  deadlines.sort((a, b) => a.sortMs - b.sortMs);
+  return deadlines.slice(0, 10);
+}
+
+function buildAppUrl(base: string | undefined, view?: string): string | undefined {
+  if (!base) return undefined;
+  try {
+    const u = new URL(base);
+    if (view) u.searchParams.set('view', view);
+    return u.toString();
+  } catch {
+    return base;
+  }
 }
 
 export default async function handler(req: VercelLikeRequest, res: VercelLikeResponse) {
@@ -59,8 +273,24 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
   const command = cmdPart.toLowerCase().split('@')[0];
   const appUrl = (process.env.APP_URL || '').trim();
   const validUrl = /^https?:\/\//i.test(appUrl) ? appUrl : undefined;
+  const settingsUrl = buildAppUrl(validUrl, 'settings');
   const firstName = message?.chat?.first_name;
   const username = message?.chat?.username || '';
+
+  // Optional live Firestore lookup when FIREBASE_SERVICE_ACCOUNT_KEY is configured
+  const sa = loadServiceAccount();
+  let accessToken: string | null = null;
+  let linkedUser: LinkedUserRecord | null = null;
+  if (sa && (command === '/start' || command === '/status' || command === '/deadlines')) {
+    try {
+      accessToken = await getGoogleAccessToken(sa);
+      if (accessToken) {
+        linkedUser = await lookupLinkedUser(sa, accessToken, chatId);
+      }
+    } catch {
+      linkedUser = null;
+    }
+  }
 
   let text = '';
   let buttonLabel = 'Open GROUPWARE';
@@ -81,6 +311,15 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
         '',
         'You are connected to GROUPWARE Alerts!',
         'Tap the button below to save your link automatically — no extra verification step needed.',
+      ].join('\n');
+    } else if (linkedUser) {
+      buttonUrl = settingsUrl;
+      buttonLabel = 'Open Settings';
+      text = [
+        `Welcome back, ${linkedUser.displayName}!`,
+        '',
+        `Status: Connected (${linkedUser.alertsEnabled ? 'Alerts ON' : 'Alerts Paused'})`,
+        'Use /deadlines to check upcoming dates or /status anytime.',
       ].join('\n');
     } else {
       text = [
@@ -107,14 +346,49 @@ export default async function handler(req: VercelLikeRequest, res: VercelLikeRes
       'Commands: /start, /status, /deadlines, /settings, /help',
     ].join('\n');
   } else if (command === '/status') {
-    text = 'GROUPWARE Alerts bot is active and ready. Open Settings in GROUPWARE to verify, pause, or disconnect anytime.';
-    buttonLabel = 'Check Settings';
-  } else if (command === '/deadlines') {
-    text = 'Open your GROUPWARE workspace to view all upcoming class and task deadlines with live countdowns.';
-    buttonLabel = 'View Deadlines';
-  } else if (command === '/settings') {
-    text = 'Manage your Telegram alerts, SMS fallback, and profile inside GROUPWARE Settings.';
+    buttonUrl = settingsUrl;
     buttonLabel = 'Open Settings';
+    if (linkedUser) {
+      text = [
+        'GROUPWARE Alerts Status',
+        '',
+        `Account: ${linkedUser.displayName}`,
+        `Connection: Connected`,
+        `Alerts: ${linkedUser.alertsEnabled ? 'ON' : 'Paused'}`,
+        `Current mode: ${linkedUser.activeRoleMode === 'instructor' ? 'Instructor' : 'Student'}`,
+      ].join('\n');
+    } else if (sa) {
+      text = [
+        'Not linked to a GROUPWARE account yet.',
+        '',
+        'Open GROUPWARE -> Profile Menu -> Telegram Alerts to connect in one tap.',
+      ].join('\n');
+      buttonUrl = validUrl;
+      buttonLabel = 'Open GROUPWARE';
+    } else {
+      text = 'GROUPWARE Alerts bot is active. Add FIREBASE_SERVICE_ACCOUNT_KEY in Vercel to show live account status here.';
+    }
+  } else if (command === '/deadlines') {
+    if (linkedUser && sa && accessToken) {
+      const items = await fetchUpcomingDeadlines(sa, accessToken, linkedUser.uid).catch(() => []);
+      if (items.length === 0) {
+        text = 'No upcoming deadlines found in your enrolled classes right now.';
+      } else {
+        const list = items.map((d) => `- ${d.dueDate} · ${d.courseName}: ${d.title}`);
+        text = [`Upcoming Deadlines (${items.length})`, '', ...list].join('\n');
+      }
+      buttonLabel = 'Open Workspace';
+    } else if (sa && !linkedUser) {
+      text = 'Link your GROUPWARE account first to view your upcoming deadlines here.';
+      buttonLabel = 'Open GROUPWARE';
+    } else {
+      text = 'Open your GROUPWARE workspace to view upcoming class and task deadlines.';
+      buttonLabel = 'View Deadlines';
+    }
+  } else if (command === '/settings') {
+    buttonUrl = settingsUrl;
+    buttonLabel = 'Open Settings';
+    text = 'Manage your Telegram alerts, SMS fallback, and profile inside GROUPWARE Settings.';
   } else {
     res.status(200).json({ ok: true });
     return;
