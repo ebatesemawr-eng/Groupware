@@ -55,6 +55,7 @@ import type {
   ClassTask,
   ClassTeam,
   RemainderMode,
+  TaskGroupLayout,
   UserClassJoinRequest,
   UserWorkspaceJoinRequest,
 } from '../lib/types.ts';
@@ -194,10 +195,6 @@ export function ClassesView({
   const [className, setClassName] = useState('');
   const [customClassCode, setCustomClassCode] = useState('');
   const [classDesc, setClassDesc] = useState('');
-  const [targetSizeInput, setTargetSizeInput] = useState('3');
-  const [maxSizeInput, setMaxSizeInput] = useState('');
-  const [allowStudentCreate, setAllowStudentCreate] = useState(true);
-  const [remainderMode, setRemainderMode] = useState<RemainderMode>('spread');
   const [deadline, setDeadline] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -225,6 +222,7 @@ export function ClassesView({
   // Modals inside Class Detail
   const [showCreateTeam, setShowCreateTeam] = useState(false);
   const [newTeamName, setNewTeamName] = useState('');
+  const [newTeamMin, setNewTeamMin] = useState(2);
   const [newTeamMax, setNewTeamMax] = useState(4);
 
   const [showRulesModal, setShowRulesModal] = useState(false);
@@ -239,9 +237,16 @@ export function ClassesView({
   const [taskDesc, setTaskDesc] = useState('');
   const [taskMarks, setTaskMarks] = useState(50);
   const [taskDue, setTaskDue] = useState('');
+  const [taskGroupLayout, setTaskGroupLayout] = useState<TaskGroupLayout>('custom_layout');
+  const [taskMinGroupSize, setTaskMinGroupSize] = useState('2');
+  const [taskMaxGroupSize, setTaskMaxGroupSize] = useState('5');
+  const [taskAllowStudentCreate, setTaskAllowStudentCreate] = useState(true);
+  const [taskOpenGroupBuilderAfter, setTaskOpenGroupBuilderAfter] = useState(false);
 
   const [showAutoGroupModal, setShowAutoGroupModal] = useState(false);
   const [autoGroupSize, setAutoGroupSize] = useState(3);
+  const [autoGroupMaxSize, setAutoGroupMaxSize] = useState(5);
+  const [autoUseFirstLayout, setAutoUseFirstLayout] = useState(false);
   const [groupingMethod, setGroupingMethod] = useState<GroupingMethod>('random');
   const [fillExistingOpenTeams, setFillExistingOpenTeams] = useState(true);
   const [autoGroupShuffleSeed, setAutoGroupShuffleSeed] = useState(0);
@@ -530,16 +535,6 @@ export function ClassesView({
 
   const handleCreateClassSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    const minSize = Number.parseInt(targetSizeInput, 10);
-    const maxSize = Number.parseInt(maxSizeInput, 10);
-    if (!Number.isFinite(minSize) || minSize < 2 || minSize > 20) {
-      onToast('Min group size must be greater than 1 (between 2 and 20).');
-      return;
-    }
-    if (!Number.isFinite(maxSize) || maxSize < minSize || maxSize > 20) {
-      onToast(`Max group size must be between ${minSize} and 20.`);
-      return;
-    }
     setBusy(true);
     try {
       const created = await createClass({
@@ -548,21 +543,20 @@ export function ClassesView({
         className,
         customCode: customClassCode,
         description: classDesc,
-        targetGroupSize: minSize,
-        maxGroupSize: maxSize,
-        allowStudentCreateGroup: allowStudentCreate,
-        remainderMode,
+        targetGroupSize: 2,
+        maxGroupSize: 5,
+        allowStudentCreateGroup: true,
+        remainderMode: 'spread',
         formationDeadline: deadline,
       });
       setShowCreateClass(false);
       setClassName('');
       setCustomClassCode('');
       setClassDesc('');
-      setTargetSizeInput('3');
-      setMaxSizeInput('');
+      setDeadline('');
       await onRefreshClasses(created.id);
-      setDetailTab('teams');
-      onToast(`Created class ${created.classCode}. Share the invite link with students!`);
+      setDetailTab('tasks');
+      onToast(`Created class ${created.classCode}. Add a task to configure group sizes!`);
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Unable to create class.');
     } finally {
@@ -573,6 +567,18 @@ export function ClassesView({
   const handleCreateTeamSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!activeClass) return;
+    if (isClassInstructor) {
+      const minVal = Math.floor(newTeamMin);
+      const maxVal = Math.floor(newTeamMax);
+      if (!Number.isFinite(minVal) || minVal < 2 || minVal > 25) {
+        onToast('Min members must be between 2 and 25.');
+        return;
+      }
+      if (!Number.isFinite(maxVal) || maxVal < minVal || maxVal > 25) {
+        onToast(`Max members must be between ${minVal} and 25.`);
+        return;
+      }
+    }
     setBusy(true);
     try {
       await createClassTeam({
@@ -582,7 +588,8 @@ export function ClassesView({
         avatarUrl,
         teamName: newTeamName,
         isInstructor: isClassInstructor,
-        customMaxMembers: isClassInstructor ? newTeamMax : undefined,
+        customMinMembers: isClassInstructor ? Math.floor(newTeamMin) : undefined,
+        customMaxMembers: isClassInstructor ? Math.floor(newTeamMax) : undefined,
         addCreatorAsMember: !isClassInstructor,
       });
       setShowCreateTeam(false);
@@ -624,14 +631,14 @@ export function ClassesView({
         membersByTeam.set(enr.teamId, list);
       }
     }
-    const cleanGroupSize = Math.max(2, Math.min(20, Math.floor(autoGroupSize || 2)));
-    const effectiveCap = Math.max(cleanGroupSize, activeClass.maxGroupSize);
+    const cleanMinSize = Math.max(2, Math.min(20, Math.floor(autoGroupSize || 2)));
+    const cleanMaxSize = Math.max(cleanMinSize, Math.min(20, Math.floor(autoGroupMaxSize || cleanMinSize)));
     return computeAutoAssignPlan({
       existingTeams: teams.map((t) => ({
         id: t.id,
         teamName: t.teamName,
         memberIds: membersByTeam.get(t.id) || [],
-        maxMembers: t.maxMembers,
+        maxMembers: autoUseFirstLayout ? Math.max(t.maxMembers, cleanMaxSize) : t.maxMembers,
         isLocked: t.isLocked,
       })),
       unassignedStudents: unassignedStudents.map((s) => ({
@@ -639,11 +646,11 @@ export function ClassesView({
         displayName: s.displayName,
         avatarUrl: s.avatarUrl,
       })),
-      targetSize: cleanGroupSize,
-      maxSize: effectiveCap,
+      targetSize: cleanMinSize,
+      maxSize: cleanMaxSize,
       remainderMode: 'spread',
       groupingMethod,
-      fillExistingOpenTeams,
+      fillExistingOpenTeams: autoUseFirstLayout ? true : fillExistingOpenTeams,
     });
     // autoGroupShuffleSeed intentionally triggers fresh random shuffles on demand
   }, [
@@ -653,18 +660,24 @@ export function ClassesView({
     teams,
     unassignedStudents,
     autoGroupSize,
+    autoGroupMaxSize,
+    autoUseFirstLayout,
     groupingMethod,
     fillExistingOpenTeams,
     autoGroupShuffleSeed,
   ]);
 
-  const handleOpenAutoAssign = () => {
+  const handleOpenAutoAssign = (overrideMin?: number, overrideMax?: number) => {
     if (!activeClass) return;
     if (unassignedStudents.length === 0) {
       onToast('No unassigned students to group right now.');
       return;
     }
-    setAutoGroupSize(Math.max(2, activeClass.targetGroupSize));
+    const nextMin = Math.max(2, Math.min(20, overrideMin ?? activeClass.targetGroupSize));
+    const nextMax = Math.max(nextMin, Math.min(20, overrideMax ?? activeClass.maxGroupSize));
+    setAutoGroupSize(nextMin);
+    setAutoGroupMaxSize(nextMax);
+    setAutoUseFirstLayout(teams.length > 0);
     setGroupingMethod('random');
     setFillExistingOpenTeams(true);
     setAutoGroupShuffleSeed((n) => n + 1);
@@ -672,20 +685,32 @@ export function ClassesView({
   };
 
   const handleConfirmAutoAssign = async () => {
-    if (!activeClass || autoAssignPlan.length === 0) return;
+    if (!activeClass) return;
+    const planToRun = autoUseFirstLayout && teams.length > 0
+      ? autoAssignPlan.filter((item) => !item.isNew)
+      : autoAssignPlan;
+    if (autoUseFirstLayout && teams.length > 0 && planToRun.length === 0) {
+      setShowAutoGroupModal(false);
+      onToast('First group layout is already full. Increase max members or create new groups.');
+      return;
+    }
+    if (planToRun.length === 0) return;
     setBusy(true);
     try {
       await executeAutoAssign({
         classRecord: activeClass,
         instructorUid: currentUid,
         instructorName: displayName,
-        plan: autoAssignPlan,
+        plan: planToRun,
         lockAfterAssign,
         existingTeams: teams,
+        minMembers: Math.max(2, Math.min(20, Math.floor(autoGroupSize || 2))),
       });
       setShowAutoGroupModal(false);
       onToast(
-        `${groupingMethod === 'random' ? 'Random' : 'Alphabetical'} grouping completed and team rosters updated.`,
+        autoUseFirstLayout && teams.length > 0
+          ? 'Students assigned into the first group layout.'
+          : `${groupingMethod === 'random' ? 'Random' : 'Alphabetical'} grouping completed and team rosters updated.`,
       );
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Unable to group students.');
@@ -729,6 +754,18 @@ export function ClassesView({
   const handleCreateTask = async (e: FormEvent) => {
     e.preventDefault();
     if (!activeClass) return;
+    const effectiveLayout: TaskGroupLayout =
+      taskGroupLayout === 'first_layout' && teams.length > 0 ? 'first_layout' : 'custom_layout';
+    const minSize = Number.parseInt(taskMinGroupSize, 10);
+    const maxSize = Number.parseInt(taskMaxGroupSize, 10);
+    if (!Number.isFinite(minSize) || minSize < 2 || minSize > 20) {
+      onToast('Minimum group size must be between 2 and 20.');
+      return;
+    }
+    if (!Number.isFinite(maxSize) || maxSize < minSize || maxSize > 20) {
+      onToast(`Maximum group size must be between ${minSize} and 20.`);
+      return;
+    }
     setBusy(true);
     try {
       await createClassTask({
@@ -740,12 +777,34 @@ export function ClassesView({
         description: taskDesc,
         maxMarks: taskMarks,
         dueDate: taskDue,
+        groupLayout: effectiveLayout,
+        minGroupSize: minSize,
+        maxGroupSize: maxSize,
+        allowStudentCreateGroup: taskAllowStudentCreate,
       });
+      await updateClassRules(activeClass.id, {
+        targetGroupSize: minSize,
+        maxGroupSize: maxSize,
+        allowStudentCreateGroup: taskAllowStudentCreate,
+        remainderMode: activeClass.remainderMode,
+        formationDeadline: activeClass.formationDeadline,
+      }).catch(() => undefined);
+      const openBuilder =
+        effectiveLayout === 'custom_layout' && taskOpenGroupBuilderAfter && unassignedStudents.length > 0;
       setShowCreateTask(false);
       setTaskTitle('');
       setTaskDesc('');
       setTaskDue('');
-      onToast('Task assigned and enrolled students notified.');
+      setTaskOpenGroupBuilderAfter(false);
+      await onRefreshClasses(activeClass.id);
+      onToast(
+        effectiveLayout === 'first_layout'
+          ? 'Task posted using the first group layout and students notified.'
+          : 'Task assigned with group limits and enrolled students notified.',
+      );
+      if (openBuilder) {
+        handleOpenAutoAssign(minSize, maxSize);
+      }
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Unable to create task.');
     } finally {
@@ -782,7 +841,9 @@ export function ClassesView({
     const canCreateTeam =
       isClassInstructor ||
       (!isClassOwner && activeClass.allowStudentCreateGroup && !myEnrollment?.teamId && !isDeadlinePassed);
-    const bannerClass = getClassBanner(activeClass.classCode);
+    const bannerClass = isClassInstructor
+      ? getClassBanner(activeClass.classCode)
+      : 'bg-gradient-to-br from-emerald-600 to-teal-700';
 
     return (
       <div className="space-y-6">
@@ -955,7 +1016,9 @@ export function ClassesView({
                 onClick={() => setDetailTab(tab.id)}
                 className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                   detailTab === tab.id
-                    ? 'bg-white dark:bg-[#1c1c1f] text-slate-900 dark:text-white shadow-sm'
+                    ? isClassInstructor
+                      ? 'bg-white dark:bg-[#1c1c1f] text-slate-900 dark:text-white shadow-sm'
+                      : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 shadow-sm'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
@@ -974,7 +1037,7 @@ export function ClassesView({
               {isClassInstructor && unassignedStudents.length > 0 && (
                 <button
                   type="button"
-                  onClick={handleOpenAutoAssign}
+                  onClick={() => handleOpenAutoAssign()}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 cursor-pointer whitespace-nowrap"
                 >
                   <Shuffle className="w-3.5 h-3.5" />
@@ -985,10 +1048,15 @@ export function ClassesView({
                 <button
                   type="button"
                   onClick={() => {
-                    setNewTeamMax(activeClass.maxGroupSize);
+                    setNewTeamMin(Math.max(2, activeClass.targetGroupSize));
+                    setNewTeamMax(Math.max(2, activeClass.maxGroupSize));
                     setShowCreateTeam(true);
                   }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 cursor-pointer whitespace-nowrap"
+                  className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg text-slate-950 cursor-pointer whitespace-nowrap ${
+                    isClassInstructor
+                      ? 'bg-sky-500 hover:bg-sky-400'
+                      : 'bg-emerald-500 hover:bg-emerald-400'
+                  }`}
                 >
                   <Plus className="w-3.5 h-3.5" />
                   Create Team
@@ -1000,7 +1068,14 @@ export function ClassesView({
           {detailTab === 'tasks' && isClassInstructor && (
             <button
               type="button"
-              onClick={() => setShowCreateTask(true)}
+              onClick={() => {
+                setTaskGroupLayout(teams.length > 0 ? 'first_layout' : 'custom_layout');
+                setTaskMinGroupSize(String(Math.max(2, activeClass.targetGroupSize || 2)));
+                setTaskMaxGroupSize(String(Math.max(2, activeClass.maxGroupSize || 5)));
+                setTaskAllowStudentCreate(activeClass.allowStudentCreateGroup);
+                setTaskOpenGroupBuilderAfter(false);
+                setShowCreateTask(true);
+              }}
               className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" />
@@ -1058,8 +1133,16 @@ export function ClassesView({
               {canCreateTeam && (
                 <button
                   type="button"
-                  onClick={() => setShowCreateTeam(true)}
-                  className="px-4 py-2 text-xs font-medium rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 cursor-pointer"
+                  onClick={() => {
+                    setNewTeamMin(Math.max(2, activeClass.targetGroupSize));
+                    setNewTeamMax(Math.max(2, activeClass.maxGroupSize));
+                    setShowCreateTeam(true);
+                  }}
+                  className={`px-4 py-2 text-xs font-semibold rounded-lg text-slate-950 cursor-pointer ${
+                    isClassInstructor
+                      ? 'bg-sky-500 hover:bg-sky-400'
+                      : 'bg-emerald-500 hover:bg-emerald-400'
+                  }`}
                 >
                   Create First Team
                 </button>
@@ -1092,12 +1175,17 @@ export function ClassesView({
                         {team.teamName}
                       </h3>
                       <div className="flex items-center justify-between text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 mb-1.5">
-                        <span>{team.memberCount} / {team.maxMembers} seats</span>
+                        <span>
+                          {team.memberCount} / {team.maxMembers} seats
+                          {team.minMembers ? ` (min ${team.minMembers})` : ''}
+                        </span>
                         <span>{Math.round((team.memberCount / team.maxMembers) * 100)}%</span>
                       </div>
                       <div className="h-1.5 rounded-full bg-slate-200 dark:bg-[#1c1c1f] overflow-hidden">
                         <div
-                          className={`h-full rounded-full ${team.isLocked ? 'bg-amber-500' : 'bg-sky-400'}`}
+                          className={`h-full rounded-full ${
+                            team.isLocked ? 'bg-amber-500' : isClassInstructor ? 'bg-sky-400' : 'bg-emerald-500'
+                          }`}
                           style={{ width: `${Math.min(100, Math.round((team.memberCount / team.maxMembers) * 100))}%` }}
                         />
                       </div>
@@ -1132,7 +1220,7 @@ export function ClassesView({
                           type="button"
                           disabled={busy}
                           onClick={() => void handleJoinTeam(team)}
-                          className="ml-auto px-3 py-1.5 text-[11px] font-semibold rounded-md bg-sky-500 text-slate-950 hover:bg-sky-400 cursor-pointer"
+                          className="ml-auto px-3 py-1.5 text-[11px] font-semibold rounded-md bg-emerald-500 text-slate-950 hover:bg-emerald-400 cursor-pointer"
                         >
                           Join Team
                         </button>
@@ -1417,17 +1505,35 @@ export function ClassesView({
             <div className="divide-y divide-slate-200 dark:divide-[#2a2a2d] rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416]">
               {tasks.map((t) => (
                 <div key={t.id} className="p-5 flex items-start justify-between gap-4">
-                  <div>
+                  <div className="min-w-0">
                     <h3 className="font-display text-base font-semibold text-slate-900 dark:text-white">
                       {t.title}
                     </h3>
-                    <div className="flex items-center gap-2 text-xs font-mono text-slate-500 dark:text-slate-400 mt-1">
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-slate-500 dark:text-slate-400 mt-1">
                       <span>{t.maxMarks} max marks</span>
                       {t.dueDate && (
                         <>
                           <span aria-hidden="true">·</span>
                           <span>Due {t.dueDate}</span>
                         </>
+                      )}
+                      {t.groupLayout && (
+                        <span
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
+                            t.groupLayout === 'first_layout'
+                              ? isClassInstructor
+                                ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                                : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-slate-200/70 dark:bg-[#1c1c1f] text-slate-700 dark:text-slate-300'
+                          }`}
+                        >
+                          {t.groupLayout === 'first_layout' ? 'First group layout' : 'New group layout'}
+                        </span>
+                      )}
+                      {t.minGroupSize && t.maxGroupSize && (
+                        <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#1c1c1f] text-slate-600 dark:text-slate-300 text-[10px]">
+                          Groups: {t.minGroupSize}–{t.maxGroupSize}
+                        </span>
                       )}
                     </div>
                     {t.description && (
@@ -1437,14 +1543,26 @@ export function ClassesView({
                     )}
                   </div>
                   {isClassInstructor && (
-                    <button
-                      type="button"
-                      onClick={() => void deleteClassTask(activeClass.id, t.id)}
-                      aria-label="Delete task"
-                      className="p-1.5 text-slate-400 hover:text-rose-500 cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {unassignedStudents.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenAutoAssign(t.minGroupSize, t.maxGroupSize)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-md border border-sky-500/35 bg-sky-500/10 text-sky-700 dark:text-sky-300 hover:bg-sky-500/20 cursor-pointer whitespace-nowrap"
+                        >
+                          <Shuffle className="w-3 h-3" />
+                          Group
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void deleteClassTask(activeClass.id, t.id)}
+                        aria-label="Delete task"
+                        className="p-1.5 text-slate-400 hover:text-rose-500 cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   )}
                 </div>
               ))}
@@ -1472,20 +1590,35 @@ export function ClassesView({
                     value={newTeamName}
                     onChange={(e) => setNewTeamName(e.target.value)}
                     placeholder="Team Alpha"
-                    className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
+                    className={`w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none ${
+                      isClassInstructor ? 'focus:border-sky-500' : 'focus:border-emerald-500'
+                    }`}
                   />
                 </div>
                 {isClassInstructor ? (
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Max Members</label>
-                    <input
-                      type="number"
-                      min={2}
-                      max={25}
-                      value={newTeamMax}
-                      onChange={(e) => setNewTeamMax(Number(e.target.value) || activeClass.maxGroupSize)}
-                      className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
-                    />
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Min Members</label>
+                      <input
+                        type="number"
+                        min={2}
+                        max={25}
+                        value={newTeamMin}
+                        onChange={(e) => setNewTeamMin(Number(e.target.value) || 2)}
+                        className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Max Members</label>
+                      <input
+                        type="number"
+                        min={Math.max(2, newTeamMin)}
+                        max={25}
+                        value={newTeamMax}
+                        onChange={(e) => setNewTeamMax(Number(e.target.value) || activeClass.maxGroupSize)}
+                        className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
+                      />
+                    </div>
                   </div>
                 ) : (
                   <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/5 p-3 text-xs text-slate-700 dark:text-slate-300 space-y-1">
@@ -1493,7 +1626,7 @@ export function ClassesView({
                       Team Requirements Applied Automatically
                     </p>
                     <p>
-                      · Team cap is fixed at <span className="font-mono font-semibold">{activeClass.maxGroupSize}</span> members (target {activeClass.targetGroupSize})
+                      · Team size: min <span className="font-mono font-semibold">{activeClass.targetGroupSize}</span> · max <span className="font-mono font-semibold">{activeClass.maxGroupSize}</span> members
                     </p>
                     <p>· One team per student · You are enrolled as Team Lead upon creation</p>
                     {activeClass.formationDeadline && (
@@ -1505,7 +1638,15 @@ export function ClassesView({
                   <button type="button" onClick={() => setShowCreateTeam(false)} className="px-4 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#2a2a2d] cursor-pointer">
                     Cancel
                   </button>
-                  <button type="submit" disabled={busy} className="px-4 py-2 text-xs font-semibold rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 cursor-pointer">
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className={`px-4 py-2 text-xs font-semibold rounded-lg text-slate-950 cursor-pointer ${
+                      isClassInstructor
+                        ? 'bg-sky-500 hover:bg-sky-400'
+                        : 'bg-emerald-500 hover:bg-emerald-400'
+                    }`}
+                  >
                     {busy ? 'Creating...' : 'Create Team'}
                   </button>
                 </div>
@@ -1590,7 +1731,7 @@ export function ClassesView({
                     Group Students ({unassignedStudents.length} Unassigned)
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    Choose Random or Alphabetical grouping and enter how many students belong in each group.
+                    Reuse the first group layout or create new groups with minimum and maximum member limits.
                   </p>
                 </div>
                 <button
@@ -1602,9 +1743,36 @@ export function ClassesView({
                 </button>
               </div>
 
-              {/* Grouping Method + Students Per Group */}
+              {teams.length > 0 && (
+                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-slate-100 dark:bg-[#0a0a0b] border border-slate-200 dark:border-[#2a2a2d]">
+                  <button
+                    type="button"
+                    onClick={() => setAutoUseFirstLayout(true)}
+                    className={`py-2 px-2.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                      autoUseFirstLayout
+                        ? 'bg-sky-500 text-slate-950'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    Use first group layout ({teams.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAutoUseFirstLayout(false)}
+                    className={`py-2 px-2.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                      !autoUseFirstLayout
+                        ? 'bg-sky-500 text-slate-950'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    Create new groups
+                  </button>
+                </div>
+              )}
+
+              {/* Grouping Method + Min / Max Group Size */}
               <div className="grid sm:grid-cols-12 gap-3 items-end">
-                <div className="sm:col-span-7">
+                <div className="sm:col-span-5">
                   <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
                     Grouping Method
                   </label>
@@ -1612,7 +1780,7 @@ export function ClassesView({
                     <button
                       type="button"
                       onClick={() => setGroupingMethod('random')}
-                      className={`inline-flex items-center justify-center gap-1.5 py-2 px-2.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                      className={`inline-flex items-center justify-center gap-1 py-2 px-2 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                         groupingMethod === 'random'
                           ? 'bg-sky-500 text-slate-950'
                           : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -1624,33 +1792,54 @@ export function ClassesView({
                     <button
                       type="button"
                       onClick={() => setGroupingMethod('alphabetical')}
-                      className={`inline-flex items-center justify-center gap-1.5 py-2 px-2.5 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                      className={`inline-flex items-center justify-center gap-1 py-2 px-2 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
                         groupingMethod === 'alphabetical'
                           ? 'bg-sky-500 text-slate-950'
                           : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                       }`}
                     >
                       <ArrowDownAZ className="w-3.5 h-3.5" />
-                      Alphabetical
+                      A–Z
                     </button>
                   </div>
                 </div>
 
-                <div className="sm:col-span-5 flex items-end gap-2">
+                <div className="sm:col-span-7 flex items-end gap-2">
                   <div className="flex-1">
                     <label
-                      htmlFor="gw-group-size"
+                      htmlFor="gw-group-min"
                       className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5"
                     >
-                      Students per Group
+                      Min Size
                     </label>
                     <input
-                      id="gw-group-size"
+                      id="gw-group-min"
                       type="number"
                       min={2}
                       max={20}
                       value={autoGroupSize}
-                      onChange={(e) => setAutoGroupSize(Math.max(2, Math.min(20, Number(e.target.value) || 2)))}
+                      onChange={(e) => {
+                        const nextMin = Math.max(2, Math.min(20, Number(e.target.value) || 2));
+                        setAutoGroupSize(nextMin);
+                        if (autoGroupMaxSize < nextMin) setAutoGroupMaxSize(nextMin);
+                      }}
+                      className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
+                    />
+                  </div>
+                  <div className="flex-1">
+                    <label
+                      htmlFor="gw-group-max"
+                      className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5"
+                    >
+                      Max Size
+                    </label>
+                    <input
+                      id="gw-group-max"
+                      type="number"
+                      min={autoGroupSize}
+                      max={20}
+                      value={autoGroupMaxSize}
+                      onChange={(e) => setAutoGroupMaxSize(Math.max(autoGroupSize, Math.min(20, Number(e.target.value) || autoGroupSize)))}
                       className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
                     />
                   </div>
@@ -1668,10 +1857,16 @@ export function ClassesView({
               </div>
 
               <div className="rounded-lg border border-sky-500/25 bg-sky-500/5 px-3.5 py-2.5 text-xs text-slate-700 dark:text-slate-300 space-y-1.5">
-                <p>
-                  Remaining students below <span className="font-mono font-semibold">{autoGroupSize}</span> per group are automatically added into the formed groups so no student is left stranded alone.
-                </p>
-                {teams.some((t) => !t.isLocked && t.memberCount < autoGroupSize) && (
+                {autoUseFirstLayout && teams.length > 0 ? (
+                  <p>
+                    Using the existing first group layout ({teams.length} teams). Unassigned students are placed into open seats up to <span className="font-mono font-semibold">{autoGroupMaxSize}</span> members per team without creating new groups.
+                  </p>
+                ) : (
+                  <p>
+                    Groups target <span className="font-mono font-semibold">{autoGroupSize}–{autoGroupMaxSize}</span> members. Remainder students are automatically placed into formed groups so nobody is left alone.
+                  </p>
+                )}
+                {!autoUseFirstLayout && teams.some((t) => !t.isLocked && t.memberCount < autoGroupSize) && (
                   <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200 cursor-pointer pt-1">
                     <input
                       type="checkbox"
@@ -1684,13 +1879,16 @@ export function ClassesView({
               </div>
 
               <div className="max-h-60 overflow-y-auto divide-y divide-slate-100 dark:divide-[#202023]/80 border border-slate-200 dark:border-[#2a2a2d] rounded-lg px-4">
-                {autoAssignPlan.map((item) => (
+                {(autoUseFirstLayout && teams.length > 0
+                  ? autoAssignPlan.filter((i) => !i.isNew)
+                  : autoAssignPlan
+                ).map((item) => (
                   <div key={item.teamId} className="py-3">
                     <div className="flex items-center justify-between text-xs font-medium mb-1">
                       <span className="text-slate-900 dark:text-white">
                         {item.teamName}{' '}
                         <span className="text-slate-500 dark:text-slate-400 font-normal">
-                          {item.isNew ? '(New Group)' : '(Added to Existing)'}
+                          {item.isNew ? '(New Group)' : '(First Group Layout)'}
                         </span>
                       </span>
                       <span className="font-mono text-slate-500">
@@ -1703,6 +1901,11 @@ export function ClassesView({
                     </p>
                   </div>
                 ))}
+                {autoUseFirstLayout && teams.length > 0 && autoAssignPlan.filter((i) => !i.isNew).length === 0 && (
+                  <p className="py-5 text-center text-xs text-slate-500">
+                    All existing teams are full or locked. Increase Max Size or switch to &ldquo;Create new groups&rdquo;.
+                  </p>
+                )}
               </div>
 
               <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
@@ -1724,21 +1927,30 @@ export function ClassesView({
                 </button>
                 <button
                   type="button"
-                  disabled={busy || autoAssignPlan.length === 0}
+                  disabled={
+                    busy ||
+                    (autoUseFirstLayout && teams.length > 0
+                      ? autoAssignPlan.filter((i) => !i.isNew).length === 0
+                      : autoAssignPlan.length === 0)
+                  }
                   onClick={() => void handleConfirmAutoAssign()}
                   className="px-4 py-2 text-xs font-semibold rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 disabled:opacity-60 cursor-pointer"
                 >
-                  {busy ? 'Creating Groups...' : `Confirm & Group (${unassignedStudents.length})`}
+                  {busy
+                    ? 'Saving Groups...'
+                    : autoUseFirstLayout && teams.length > 0
+                      ? 'Apply to First Layout'
+                      : `Confirm & Group (${unassignedStudents.length})`}
                 </button>
               </div>
             </div>
           </div>
         )}
 
-        {/* Create Task Modal */}
+        {/* Create Task Modal (with Group Setup & First Layout Reuse) */}
         {showCreateTask && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm">
-            <div className="w-full max-w-md rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-6">
+            <div className="w-full max-w-lg rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-6 max-h-[90vh] overflow-y-auto">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-white">Assign Class Task</h3>
                 <button type="button" onClick={() => setShowCreateTask(false)} className="text-slate-400 hover:text-white cursor-pointer">
@@ -1748,11 +1960,11 @@ export function ClassesView({
               <form onSubmit={handleCreateTask} className="space-y-4">
                 <div>
                   <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Task Title</label>
-                  <input type="text" required maxLength={140} value={taskTitle} onChange={(e) => setTaskTitle(e.target.value)} placeholder="Milestone 1: Architecture Spec" className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b]" />
+                  <input type="text" required maxLength={140} value={taskTitle} onChange={(e) => setTaskTitle(e.target.value)} placeholder="Milestone 1: Architecture Spec" className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] focus:outline-none focus:border-sky-500" />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Instructions</label>
-                  <textarea rows={3} maxLength={1000} value={taskDesc} onChange={(e) => setTaskDesc(e.target.value)} placeholder="Deliverables and peer-review expectations." className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] resize-none" />
+                  <textarea rows={3} maxLength={1000} value={taskDesc} onChange={(e) => setTaskDesc(e.target.value)} placeholder="Deliverables and peer-review expectations." className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] resize-none focus:outline-none focus:border-sky-500" />
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
@@ -1764,6 +1976,102 @@ export function ClassesView({
                     <input type="date" value={taskDue} onChange={(e) => setTaskDue(e.target.value)} className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b]" />
                   </div>
                 </div>
+
+                {/* Group Creation & Limits moved to Task Creation */}
+                <div className="rounded-xl border border-sky-500/25 bg-sky-500/5 p-4 space-y-3">
+                  <div>
+                    <p className="text-xs font-semibold text-slate-900 dark:text-white">Group Creation &amp; Layout</p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      Reuse the class&apos;s first group layout or define new minimum and maximum group sizes for this task.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-white dark:bg-[#0a0a0b] border border-slate-200 dark:border-[#2a2a2d]">
+                    <button
+                      type="button"
+                      disabled={teams.length === 0}
+                      onClick={() => setTaskGroupLayout('first_layout')}
+                      className={`py-2 px-2 text-xs font-semibold rounded-md transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                        taskGroupLayout === 'first_layout' && teams.length > 0
+                          ? 'bg-sky-500 text-slate-950'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      Use first group layout
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTaskGroupLayout('custom_layout')}
+                      className={`py-2 px-2 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
+                        taskGroupLayout === 'custom_layout' || teams.length === 0
+                          ? 'bg-sky-500 text-slate-950'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      Create new groups
+                    </button>
+                  </div>
+
+                  {taskGroupLayout === 'first_layout' && teams.length > 0 ? (
+                    <p className="text-[11px] text-sky-700 dark:text-sky-300">
+                      Reuses the existing {teams.length} team{teams.length === 1 ? '' : 's'} already formed in this class without creating duplicates.
+                    </p>
+                  ) : teams.length === 0 ? (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      No groups exist yet — set the minimum and maximum size below to create your first group layout.
+                    </p>
+                  ) : null}
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Minimum Group Size</label>
+                      <input
+                        type="number"
+                        min={2}
+                        max={20}
+                        step={1}
+                        required
+                        value={taskMinGroupSize}
+                        onChange={(e) => setTaskMinGroupSize(e.target.value)}
+                        className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#0a0a0b] focus:outline-none focus:border-sky-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Maximum Group Size</label>
+                      <input
+                        type="number"
+                        min={Math.max(2, Number.parseInt(taskMinGroupSize, 10) || 2)}
+                        max={20}
+                        step={1}
+                        required
+                        value={taskMaxGroupSize}
+                        onChange={(e) => setTaskMaxGroupSize(e.target.value)}
+                        className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#0a0a0b] focus:outline-none focus:border-sky-500"
+                      />
+                    </div>
+                  </div>
+
+                  <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={taskAllowStudentCreate}
+                      onChange={(e) => setTaskAllowStudentCreate(e.target.checked)}
+                    />
+                    Allow students to create their own groups
+                  </label>
+
+                  {(taskGroupLayout === 'custom_layout' || teams.length === 0) && unassignedStudents.length > 0 && (
+                    <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={taskOpenGroupBuilderAfter}
+                        onChange={(e) => setTaskOpenGroupBuilderAfter(e.target.checked)}
+                      />
+                      Open group builder after posting ({unassignedStudents.length} unassigned)
+                    </label>
+                  )}
+                </div>
+
                 <div className="flex justify-end gap-2 pt-2">
                   <button type="button" onClick={() => setShowCreateTask(false)} className="px-4 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#2a2a2d] cursor-pointer">Cancel</button>
                   <button type="submit" disabled={busy} className="px-4 py-2 text-xs font-semibold rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 cursor-pointer">Post Task</button>
@@ -2054,13 +2362,21 @@ export function ClassesView({
                       setDetailTab(classPendingCount > 0 && activeMode === 'instructor' ? 'students' : 'teams');
                       onSelectClass(cls.id);
                     }}
-                    className="group text-left rounded-2xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] overflow-hidden hover:border-sky-500/60 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between"
+                    className={`group text-left rounded-2xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] overflow-hidden hover:shadow-md transition-all cursor-pointer flex flex-col justify-between ${
+                      activeMode === 'student' ? 'hover:border-emerald-500/60' : 'hover:border-sky-500/60'
+                    }`}
                   >
-                    <div className={`p-5 text-white ${getClassBanner(cls.classCode)}`}>
+                    <div
+                      className={`p-5 text-white ${
+                        activeMode === 'student'
+                          ? 'bg-gradient-to-br from-emerald-600 to-teal-700'
+                          : getClassBanner(cls.classCode)
+                      }`}
+                    >
                       <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-white/90 mb-2">
                         <span className="font-semibold">{cls.classCode}</span>
                         {activeMode === 'student' ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500 text-slate-950 font-bold text-[10px]">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-400 text-slate-950 font-bold text-[10px]">
                             <CheckCircle2 className="w-3 h-3" />
                             Approved
                           </span>
@@ -2122,7 +2438,9 @@ export function ClassesView({
                               ? 'border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-500'
                               : countdown.isUrgent
                                 ? 'border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300'
-                                : 'border-sky-500/25 bg-sky-500/5 text-sky-700 dark:text-sky-300'
+                                : activeMode === 'student'
+                                  ? 'border-emerald-500/25 bg-emerald-500/5 text-emerald-700 dark:text-emerald-300'
+                                  : 'border-sky-500/25 bg-sky-500/5 text-sky-700 dark:text-sky-300'
                             : 'border-slate-200/80 dark:border-[#202023] bg-slate-50/70 dark:bg-[#0a0a0b] text-slate-500'
                         }`}
                       >
@@ -2137,7 +2455,7 @@ export function ClassesView({
 
                       <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-[#202023]/80 text-xs font-mono text-slate-500 dark:text-slate-400">
                         <span>{cls.studentCount} students · {cls.teamCount} teams</span>
-                        <ArrowRight className="w-3.5 h-3.5 text-sky-500" />
+                        <ArrowRight className={`w-3.5 h-3.5 ${activeMode === 'student' ? 'text-emerald-500' : 'text-sky-500'}`} />
                       </div>
                     </div>
                   </button>
@@ -2148,7 +2466,7 @@ export function ClassesView({
         );
       })()}
 
-      {/* Create Class Modal */}
+      {/* Create Class Modal (group sizing configured during task creation) */}
       {showCreateClass && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm">
           <div className="w-full max-w-lg rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-6">
@@ -2162,66 +2480,24 @@ export function ClassesView({
               <div className="grid sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Class Name</label>
-                  <input type="text" required maxLength={150} value={className} onChange={(e) => setClassName(e.target.value)} placeholder="Database Systems — Sec A" className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b]" />
+                  <input type="text" required maxLength={150} value={className} onChange={(e) => setClassName(e.target.value)} placeholder="Database Systems — Sec A" className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] focus:outline-none focus:border-sky-500" />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Custom Code</label>
-                  <input type="text" maxLength={24} value={customClassCode} onChange={(e) => setCustomClassCode(e.target.value.toUpperCase())} placeholder="Auto (CLS-...)" className="w-full px-3 py-2 text-xs font-mono uppercase rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b]" />
+                  <input type="text" maxLength={24} value={customClassCode} onChange={(e) => setCustomClassCode(e.target.value.toUpperCase())} placeholder="Optional" className="w-full px-3 py-2 text-xs font-mono uppercase rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] focus:outline-none focus:border-sky-500" />
                 </div>
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Description</label>
-                <textarea rows={2} maxLength={300} value={classDesc} onChange={(e) => setClassDesc(e.target.value)} placeholder="Term overview and group project expectations." className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] resize-none" />
+                <textarea rows={2} maxLength={300} value={classDesc} onChange={(e) => setClassDesc(e.target.value)} placeholder="Term overview and group project expectations." className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] resize-none focus:outline-none focus:border-sky-500" />
               </div>
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Min Size (&gt; 1)</label>
-                  <input
-                    type="number"
-                    min={2}
-                    max={20}
-                    step={1}
-                    required
-                    value={targetSizeInput}
-                    onChange={(e) => setTargetSizeInput(e.target.value)}
-                    placeholder="2"
-                    className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Max Size</label>
-                  <input
-                    type="number"
-                    min={Math.max(2, Number.parseInt(targetSizeInput, 10) || 2)}
-                    max={20}
-                    step={1}
-                    required
-                    value={maxSizeInput}
-                    onChange={(e) => setMaxSizeInput(e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Remainder</label>
-                  <select value={remainderMode} onChange={(e) => setRemainderMode(e.target.value as RemainderMode)} className="w-full px-2 py-2 text-xs rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b]">
-                    <option value="spread">Spread</option>
-                    <option value="small_group">Small Group</option>
-                  </select>
-                </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Class / Final Deadline</label>
+                <input type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] focus:outline-none focus:border-sky-500" />
               </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 -mt-2">
-                Min size must be greater than 1 (2–20). Max size can be set anywhere from Min size up to 20.
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Group sizes and team layout options are configured when you create a task inside this class.
               </p>
-              <div className="grid grid-cols-2 gap-3 items-center">
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Class / Final Deadline</label>
-                  <input type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} className="w-full px-3 py-2 text-xs font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b]" />
-                </div>
-                <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 mt-5 cursor-pointer">
-                  <input type="checkbox" checked={allowStudentCreate} onChange={(e) => setAllowStudentCreate(e.target.checked)} />
-                  Students can create teams
-                </label>
-              </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setShowCreateClass(false)} className="px-4 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#2a2a2d] cursor-pointer">Cancel</button>
                 <button type="submit" disabled={busy} className="px-4 py-2 text-xs font-semibold rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 cursor-pointer">

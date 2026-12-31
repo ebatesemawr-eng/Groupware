@@ -28,6 +28,7 @@ import type {
   ClassTeam,
   CodeResolutionResult,
   RemainderMode,
+  TaskGroupLayout,
   TeacherProfile,
   UserClassEnrollment,
   UserClassJoinRequest,
@@ -625,6 +626,7 @@ export async function createClassTeam(input: {
   avatarUrl: string;
   teamName: string;
   isInstructor: boolean;
+  customMinMembers?: number;
   customMaxMembers?: number;
   addCreatorAsMember: boolean;
 }): Promise<ClassTeam> {
@@ -664,6 +666,9 @@ export async function createClassTeam(input: {
   const maxMembers = input.isInstructor && input.customMaxMembers
     ? Math.max(2, Math.min(25, Math.floor(input.customMaxMembers)))
     : classRecord.maxGroupSize;
+  const minMembers = input.isInstructor && input.customMinMembers
+    ? Math.max(2, Math.min(maxMembers, Math.floor(input.customMinMembers)))
+    : Math.max(2, Math.min(maxMembers, classRecord.targetGroupSize));
 
   // Create linked governance workspace so the team automatically has Propose-Approve-Commit & Audit
   const workspaceId = await createWorkspace({
@@ -691,6 +696,7 @@ export async function createClassTeam(input: {
       teamName,
       joinCode,
       inviteToken,
+      minMembers,
       maxMembers,
       memberCount: initialCount,
       isLocked: false,
@@ -740,6 +746,7 @@ export async function createClassTeam(input: {
     teamName,
     joinCode,
     inviteToken,
+    minMembers,
     maxMembers,
     memberCount: initialCount,
     isLocked: false,
@@ -947,6 +954,7 @@ export async function executeAutoAssign(input: {
   plan: AutoAssignTeamOutput[];
   lockAfterAssign: boolean;
   existingTeams: ClassTeam[];
+  minMembers?: number;
 }): Promise<void> {
   const { classRecord, plan, lockAfterAssign, existingTeams } = input;
   let newTeamsCreated = 0;
@@ -961,6 +969,7 @@ export async function executeAutoAssign(input: {
         avatarUrl: '',
         teamName: item.teamName,
         isInstructor: true,
+        customMinMembers: input.minMembers,
         customMaxMembers: item.maxMembers,
         addCreatorAsMember: false,
       });
@@ -1145,11 +1154,23 @@ export async function createClassTask(input: {
   description: string;
   maxMarks: number;
   dueDate: string;
+  groupLayout?: TaskGroupLayout;
+  minGroupSize?: number;
+  maxGroupSize?: number;
+  allowStudentCreateGroup?: boolean;
 }): Promise<ClassTask> {
   const taskId = generateSafeId('tsk');
   const cleanTitle = cleanStr(input.title, 140);
   const cleanDue = cleanStr(input.dueDate, 40);
-  const data = {
+  const safeMin =
+    input.minGroupSize !== undefined
+      ? Math.max(2, Math.min(20, Math.floor(input.minGroupSize)))
+      : undefined;
+  const safeMax =
+    input.maxGroupSize !== undefined
+      ? Math.max(safeMin ?? 2, Math.min(20, Math.floor(input.maxGroupSize)))
+      : undefined;
+  const data: Record<string, unknown> = {
     id: taskId,
     classId: input.classId,
     title: cleanTitle,
@@ -1159,6 +1180,18 @@ export async function createClassTask(input: {
     createdBy: input.instructorUid,
     createdAt: serverTimestamp(),
   };
+  if (input.groupLayout) {
+    data.groupLayout = input.groupLayout;
+  }
+  if (safeMin !== undefined) {
+    data.minGroupSize = safeMin;
+  }
+  if (safeMax !== undefined) {
+    data.maxGroupSize = safeMax;
+  }
+  if (input.allowStudentCreateGroup !== undefined) {
+    data.allowStudentCreateGroup = input.allowStudentCreateGroup;
+  }
   try {
     await setDoc(doc(db, 'classes', input.classId, 'tasks', taskId), data);
   } catch (error) {

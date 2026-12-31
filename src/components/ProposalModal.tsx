@@ -10,8 +10,9 @@ const ACCEPTED_TYPES =
   '.pdf,.doc,.docx,.txt,.md,.csv,.json,.ppt,.pptx,.xls,.xlsx,.png,.jpg,.jpeg,.webp';
 
 interface ProposalModalProps {
-  elements: ProjectElement[];
+  elements?: ProjectElement[];
   defaultElement?: ProjectElement | null;
+  mode?: ChangeType;
   subjectDomain?: SubjectDomain;
   requiredApprovals: number;
   onClose: () => void;
@@ -58,8 +59,8 @@ function readAsText(file: File): Promise<string> {
 }
 
 export function ProposalModal({
-  elements,
   defaultElement = null,
+  mode,
   subjectDomain = 'general',
   requiredApprovals,
   onClose,
@@ -68,44 +69,26 @@ export function ProposalModal({
   const defaultCat =
     SUBJECT_DOMAINS.find((d) => d.value === subjectDomain)?.defaultCategory || 'research';
 
-  const [changeType, setChangeType] = useState<ChangeType>(
-    defaultElement ? 'modify' : elements.length > 0 ? 'modify' : 'create',
-  );
-  const [selectedId, setSelectedId] = useState<string>(defaultElement?.id || elements[0]?.id || '');
-  const activeElement = changeType === 'create' ? null : elements.find((e) => e.id === selectedId) || null;
+  const changeType: ChangeType = defaultElement
+    ? mode === 'delete'
+      ? 'delete'
+      : 'modify'
+    : 'create';
+  const activeElement = changeType === 'create' ? null : defaultElement;
 
   const [elementTitle, setElementTitle] = useState(activeElement?.title || '');
   const [category, setCategory] = useState<ElementCategory>(activeElement?.category || defaultCat);
   const [title, setTitle] = useState('');
   const [rationale, setRationale] = useState('');
-  const [proposedContent, setProposedContent] = useState(activeElement?.content || '');
+  const [proposedContent, setProposedContent] = useState(
+    changeType === 'modify' ? activeElement?.content || '' : '',
+  );
   const [complexityWeight, setComplexityWeight] = useState(activeElement?.complexityWeight || 3);
   const [attachments, setAttachments] = useState<PendingAttachmentInput[]>([]);
   const [textPreviewByIdx, setTextPreviewByIdx] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-  const handleSelectChange = (id: string) => {
-    setSelectedId(id);
-    const el = elements.find((item) => item.id === id);
-    if (el) {
-      setElementTitle(el.title);
-      setCategory(el.category);
-      setProposedContent(el.content);
-      setComplexityWeight(el.complexityWeight);
-    }
-  };
-
-  const handleTypeSwitch = (nextType: ChangeType) => {
-    setChangeType(nextType);
-    if (nextType === 'create') {
-      setElementTitle('');
-      setProposedContent('');
-    } else if (elements[0]) {
-      handleSelectChange(selectedId || elements[0].id);
-    }
-  };
 
   const handleFilesSelected = async (e: ChangeEvent<HTMLInputElement>) => {
     setError(null);
@@ -232,10 +215,16 @@ export function ProposalModal({
         <div className="flex items-start justify-between mb-5">
           <div>
             <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
-              Submit Deliverable for Review
+              {changeType === 'create'
+                ? 'Submit New Deliverable'
+                : changeType === 'modify'
+                  ? 'Propose Update'
+                  : 'Propose Archive'}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Your team reviews and votes Approve or Reject ({requiredApprovals} approval{requiredApprovals === 1 ? '' : 's'} required). Approved work publishes automatically to Master Deliverables for your instructor to review.
+              {changeType === 'delete'
+                ? `Your team must approve (${requiredApprovals} approval${requiredApprovals === 1 ? '' : 's'} required) before archiving this Master Deliverable. Its history stays safe in the Audit Ledger.`
+                : `Your team reviews and votes Approve or Reject (${requiredApprovals} approval${requiredApprovals === 1 ? '' : 's'} required). Approved work publishes automatically to Master Deliverables for your instructor to review.`}
             </p>
           </div>
           <button
@@ -249,34 +238,12 @@ export function ProposalModal({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-[#0a0a0b]">
-            {(['modify', 'create', 'delete'] as ChangeType[]).map((t) => (
-              <button
-                key={t}
-                type="button"
-                disabled={t !== 'create' && elements.length === 0}
-                onClick={() => handleTypeSwitch(t)}
-                className={`flex-1 px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-                  changeType === t
-                    ? 'bg-white dark:bg-[#1c1c1f] text-slate-900 dark:text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                {t === 'create'
-                  ? 'New Deliverable'
-                  : t === 'modify'
-                    ? 'Update Deliverable'
-                    : 'Archive Deliverable'}
-              </button>
-            ))}
-          </div>
-
-          <div className="grid sm:grid-cols-3 gap-3">
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
-                {changeType === 'create' ? 'New Deliverable Title' : 'Target Deliverable'}
-              </label>
-              {changeType === 'create' ? (
+          {changeType === 'create' ? (
+            <div className="grid sm:grid-cols-3 gap-3">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
+                  Deliverable Title
+                </label>
                 <input
                   type="text"
                   required
@@ -286,42 +253,50 @@ export function ProposalModal({
                   placeholder="Literature Review, Lab Findings, or Research Report"
                   className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
                 />
-              ) : (
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
+                  Deliverable Type
+                </label>
                 <select
-                  value={selectedId}
-                  onChange={(e) => handleSelectChange(e.target.value)}
-                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value as ElementCategory)}
+                  className="w-full px-2.5 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
                 >
-                  {elements.map((el) => (
-                    <option key={el.id} value={el.id}>
-                      {el.title} (v{el.version})
-                    </option>
+                  {GROUPS.map((group) => (
+                    <optgroup key={group} label={group}>
+                      {CATEGORY_OPTIONS.filter((c) => c.group === group).map((c) => (
+                        <option key={c.value} value={c.value}>
+                          {c.label}
+                        </option>
+                      ))}
+                    </optgroup>
                   ))}
                 </select>
-              )}
+              </div>
             </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
-                Deliverable Type
-              </label>
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value as ElementCategory)}
-                className="w-full px-2.5 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
-              >
-                {GROUPS.map((group) => (
-                  <optgroup key={group} label={group}>
-                    {CATEGORY_OPTIONS.filter((c) => c.group === group).map((c) => (
-                      <option key={c.value} value={c.value}>
-                        {c.label}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
+          ) : (
+            <div
+              className={`rounded-lg border px-3.5 py-2.5 flex items-center justify-between gap-3 ${
+                changeType === 'delete'
+                  ? 'border-amber-500/30 bg-amber-500/10'
+                  : 'border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b]'
+              }`}
+            >
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  {changeType === 'delete' ? 'Archiving Master Deliverable' : 'Updating Master Deliverable'}
+                </p>
+                <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                  {activeElement?.title}
+                </p>
+              </div>
+              <span className="font-mono text-xs text-slate-500 dark:text-slate-400 shrink-0">
+                v{activeElement?.version}
+              </span>
             </div>
-          </div>
+          )}
 
           <div className="grid sm:grid-cols-4 gap-3">
             <div className="sm:col-span-3">
@@ -470,9 +445,19 @@ export function ProposalModal({
             <button
               type="submit"
               disabled={busy}
-              className="px-4 py-2 text-xs font-medium rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 disabled:opacity-60 transition-colors cursor-pointer"
+              className={`px-4 py-2 text-xs font-medium rounded-lg disabled:opacity-60 transition-colors cursor-pointer ${
+                changeType === 'delete'
+                  ? 'bg-amber-500 text-slate-950 hover:bg-amber-400'
+                  : 'bg-sky-500 text-slate-950 hover:bg-sky-400'
+              }`}
             >
-              {busy ? 'Submitting...' : 'Submit Deliverable'}
+              {busy
+                ? 'Submitting...'
+                : changeType === 'create'
+                  ? 'Submit Deliverable'
+                  : changeType === 'modify'
+                    ? 'Submit Update'
+                    : 'Submit Archive Request'}
             </button>
           </div>
         </form>

@@ -281,7 +281,7 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'id', 'classId', 'workspaceId', 'teamName', 'joinCode', 'inviteToken',
-          'maxMembers', 'memberCount', 'isLocked', 'createdBy', 'leaderUserId', 'createdAt', 'updatedAt'
+          'minMembers', 'maxMembers', 'memberCount', 'isLocked', 'createdBy', 'leaderUserId', 'createdAt', 'updatedAt'
         ]) &&
         data.id == teamId && isValidId(data.id) &&
         data.classId == classId && isValidId(data.classId) &&
@@ -290,6 +290,7 @@ service cloud.firestore {
         isValidCode(data.joinCode) &&
         isValidId(data.inviteToken) &&
         data.maxMembers is number && data.maxMembers >= 1 && data.maxMembers <= 25 &&
+        (!('minMembers' in data) || (data.minMembers is number && data.minMembers >= 2 && data.minMembers <= data.maxMembers)) &&
         data.memberCount is number && data.memberCount >= 0 && data.memberCount <= data.maxMembers &&
         data.isLocked is bool &&
         isValidId(data.createdBy) &&
@@ -311,13 +312,21 @@ service cloud.firestore {
 
     function isValidClassTask(data, classId, taskId) {
       return data.keys().hasAll(['id', 'classId', 'title', 'description', 'maxMarks', 'dueDate', 'createdBy', 'createdAt']) &&
-        data.keys().hasOnly(['id', 'classId', 'title', 'description', 'maxMarks', 'dueDate', 'createdBy', 'createdAt']) &&
+        data.keys().hasOnly([
+          'id', 'classId', 'title', 'description', 'maxMarks', 'dueDate',
+          'groupLayout', 'minGroupSize', 'maxGroupSize', 'allowStudentCreateGroup',
+          'createdBy', 'createdAt'
+        ]) &&
         data.id == taskId && isValidId(data.id) &&
         data.classId == classId && isValidId(data.classId) &&
         data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
         data.description is string && data.description.size() <= 1000 &&
         data.maxMarks is number && data.maxMarks >= 1 && data.maxMarks <= 1000 &&
         data.dueDate is string && data.dueDate.size() <= 40 &&
+        (!('groupLayout' in data) || data.groupLayout in ['first_layout', 'custom_layout']) &&
+        (!('minGroupSize' in data) || (data.minGroupSize is number && data.minGroupSize >= 2 && data.minGroupSize <= 20)) &&
+        (!('maxGroupSize' in data) || (data.maxGroupSize is number && data.maxGroupSize >= 2 && data.maxGroupSize <= 20)) &&
+        (!('allowStudentCreateGroup' in data) || data.allowStudentCreateGroup is bool) &&
         isValidId(data.createdBy) &&
         data.createdAt is timestamp;
     }

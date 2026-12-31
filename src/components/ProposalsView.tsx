@@ -46,7 +46,7 @@ interface ProposalsViewProps {
   selectedProposalId: string | null;
   onSelectProposal: (id: string | null) => void;
   onVote: (proposal: Proposal, decision: VoteDecision, comment: string) => Promise<void>;
-  onOpenNewProposal: (element?: ProjectElement) => void;
+  onOpenNewProposal: (element?: ProjectElement, mode?: 'create' | 'modify' | 'delete') => void;
   onGradeStudent?: (
     studentUid: string,
     studentName: string,
@@ -1006,17 +1006,28 @@ export function ProposalsView({
                     {el.content}
                   </p>
                 </div>
-                <div className="flex items-center justify-between mt-4 pt-3 border-t border-slate-100 dark:border-[#202023]/80 text-xs">
-                  <span className="text-slate-500 dark:text-slate-400">
+                <div className="flex items-center justify-between gap-3 mt-4 pt-3 border-t border-slate-100 dark:border-[#202023]/80 text-xs">
+                  <span className="text-slate-500 dark:text-slate-400 truncate">
                     Last updated by {el.lastModifiedByName}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => onOpenNewProposal(el)}
-                    className="font-medium text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer whitespace-nowrap"
-                  >
-                    Propose Revision
-                  </button>
+                  <div className="flex items-center gap-3 shrink-0">
+                    {!el.content.includes('[Archived via peer-approved deletion proposal]') && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenNewProposal(el, 'delete')}
+                        className="font-medium text-slate-500 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 cursor-pointer whitespace-nowrap"
+                      >
+                        Archive
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onOpenNewProposal(el, 'modify')}
+                      className="font-medium text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer whitespace-nowrap"
+                    >
+                      Propose Update
+                    </button>
+                  </div>
                 </div>
               </div>
             ))}

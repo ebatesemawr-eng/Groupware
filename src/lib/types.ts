@@ -342,6 +342,7 @@ export interface ClassTeam {
   teamName: string;
   joinCode: string;
   inviteToken: string;
+  minMembers?: number;
   maxMembers: number;
   memberCount: number;
   isLocked: boolean;
@@ -360,6 +361,8 @@ export interface ClassTeamMember {
   joinedAt?: unknown;
 }
 
+export type TaskGroupLayout = 'first_layout' | 'custom_layout';
+
 export interface ClassTask {
   id: string;
   classId: string;
@@ -367,6 +370,10 @@ export interface ClassTask {
   description: string;
   maxMarks: number;
   dueDate: string;
+  groupLayout?: TaskGroupLayout;
+  minGroupSize?: number;
+  maxGroupSize?: number;
+  allowStudentCreateGroup?: boolean;
   createdBy: string;
   createdAt?: unknown;
 }
