@@ -680,6 +680,7 @@ export async function createClassTeam(input: {
     equityCurve: 'linear',
     quorumMode: 'strict_majority',
     creatorRole: input.isInstructor ? 'instructor' : 'lead',
+    instructorName: classRecord.instructorName,
   });
 
   const initialCount = input.addCreatorAsMember ? 1 : 0;

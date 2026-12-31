@@ -88,7 +88,7 @@ interface ClassesViewProps {
   studentWorkspaceJoinRequests?: UserWorkspaceJoinRequest[];
   onSelectClass: (classId: string | null) => void;
   onRefreshClasses: (selectId?: string) => Promise<void>;
-  onOpenWorkspace: (workspaceId: string, meta?: { title: string; courseCode: string }) => void;
+  onOpenWorkspace: (workspaceId: string, meta?: { title: string; courseCode: string; classId?: string }) => void;
   onWorkspaceSynced?: (workspaceId?: string) => Promise<void>;
   onOpenJoinCode: () => void;
   onSubmitJoinCode?: (code: string) => Promise<void>;
@@ -1319,6 +1319,7 @@ export function ClassesView({
                             onOpenWorkspace(team.workspaceId, {
                               title: `${activeClass.className} — ${team.teamName}`.slice(0, 100),
                               courseCode: activeClass.classCode,
+                              classId: activeClass.id,
                             })
                           }
                           className={`ml-auto inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg text-slate-950 transition-colors cursor-pointer whitespace-nowrap ${

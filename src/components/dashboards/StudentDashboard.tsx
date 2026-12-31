@@ -105,6 +105,7 @@ export function StudentDashboard({
   const tooltipBorder = darkMode ? '#3a3a3f' : '#CBD5E1';
 
   const belowBaseline = myStanding ? myStanding.standing === 'below_baseline' : false;
+  const hasActivity = report.totalActivityEvents > 0;
 
   return (
     <div className="space-y-8">
@@ -164,7 +165,9 @@ export function StudentDashboard({
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
             {myStanding?.instructorFinalMark !== undefined
               ? `out of ${report.maxMarks} (teacher graded)`
-              : `Suggested share: ${myStanding ? myStanding.roundedMark.toFixed(1) : '0.0'} / ${report.maxMarks}`}
+              : hasActivity
+                ? `Suggested share: ${myStanding ? myStanding.roundedMark.toFixed(1) : '0.0'} / ${report.maxMarks}`
+                : 'No submissions yet'}
           </p>
         </button>
 
@@ -175,10 +178,12 @@ export function StudentDashboard({
         >
           <p className="text-xs text-slate-500 dark:text-slate-400 mb-2">Your Share &amp; Rank</p>
           <p className="font-mono text-3xl font-semibold tabular-nums text-slate-900 dark:text-white">
-            {myStanding ? `${myStanding.contributionPercent.toFixed(1)}%` : '0.0%'}
+            {hasActivity && myStanding ? `${myStanding.contributionPercent.toFixed(1)}%` : '0.0%'}
           </p>
           <p className={`text-xs mt-1.5 ${belowBaseline ? 'text-amber-600 dark:text-amber-400' : 'text-slate-500 dark:text-slate-400'}`}>
-            {myStanding ? `Rank #${myStanding.rank} of ${report.members.length}` : 'Not ranked yet'}
+            {hasActivity && myStanding
+              ? `Rank #${myStanding.rank} of ${report.members.length}`
+              : 'No team activity yet'}
           </p>
         </button>
 

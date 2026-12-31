@@ -83,6 +83,7 @@ export async function createWorkspace(input: {
   quorumMode: QuorumMode;
   subjectDomain?: SubjectDomain;
   creatorRole?: 'instructor' | 'lead';
+  instructorName?: string;
 }): Promise<string> {
   const workspaceId = generateSafeId('ws');
   const inviteCode = generateInviteCode();
@@ -90,6 +91,7 @@ export async function createWorkspace(input: {
   const courseCode = sanitizeStr(input.courseCode.toUpperCase(), 40);
   const description = sanitizeStr(input.description, 600);
   const displayName = sanitizeStr(input.displayName || 'Team Lead', 80);
+  const workspaceInstructorName = sanitizeStr(input.instructorName || displayName, 80);
   const creatorRole: 'instructor' | 'lead' = input.creatorRole === 'lead' ? 'lead' : 'instructor';
 
   // Batch 1: Create parent workspace document first so subcollection security rules can inspect it
@@ -100,7 +102,7 @@ export async function createWorkspace(input: {
       courseCode,
       description,
       instructorId: input.uid,
-      instructorName: displayName,
+      instructorName: workspaceInstructorName,
       maxMarks: Math.max(1, Math.min(1000, Math.round(input.maxMarks))),
       weightProposals: input.weights.proposals,
       weightCommits: input.weights.commits,
