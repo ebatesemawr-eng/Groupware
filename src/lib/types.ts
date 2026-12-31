@@ -362,6 +362,22 @@ export interface ClassTeamMember {
 }
 
 export type TaskGroupLayout = 'first_layout' | 'custom_layout';
+export type TaskQuestionMode = 'shared' | 'per_group';
+
+export interface TaskAttachmentMeta {
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  dataUrl?: string;
+  isChunked?: boolean;
+  chunkCount?: number;
+}
+
+export interface TaskQuestionPayload {
+  title: string;
+  body: string;
+  attachment?: TaskAttachmentMeta | null;
+}
 
 export interface ClassTask {
   id: string;
@@ -374,7 +390,45 @@ export interface ClassTask {
   minGroupSize?: number;
   maxGroupSize?: number;
   allowStudentCreateGroup?: boolean;
+  questionMode?: TaskQuestionMode;
+  sharedQuestion?: TaskQuestionPayload | null;
   createdBy: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface TaskQuestion {
+  id: string;
+  taskId: string;
+  classId: string;
+  title: string;
+  body: string;
+  attachment?: TaskAttachmentMeta | null;
+  createdBy: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface TaskAssignment {
+  teamId: string;
+  teamName: string;
+  taskId: string;
+  classId: string;
+  questionId: string;
+  title: string;
+  body: string;
+  attachment?: TaskAttachmentMeta | null;
+  assignedBy: string;
+  assignedMode: 'manual' | 'random';
+  assignedAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface TaskAttachmentChunk {
+  id: string;
+  index: number;
+  data: string;
+  uploadedBy: string;
   createdAt?: unknown;
 }
 
@@ -437,6 +491,10 @@ export type UserNotificationType =
   | 'proposal_rejected'
   | 'grade_published'
   | 'task_assigned'
+  | 'task_updated'
+  | 'task_deadline_changed'
+  | 'task_question_assigned'
+  | 'task_question_updated'
   | 'deadline_reminder';
 
 export interface UserNotification {

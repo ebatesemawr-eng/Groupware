@@ -29,6 +29,8 @@ import type {
   CodeResolutionResult,
   RemainderMode,
   TaskGroupLayout,
+  TaskQuestionMode,
+  TaskQuestionPayload,
   TeacherProfile,
   UserClassEnrollment,
   UserClassJoinRequest,
@@ -1158,6 +1160,8 @@ export async function createClassTask(input: {
   minGroupSize?: number;
   maxGroupSize?: number;
   allowStudentCreateGroup?: boolean;
+  questionMode?: TaskQuestionMode;
+  sharedQuestion?: TaskQuestionPayload | null;
 }): Promise<ClassTask> {
   const taskId = generateSafeId('tsk');
   const cleanTitle = cleanStr(input.title, 140);
@@ -1177,9 +1181,13 @@ export async function createClassTask(input: {
     description: cleanStr(input.description, 1000),
     maxMarks: Math.max(1, Math.min(1000, Math.round(input.maxMarks))),
     dueDate: cleanDue,
+    questionMode: input.questionMode || 'shared',
     createdBy: input.instructorUid,
     createdAt: serverTimestamp(),
   };
+  if (input.sharedQuestion !== undefined) {
+    data.sharedQuestion = input.sharedQuestion;
+  }
   if (input.groupLayout) {
     data.groupLayout = input.groupLayout;
   }

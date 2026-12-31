@@ -64,6 +64,7 @@ import {
   markAllUserNotificationsRead,
   markSingleNotificationRead,
 } from './lib/notificationService.ts';
+import { formatDeadlineDisplay } from './lib/taskQuestionService.ts';
 import {
   approveWorkspaceJoinRequestsBatch,
   castVoteOnProposal,
@@ -2141,21 +2142,49 @@ export default function App() {
                               </h2>
                             </div>
                             <div className="divide-y divide-slate-100 dark:divide-[#202023]/80">
-                              {classTasks.map((t) => (
-                                <div key={t.id} className="p-5 flex items-start justify-between gap-4">
-                                  <div>
-                                    <h3 className="text-sm font-semibold text-slate-900 dark:text-white">{t.title}</h3>
-                                    <p className="text-xs font-mono text-slate-500 dark:text-slate-400 mt-1">
-                                      {t.maxMarks} max marks{t.dueDate ? ` · Due ${t.dueDate}` : ''}
-                                    </p>
-                                    {t.description && (
-                                      <p className="text-xs text-slate-600 dark:text-slate-300 mt-1.5 leading-relaxed">
-                                        {t.description}
-                                      </p>
-                                    )}
+                              {classTasks.map((t) => {
+                                const taskCountdown = t.dueDate ? formatDeadlineCountdown(t.dueDate, nowMs) : null;
+                                const isPerGroup = t.questionMode === 'per_group';
+                                return (
+                                  <div key={t.id} className="p-5 flex items-start justify-between gap-4">
+                                    <div className="min-w-0">
+                                      <h3 className="text-sm font-semibold text-slate-900 dark:text-white">{t.title}</h3>
+                                      <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-slate-500 dark:text-slate-400 mt-1">
+                                        <span>{t.maxMarks} max marks</span>
+                                        {t.dueDate && (
+                                          <span>· Due {formatDeadlineDisplay(t.dueDate)}</span>
+                                        )}
+                                        {taskCountdown && (
+                                          <span
+                                            className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                                              taskCountdown.isExpired
+                                                ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                                                : taskCountdown.isUrgent
+                                                  ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                                  : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                            }`}
+                                          >
+                                            {taskCountdown.shortLabel}
+                                          </span>
+                                        )}
+                                        <span className="px-1.5 py-0.5 rounded text-[10px] bg-slate-100 dark:bg-[#1c1c1f] text-slate-600 dark:text-slate-300">
+                                          {isPerGroup ? 'Per-group question' : 'Shared question'}
+                                        </span>
+                                        {t.minGroupSize && t.maxGroupSize && (
+                                          <span className="px-1.5 py-0.5 rounded text-[10px] bg-slate-100 dark:bg-[#1c1c1f] text-slate-600 dark:text-slate-300">
+                                            Groups: {t.minGroupSize}–{t.maxGroupSize}
+                                          </span>
+                                        )}
+                                      </div>
+                                      {t.description && (
+                                        <p className="text-xs text-slate-600 dark:text-slate-300 mt-1.5 leading-relaxed">
+                                          {t.description}
+                                        </p>
+                                      )}
+                                    </div>
                                   </div>
-                                </div>
-                              ))}
+                                );
+                              })}
                             </div>
                           </div>
                         )}
