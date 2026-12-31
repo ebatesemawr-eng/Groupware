@@ -108,11 +108,12 @@ export function AuthScreen() {
     resetPassword,
     verifyPasswordReset,
     confirmNewPassword,
+    applyEmailVerification,
     authError,
     clearAuthError,
   } = useAuth();
 
-  const [authModal, setAuthModal] = useState<null | 'login' | 'signup' | 'forgot' | 'reset_confirm'>(null);
+  const [authModal, setAuthModal] = useState<null | 'login' | 'signup' | 'forgot' | 'reset_confirm' | 'verify_confirm'>(null);
   const [submitting, setSubmitting] = useState(false);
   const [heroFailed, setHeroFailed] = useState(false);
   const [reviewFailed, setReviewFailed] = useState(false);
@@ -159,14 +160,39 @@ export function AuthScreen() {
   const [resetCode, setResetCode] = useState<string | null>(null);
   const [resetCodeEmail, setResetCodeEmail] = useState<string | null>(null);
   const [verifyingResetCode, setVerifyingResetCode] = useState(false);
+  const [verifyingEmailLink, setVerifyingEmailLink] = useState(false);
+  const [emailVerifySuccess, setEmailVerifySuccess] = useState(false);
   const [passwordResetDoneMsg, setPasswordResetDoneMsg] = useState<string | null>(null);
 
-  // Detect Firebase password reset email action links (?mode=resetPassword&oobCode=...)
+  // Detect Firebase password reset or email verification action links (?mode=resetPassword|verifyEmail&oobCode=...)
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const mode = params.get('mode');
     const code = params.get('oobCode');
-    if (mode !== 'resetPassword' || !code) return;
+    if (!code) return;
+
+    if (mode === 'verifyEmail') {
+      setAuthModal('verify_confirm');
+      setVerifyingEmailLink(true);
+      setEmailVerifySuccess(false);
+      setLocalError(null);
+      clearAuthError();
+
+      void applyEmailVerification(code)
+        .then(() => {
+          setEmailVerifySuccess(true);
+          clearResetQueryParams();
+        })
+        .catch((err) => {
+          setLocalError(err instanceof Error ? err.message : 'Invalid or expired verification link.');
+        })
+        .finally(() => {
+          setVerifyingEmailLink(false);
+        });
+      return;
+    }
+
+    if (mode !== 'resetPassword') return;
 
     setResetCode(code);
     setAuthModal('reset_confirm');
@@ -245,10 +271,11 @@ export function AuthScreen() {
     clearAuthError();
     setLocalError(null);
     setResetSent(false);
-    if (authModal === 'reset_confirm') {
+    if (authModal === 'reset_confirm' || authModal === 'verify_confirm') {
       clearResetQueryParams();
       setResetCode(null);
       setResetCodeEmail(null);
+      setEmailVerifySuccess(false);
     }
     resetCaptcha();
     setAuthModal(null);
@@ -789,7 +816,7 @@ export function AuthScreen() {
               </button>
             </div>
 
-            {authModal !== 'forgot' && authModal !== 'reset_confirm' && (
+            {authModal !== 'forgot' && authModal !== 'reset_confirm' && authModal !== 'verify_confirm' && (
               <div className="flex items-center gap-1 p-1 rounded-full bg-[#0a0a0b] border border-[#2a2a2d] mb-5">
                 <button
                   type="button"
@@ -823,7 +850,9 @@ export function AuthScreen() {
                   ? 'Reset your password'
                   : authModal === 'reset_confirm'
                     ? 'Set a new password'
-                    : 'Welcome back'}
+                    : authModal === 'verify_confirm'
+                      ? 'Email verification'
+                      : 'Welcome back'}
             </h2>
             <p className="text-xs text-slate-400 leading-relaxed mb-5">
               {authModal === 'signup'
@@ -834,7 +863,13 @@ export function AuthScreen() {
                     ? resetCodeEmail
                       ? `Choose a new password for ${resetCodeEmail}.`
                       : 'Verifying your password reset link...'
-                    : 'Log in to access your team workspaces, proposals, and grade standings.'}
+                    : authModal === 'verify_confirm'
+                      ? verifyingEmailLink
+                        ? 'Confirming your GROUPWARE email address...'
+                        : emailVerifySuccess
+                          ? 'Your email address has been verified for GROUPWARE.'
+                          : 'We could not verify this link.'
+                      : 'Log in to access your team workspaces, proposals, and grade standings.'}
             </p>
 
             {passwordResetDoneMsg && authModal === 'login' && (
@@ -905,6 +940,48 @@ export function AuthScreen() {
                   </button>
                 </div>
               </div>
+            ) : authModal === 'verify_confirm' ? (
+              verifyingEmailLink ? (
+                <div className="py-8 flex flex-col items-center justify-center gap-3 text-xs text-slate-400">
+                  <RefreshCw className="w-5 h-5 animate-spin text-[#71d167]" />
+                  <span>Verifying your GROUPWARE email link...</span>
+                </div>
+              ) : emailVerifySuccess ? (
+                <div className="space-y-4">
+                  <div className="p-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-center space-y-2">
+                    <div className="w-10 h-10 rounded-full bg-emerald-500/20 flex items-center justify-center mx-auto">
+                      <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+                    </div>
+                    <p className="text-sm font-semibold text-white">Email verified</p>
+                    <p className="text-xs text-emerald-200/90 leading-relaxed">
+                      Your GROUPWARE account is ready. Sign in below to open your classes and team workspaces.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => openModal('login')}
+                    className="w-full py-2.5 rounded-full bg-[#71d167] text-[#0a0a0b] font-bold text-sm hover:bg-[#80da77] transition-colors cursor-pointer"
+                  >
+                    Continue to Log In
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="p-3 rounded-lg border border-rose-500/30 bg-rose-500/10 text-xs text-rose-300 leading-relaxed">
+                    {activeError || 'This verification link is invalid or has already been used.'}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearResetQueryParams();
+                      openModal('login');
+                    }}
+                    className="w-full py-2.5 rounded-full bg-[#71d167] text-[#0a0a0b] font-bold text-sm hover:bg-[#80da77] transition-colors cursor-pointer"
+                  >
+                    Log In to Resend Verification
+                  </button>
+                </div>
+              )
             ) : authModal === 'reset_confirm' && verifyingResetCode ? (
               <div className="py-8 flex flex-col items-center justify-center gap-3 text-xs text-slate-400">
                 <RefreshCw className="w-5 h-5 animate-spin text-sky-400" />
@@ -1145,7 +1222,7 @@ export function AuthScreen() {
             </form>
             )}
 
-            {authModal !== 'forgot' && authModal !== 'reset_confirm' && (
+            {authModal !== 'forgot' && authModal !== 'reset_confirm' && authModal !== 'verify_confirm' && (
               <>
                 <div className="relative my-5 flex items-center justify-center">
                   <div className="absolute inset-0 flex items-center">
@@ -1185,7 +1262,7 @@ export function AuthScreen() {
               </>
             )}
 
-            {!(authModal === 'forgot' && resetSent) && authModal !== 'reset_confirm' && (
+            {!(authModal === 'forgot' && resetSent) && authModal !== 'reset_confirm' && authModal !== 'verify_confirm' && (
             <p className="mt-5 text-center text-xs text-slate-400">
               {authModal === 'signup' ? (
                 <>

@@ -44,7 +44,7 @@ interface ClassTasksSectionProps {
   onOpenTaskDetail: (task: ClassTask, tab: 'overview' | 'questions' | 'assignments') => void;
   onEditTask: (task: ClassTask) => void;
   onDeleteTask: (task: ClassTask) => Promise<void>;
-  onOpenAutoAssign: (min?: number, max?: number) => void;
+  onOpenAutoAssign: (min?: number, max?: number | null) => void;
   onToast: (msg: string) => void;
 }
 
@@ -224,10 +224,10 @@ export function ClassTasksSection({
                       {t.groupLayout === 'first_layout' ? 'First layout' : 'New layout'}
                     </span>
                   )}
-                  {t.minGroupSize && t.maxGroupSize && (
+                  {t.minGroupSize != null && (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#1c1c1f] text-slate-600 dark:text-slate-300 text-[10px]">
                       <Users className="w-2.5 h-2.5" />
-                      {t.minGroupSize}–{t.maxGroupSize}
+                      {t.minGroupSize}{t.maxGroupSize != null ? `–${t.maxGroupSize}` : '+'}
                     </span>
                   )}
                   {isClassInstructor && isPerGroup && (

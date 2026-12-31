@@ -289,7 +289,7 @@ export async function updateClassTask(input: {
   dueDate: string;
   groupLayout?: TaskGroupLayout;
   minGroupSize?: number;
-  maxGroupSize?: number;
+  maxGroupSize?: number | null;
   allowStudentCreateGroup?: boolean;
   questionMode: TaskQuestionMode;
   sharedQuestionTitle?: string;
@@ -342,11 +342,15 @@ export async function updateClassTask(input: {
   };
 
   if (input.groupLayout) payload.groupLayout = input.groupLayout;
-  if (input.minGroupSize !== undefined && input.maxGroupSize !== undefined) {
-    const safeMin = Math.max(2, Math.min(20, Math.floor(input.minGroupSize)));
-    const safeMax = Math.max(safeMin, Math.min(20, Math.floor(input.maxGroupSize)));
+  if (input.minGroupSize !== undefined) {
+    const safeMin = Math.max(2, Math.min(200, Math.floor(input.minGroupSize)));
     payload.minGroupSize = safeMin;
-    payload.maxGroupSize = safeMax;
+    if (input.maxGroupSize === null) {
+      payload.maxGroupSize = null;
+    } else if (input.maxGroupSize !== undefined) {
+      const safeMax = Math.max(safeMin, Math.min(200, Math.floor(input.maxGroupSize)));
+      payload.maxGroupSize = safeMax;
+    }
   }
   if (input.allowStudentCreateGroup !== undefined) {
     payload.allowStudentCreateGroup = input.allowStudentCreateGroup;

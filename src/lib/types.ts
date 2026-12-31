@@ -304,7 +304,7 @@ export interface ClassRecord {
   instructorId: string;
   instructorName: string;
   targetGroupSize: number;
-  maxGroupSize: number;
+  maxGroupSize: number | null;
   allowStudentCreateGroup: boolean;
   remainderMode: RemainderMode;
   formationDeadline: string;
@@ -345,7 +345,7 @@ export interface ClassTeam {
   joinCode: string;
   inviteToken: string;
   minMembers?: number;
-  maxMembers: number;
+  maxMembers: number | null;
   memberCount: number;
   isLocked: boolean;
   createdBy: string;
@@ -411,7 +411,7 @@ export interface ClassTask {
   dueDate: string;
   groupLayout?: TaskGroupLayout;
   minGroupSize?: number;
-  maxGroupSize?: number;
+  maxGroupSize?: number | null;
   allowStudentCreateGroup?: boolean;
   questionMode?: TaskQuestionMode;
   sharedQuestion?: TaskQuestionPayload | null;

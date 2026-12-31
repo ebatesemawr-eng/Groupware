@@ -1,4 +1,5 @@
 import {
+  applyActionCode,
   browserSessionPersistence,
   confirmPasswordReset,
   createUserWithEmailAndPassword,
@@ -54,6 +55,7 @@ interface AuthContextValue {
   resetPassword: (email: string) => Promise<void>;
   verifyPasswordReset: (code: string) => Promise<string>;
   confirmNewPassword: (code: string, newPassword: string) => Promise<void>;
+  applyEmailVerification: (code: string) => Promise<void>;
   resendVerificationEmail: () => Promise<void>;
   refreshUserSession: () => Promise<boolean>;
   logOut: () => Promise<void>;
@@ -68,6 +70,44 @@ function isDbTimeoutError(error: unknown): boolean {
       ? String((error as { code: unknown }).code)
       : '';
   return msg.includes('DB_TIMEOUT') || (code === 'auth/internal-error' && /timeout|db/i.test(msg));
+}
+
+function isFirestoreOfflineError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error ?? '');
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code: unknown }).code)
+      : '';
+  return (
+    code === 'unavailable' ||
+    /client is offline|could not reach cloud firestore|failed to get document because the client is offline/i.test(msg)
+  );
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function resolveSavedRoleMode(uid: string, fallbackRole?: 'student' | 'instructor'): 'student' | 'instructor' {
+  try {
+    const savedMode = localStorage.getItem(`gw_active_mode_${uid}`);
+    if (savedMode === 'instructor' || savedMode === 'student') return savedMode;
+    const intended = localStorage.getItem(`gw_intended_role_${uid}`);
+    if (intended === 'instructor') return 'instructor';
+  } catch {
+    // Ignore storage access errors in restricted contexts
+  }
+  return fallbackRole === 'instructor' ? 'instructor' : 'student';
+}
+
+function buildFallbackProfile(nextUser: User): UserProfile {
+  return {
+    uid: nextUser.uid,
+    displayName: (nextUser.displayName || nextUser.email?.split('@')[0] || 'Student').slice(0, 80),
+    email: (nextUser.email || '').slice(0, 160),
+    photoURL: nextUser.photoURL || undefined,
+    globalRole: 'student',
+  };
 }
 
 function formatFirebaseAuthError(error: unknown): string {
@@ -92,9 +132,9 @@ function formatFirebaseAuthError(error: unknown): string {
     case 'auth/user-not-found':
       return 'Incorrect email or password. Try again or reset your password.';
     case 'auth/expired-action-code':
-      return 'This password reset link has expired. Please request a new one.';
+      return 'This verification or password reset link has expired. Please request a new one.';
     case 'auth/invalid-action-code':
-      return 'This password reset link is invalid or has already been used. Please request a new one.';
+      return 'This verification or password reset link is invalid or has already been used. Please request a new one.';
     case 'auth/too-many-requests':
       return 'Too many attempts. Please wait a moment and try again.';
     case 'auth/popup-closed-by-user':
@@ -112,72 +152,97 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [authReady, setAuthReady] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [activeMode, setActiveMode] = useState<'student' | 'instructor'>('student');
+  const [fatalError, setFatalError] = useState<Error | null>(null);
+  const [, setAuthRevision] = useState(0);
+
+  const applyOfflineFallback = (nextUser: User) => {
+    setProfile(buildFallbackProfile(nextUser));
+    setActiveMode(resolveSavedRoleMode(nextUser.uid));
+    setAuthError('Unable to reach Cloud Firestore right now. Check your network connection and click Retry.');
+  };
 
   const syncUserProfile = async (nextUser: User) => {
     if (!nextUser.emailVerified) {
       // Firestore rules require verified email before writing profile docs
-      setProfile({
-        uid: nextUser.uid,
-        displayName: (nextUser.displayName || nextUser.email?.split('@')[0] || 'Student').slice(0, 80),
-        email: (nextUser.email || '').slice(0, 160),
-        photoURL: nextUser.photoURL || undefined,
-        globalRole: 'student',
-      });
+      setProfile(buildFallbackProfile(nextUser));
       return;
     }
 
     const userPath = `users/${nextUser.uid}`;
+    const ref = doc(db, 'users', nextUser.uid);
+
+    let snap;
     try {
-      const ref = doc(db, 'users', nextUser.uid);
-      const snap = await getDoc(ref);
-      if (!snap.exists()) {
-        const newProfile: Record<string, unknown> = {
-          uid: nextUser.uid,
-          displayName: (nextUser.displayName || nextUser.email?.split('@')[0] || 'Student').slice(0, 80),
-          email: (nextUser.email || '').slice(0, 160),
-          globalRole: 'student',
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        };
-        if (nextUser.photoURL) {
-          newProfile.photoURL = nextUser.photoURL.slice(0, 500);
+      snap = await getDoc(ref);
+    } catch (firstErr) {
+      if (isFirestoreOfflineError(firstErr)) {
+        await sleep(1200);
+        try {
+          snap = await getDoc(ref);
+        } catch (retryErr) {
+          if (isFirestoreOfflineError(retryErr)) {
+            applyOfflineFallback(nextUser);
+            return;
+          }
+          handleFirestoreError(retryErr, OperationType.GET, userPath);
         }
+      } else {
+        handleFirestoreError(firstErr, OperationType.GET, userPath);
+      }
+    }
+
+    setAuthError(null);
+
+    if (!snap.exists()) {
+      const newProfile: Record<string, unknown> = {
+        uid: nextUser.uid,
+        displayName: (nextUser.displayName || nextUser.email?.split('@')[0] || 'Student').slice(0, 80),
+        email: (nextUser.email || '').slice(0, 160),
+        globalRole: 'student',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      if (nextUser.photoURL) {
+        newProfile.photoURL = nextUser.photoURL.slice(0, 500);
+      }
+      try {
         await setDoc(ref, newProfile);
-        const savedMode = localStorage.getItem(`gw_active_mode_${nextUser.uid}`);
-        const intended = localStorage.getItem(`gw_intended_role_${nextUser.uid}`);
-        const resolvedMode: 'student' | 'instructor' =
-          savedMode === 'instructor' || savedMode === 'student'
+      } catch (error) {
+        if (isFirestoreOfflineError(error)) {
+          applyOfflineFallback(nextUser);
+          return;
+        }
+        handleFirestoreError(error, OperationType.CREATE, userPath);
+      }
+      const resolvedMode = resolveSavedRoleMode(nextUser.uid);
+      setActiveMode(resolvedMode);
+      setProfile({
+        uid: nextUser.uid,
+        displayName: String(newProfile.displayName),
+        email: String(newProfile.email),
+        photoURL: nextUser.photoURL || undefined,
+        globalRole: 'student',
+      });
+    } else {
+      const data = snap.data() as UserProfile;
+      setProfile(data);
+      const savedMode = localStorage.getItem(`gw_active_mode_${nextUser.uid}`);
+      const resolvedMode: 'student' | 'instructor' =
+        data.activeRoleMode === 'instructor' || data.activeRoleMode === 'student'
+          ? data.activeRoleMode
+          : savedMode === 'instructor' || savedMode === 'student'
             ? savedMode
-            : intended === 'instructor'
+            : data.globalRole === 'instructor'
               ? 'instructor'
               : 'student';
-        setActiveMode(resolvedMode);
-        setProfile({
-          uid: nextUser.uid,
-          displayName: String(newProfile.displayName),
-          email: String(newProfile.email),
-          photoURL: nextUser.photoURL || undefined,
-          globalRole: 'student',
-        });
-      } else {
-        const data = snap.data() as UserProfile;
-        setProfile(data);
-        const savedMode = localStorage.getItem(`gw_active_mode_${nextUser.uid}`);
-        const resolvedMode: 'student' | 'instructor' =
-          data.activeRoleMode === 'instructor' || data.activeRoleMode === 'student'
-            ? data.activeRoleMode
-            : savedMode === 'instructor' || savedMode === 'student'
-              ? savedMode
-              : data.globalRole === 'instructor'
-                ? 'instructor'
-                : 'student';
-        setActiveMode(resolvedMode);
-        localStorage.setItem(`gw_active_mode_${nextUser.uid}`, resolvedMode);
-        const cleanName = (nextUser.displayName || data.displayName || 'Student').slice(0, 80);
-        const cleanPhoto = nextUser.photoURL?.slice(0, 500) || '';
-        // Only auto-seed photoURL from auth provider when the user has never explicitly set or cleared it
-        const shouldSeedPhoto = data.photoURL === undefined && Boolean(cleanPhoto);
-        if (cleanName !== data.displayName || shouldSeedPhoto) {
+      setActiveMode(resolvedMode);
+      localStorage.setItem(`gw_active_mode_${nextUser.uid}`, resolvedMode);
+      const cleanName = (nextUser.displayName || data.displayName || 'Student').slice(0, 80);
+      const cleanPhoto = nextUser.photoURL?.slice(0, 500) || '';
+      // Only auto-seed photoURL from auth provider when the user has never explicitly set or cleared it
+      const shouldSeedPhoto = data.photoURL === undefined && Boolean(cleanPhoto);
+      if (cleanName !== data.displayName || shouldSeedPhoto) {
+        try {
           await updateDoc(ref, {
             displayName: cleanName,
             ...(shouldSeedPhoto ? { photoURL: cleanPhoto } : {}),
@@ -186,17 +251,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (shouldSeedPhoto) {
             setProfile((prev) => (prev ? { ...prev, displayName: cleanName, photoURL: cleanPhoto } : prev));
           }
+        } catch (error) {
+          if (!isFirestoreOfflineError(error)) {
+            handleFirestoreError(error, OperationType.UPDATE, userPath);
+          }
         }
       }
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, userPath);
     }
   };
 
   useEffect(() => {
+    let active = true;
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
+      if (!active) return;
       setUser(nextUser);
       setAuthError(null);
+      setFatalError(null);
       if (!nextUser) {
         setProfile(null);
         setActiveMode('student');
@@ -206,12 +276,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       try {
         await syncUserProfile(nextUser);
+      } catch (error) {
+        if (!active) return;
+        if (isFirestoreOfflineError(error)) {
+          applyOfflineFallback(nextUser);
+        } else {
+          setFatalError(error instanceof Error ? error : new Error(String(error)));
+        }
       } finally {
-        setAuthReady(true);
+        if (active) setAuthReady(true);
       }
     });
 
-    return unsubscribe;
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    const handleOnline = () => {
+      const current = auth.currentUser;
+      if (current?.emailVerified) {
+        void syncUserProfile(current).catch(() => undefined);
+      }
+    };
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
   }, []);
 
   // Keep profile synced live so Telegram linking flips to Connected automatically
@@ -269,18 +360,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const cred = await retryWithFallbackPersistence(() =>
         createUserWithEmailAndPassword(auth, input.email.trim(), input.password),
       );
-      await updateProfile(cred.user, { displayName: input.fullName.trim().slice(0, 80) });
+      const cleanName = input.fullName.trim().slice(0, 80);
+      await updateProfile(cred.user, { displayName: cleanName });
       if (input.intendedRole) {
         localStorage.setItem(`gw_intended_role_${cred.user.uid}`, input.intendedRole);
       }
-      await sendEmailVerification(cred.user);
-      setUser({ ...cred.user, displayName: input.fullName.trim().slice(0, 80) } as User);
+      setUser(cred.user);
+      setAuthRevision((r) => r + 1);
       setProfile({
         uid: cred.user.uid,
-        displayName: input.fullName.trim().slice(0, 80),
+        displayName: cleanName,
         email: (cred.user.email || input.email).trim().slice(0, 160),
         globalRole: 'student',
       });
+      try {
+        await sendEmailVerification(cred.user, {
+          url: window.location.origin,
+          handleCodeInApp: false,
+        });
+      } catch (sendErr) {
+        setAuthError(
+          `Account created, but sending the verification email failed (${formatFirebaseAuthError(sendErr)}). Click Resend Verification Email below.`,
+        );
+      }
       return true;
     } catch (error) {
       setAuthError(formatFirebaseAuthError(error));
@@ -304,7 +406,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const resetPassword = async (email: string) => {
     setAuthError(null);
     try {
-      await sendPasswordResetEmail(auth, email.trim());
+      await sendPasswordResetEmail(auth, email.trim(), {
+        url: window.location.origin,
+        handleCodeInApp: false,
+      });
     } catch (error) {
       const friendly = formatFirebaseAuthError(error);
       setAuthError(friendly);
@@ -334,21 +439,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const applyEmailVerification = async (code: string) => {
+    setAuthError(null);
+    try {
+      await applyActionCode(auth, code);
+      if (auth.currentUser) {
+        await auth.currentUser.reload();
+        if (auth.currentUser.emailVerified) {
+          await auth.currentUser.getIdToken(true);
+          await syncUserProfile(auth.currentUser);
+        }
+        setUser(auth.currentUser);
+        setAuthRevision((r) => r + 1);
+      }
+    } catch (error) {
+      const friendly = formatFirebaseAuthError(error);
+      setAuthError(friendly);
+      throw new Error(friendly);
+    }
+  };
+
   const resendVerificationEmail = async () => {
     if (!auth.currentUser) return;
-    await sendEmailVerification(auth.currentUser);
+    setAuthError(null);
+    await sendEmailVerification(auth.currentUser, {
+      url: window.location.origin,
+      handleCodeInApp: false,
+    });
   };
 
   const refreshUserSession = async (): Promise<boolean> => {
     if (!auth.currentUser) return false;
     await auth.currentUser.reload();
-    await auth.currentUser.getIdToken(true);
     const refreshed = auth.currentUser;
-    setUser(refreshed ? ({ ...refreshed } as User) : null);
     if (refreshed?.emailVerified) {
+      await refreshed.getIdToken(true);
       await syncUserProfile(refreshed);
+      setUser(refreshed);
+      setAuthRevision((r) => r + 1);
       return true;
     }
+    setUser(refreshed);
+    setAuthRevision((r) => r + 1);
     return false;
   };
 
@@ -515,6 +647,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await syncUserProfile(auth.currentUser);
   };
 
+  if (fatalError) {
+    throw fatalError;
+  }
+
   return (
     <AuthContext.Provider
       value={{
@@ -535,6 +671,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         resetPassword,
         verifyPasswordReset,
         confirmNewPassword,
+        applyEmailVerification,
         resendVerificationEmail,
         refreshUserSession,
         logOut,

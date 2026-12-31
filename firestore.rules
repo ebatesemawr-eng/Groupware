@@ -251,8 +251,8 @@ service cloud.firestore {
         data.description is string && data.description.size() <= 300 &&
         isValidId(data.instructorId) &&
         data.instructorName is string && data.instructorName.size() >= 1 && data.instructorName.size() <= 80 &&
-        data.targetGroupSize is number && data.targetGroupSize >= 2 && data.targetGroupSize <= 20 &&
-        data.maxGroupSize is number && data.maxGroupSize >= data.targetGroupSize && data.maxGroupSize <= 20 &&
+        data.targetGroupSize is number && data.targetGroupSize >= 2 && data.targetGroupSize <= 200 &&
+        (data.maxGroupSize == null || (data.maxGroupSize is number && data.maxGroupSize >= data.targetGroupSize && data.maxGroupSize <= 200)) &&
         data.allowStudentCreateGroup is bool &&
         data.remainderMode in ['spread', 'small_group'] &&
         data.formationDeadline is string && data.formationDeadline.size() <= 40 &&
@@ -294,9 +294,9 @@ service cloud.firestore {
         data.teamName is string && data.teamName.size() >= 2 && data.teamName.size() <= 150 &&
         isValidCode(data.joinCode) &&
         isValidId(data.inviteToken) &&
-        data.maxMembers is number && data.maxMembers >= 1 && data.maxMembers <= 25 &&
-        (!('minMembers' in data) || (data.minMembers is number && data.minMembers >= 2 && data.minMembers <= data.maxMembers)) &&
-        data.memberCount is number && data.memberCount >= 0 && data.memberCount <= data.maxMembers &&
+        (data.maxMembers == null || (data.maxMembers is number && data.maxMembers >= 1 && data.maxMembers <= 200)) &&
+        (!('minMembers' in data) || (data.minMembers is number && data.minMembers >= 2 && (data.maxMembers == null || data.minMembers <= data.maxMembers))) &&
+        data.memberCount is number && data.memberCount >= 0 && (data.maxMembers == null || data.memberCount <= data.maxMembers) &&
         data.isLocked is bool &&
         isValidId(data.createdBy) &&
         data.leaderUserId is string && data.leaderUserId.size() <= 128 &&
@@ -405,9 +405,9 @@ service cloud.firestore {
         data.maxMarks is number && data.maxMarks >= 1 && data.maxMarks <= 1000 &&
         data.dueDate is string && data.dueDate.size() <= 40 &&
         (!('groupLayout' in data) || data.groupLayout in ['first_layout', 'custom_layout']) &&
-        (!('minGroupSize' in data) || (data.minGroupSize is number && data.minGroupSize >= 2 && data.minGroupSize <= 20)) &&
-        (!('maxGroupSize' in data) || (data.maxGroupSize is number && data.maxGroupSize >= 2 && data.maxGroupSize <= 20)) &&
-        (!('minGroupSize' in data) || !('maxGroupSize' in data) || data.maxGroupSize >= data.minGroupSize) &&
+        (!('minGroupSize' in data) || (data.minGroupSize is number && data.minGroupSize >= 2 && data.minGroupSize <= 200)) &&
+        (!('maxGroupSize' in data) || data.maxGroupSize == null || (data.maxGroupSize is number && data.maxGroupSize >= 2 && data.maxGroupSize <= 200)) &&
+        (!('minGroupSize' in data) || !('maxGroupSize' in data) || data.maxGroupSize == null || data.maxGroupSize >= data.minGroupSize) &&
         (!('allowStudentCreateGroup' in data) || data.allowStudentCreateGroup is bool) &&
         (!('questionMode' in data) || data.questionMode in ['shared', 'per_group']) &&
         (!('sharedQuestion' in data) || data.sharedQuestion == null || isValidTaskQuestionPayload(data.sharedQuestion)) &&
@@ -1257,7 +1257,7 @@ service cloud.firestore {
             (exists(enrollmentPath(classId, request.auth.uid)) &&
               existing().isLocked == false &&
               incoming().memberCount == existing().memberCount + 1 &&
-              incoming().memberCount <= existing().maxMembers &&
+              (existing().maxMembers == null || incoming().memberCount <= existing().maxMembers) &&
               incoming().diff(existing()).affectedKeys().hasOnly(['memberCount', 'updatedAt']))
           );
         allow delete: if isVerified() && isValidId(classId) && isValidId(teamId) &&

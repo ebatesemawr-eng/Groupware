@@ -12,6 +12,7 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
   writeBatch,
 } from 'firebase/firestore';
 import type { AutoAssignTeamOutput } from './autoAssign.ts';
@@ -54,7 +55,7 @@ export async function createClass(input: {
   customCode?: string;
   description: string;
   targetGroupSize: number;
-  maxGroupSize: number;
+  maxGroupSize?: number | null;
   allowStudentCreateGroup: boolean;
   remainderMode: RemainderMode;
   formationDeadline: string;
@@ -73,12 +74,13 @@ export async function createClass(input: {
   }
 
   const targetGroupSize = Math.floor(input.targetGroupSize);
-  const maxGroupSize = Math.floor(input.maxGroupSize);
-  if (!Number.isFinite(targetGroupSize) || targetGroupSize < 2 || targetGroupSize > 20) {
-    throw new Error('Minimum group size must be greater than 1 (between 2 and 20).');
+  if (!Number.isFinite(targetGroupSize) || targetGroupSize < 2 || targetGroupSize > 200) {
+    throw new Error('Minimum group size must be at least 2 (between 2 and 200).');
   }
-  if (!Number.isFinite(maxGroupSize) || maxGroupSize < targetGroupSize || maxGroupSize > 20) {
-    throw new Error(`Max group size must be between ${targetGroupSize} and 20.`);
+  const hasMax = input.maxGroupSize !== null && input.maxGroupSize !== undefined;
+  const maxGroupSize = hasMax ? Math.floor(input.maxGroupSize!) : null;
+  if (hasMax && (!Number.isFinite(maxGroupSize!) || maxGroupSize! < targetGroupSize || maxGroupSize! > 200)) {
+    throw new Error(`Max group size must be between ${targetGroupSize} and 200.`);
   }
   const className = cleanStr(input.className, 150);
   const instructorName = cleanStr(input.instructorName || 'Instructor', 80);
@@ -138,19 +140,20 @@ export async function updateClassRules(
   classId: string,
   rules: {
     targetGroupSize: number;
-    maxGroupSize: number;
+    maxGroupSize?: number | null;
     allowStudentCreateGroup: boolean;
     remainderMode: RemainderMode;
     formationDeadline: string;
   },
 ): Promise<void> {
   const target = Math.floor(rules.targetGroupSize);
-  const max = Math.floor(rules.maxGroupSize);
-  if (!Number.isFinite(target) || target < 2 || target > 20) {
-    throw new Error('Minimum group size must be greater than 1 (between 2 and 20).');
+  if (!Number.isFinite(target) || target < 2 || target > 200) {
+    throw new Error('Minimum group size must be at least 2 (between 2 and 200).');
   }
-  if (!Number.isFinite(max) || max < target || max > 20) {
-    throw new Error(`Max group size must be between ${target} and 20.`);
+  const hasMax = rules.maxGroupSize !== null && rules.maxGroupSize !== undefined;
+  const max = hasMax ? Math.floor(rules.maxGroupSize!) : null;
+  if (hasMax && (!Number.isFinite(max!) || max! < target || max! > 200)) {
+    throw new Error(`Max group size must be between ${target} and 200.`);
   }
   try {
     await updateDoc(doc(db, 'classes', classId), {
@@ -305,17 +308,33 @@ export async function fetchUserClasses(uid: string): Promise<ClassRecord[]> {
     handleFirestoreError(error, OperationType.LIST, idxPath);
   }
 
-  const loaded = await Promise.all(
-    indexRows.map(async (row) => {
-      try {
-        const s = await getDoc(doc(db, 'classes', row.classId));
-        return s.exists() ? (s.data() as ClassRecord) : null;
-      } catch {
-        return null;
+  const [fromIndex, ownedSnap] = await Promise.all([
+    Promise.all(
+      indexRows.map(async (row) => {
+        try {
+          const s = await getDoc(doc(db, 'classes', row.classId));
+          return s.exists() ? (s.data() as ClassRecord) : null;
+        } catch {
+          return null;
+        }
+      }),
+    ),
+    getDocs(query(collection(db, 'classes'), where('instructorId', '==', uid), limit(40))).catch(() => null),
+  ]);
+
+  const byId = new Map<string, ClassRecord>();
+  for (const cls of fromIndex) {
+    if (cls) byId.set(cls.id, cls);
+  }
+  if (ownedSnap) {
+    for (const d of ownedSnap.docs) {
+      const cls = d.data() as ClassRecord;
+      if (!byId.has(cls.id)) {
+        byId.set(cls.id, cls);
       }
-    }),
-  );
-  return loaded.filter((c): c is ClassRecord => c !== null);
+    }
+  }
+  return Array.from(byId.values());
 }
 
 
@@ -630,7 +649,7 @@ export async function createClassTeam(input: {
   teamName: string;
   isInstructor: boolean;
   customMinMembers?: number;
-  customMaxMembers?: number;
+  customMaxMembers?: number | null;
   addCreatorAsMember: boolean;
 }): Promise<ClassTeam> {
   const { classRecord } = input;
@@ -660,12 +679,16 @@ export async function createClassTeam(input: {
   const inviteToken = generateInviteToken();
 
   // Enforce class rule cap when a student creates a team (never trust browser-sent maxMembers)
-  const maxMembers = input.isInstructor && input.customMaxMembers
-    ? Math.max(2, Math.min(25, Math.floor(input.customMaxMembers)))
-    : classRecord.maxGroupSize;
+  const maxMembers: number | null = input.isInstructor
+    ? input.customMaxMembers !== undefined
+      ? input.customMaxMembers === null
+        ? null
+        : Math.max(2, Math.min(200, Math.floor(input.customMaxMembers)))
+      : classRecord.maxGroupSize ?? null
+    : classRecord.maxGroupSize ?? null;
   const minMembers = input.isInstructor && input.customMinMembers
-    ? Math.max(2, Math.min(maxMembers, Math.floor(input.customMinMembers)))
-    : Math.max(2, Math.min(maxMembers, classRecord.targetGroupSize));
+    ? Math.max(2, maxMembers !== null ? Math.min(maxMembers, Math.floor(input.customMinMembers)) : Math.floor(input.customMinMembers))
+    : Math.max(2, maxMembers !== null ? Math.min(maxMembers, classRecord.targetGroupSize) : classRecord.targetGroupSize);
 
   // Create linked governance workspace so the team automatically has Propose-Approve-Commit & Audit
   const workspaceId = await createWorkspace({
@@ -871,7 +894,7 @@ export async function joinClassTeamTransactional(input: {
       if (team.isLocked) {
         throw new Error(`${team.teamName} is locked and no longer accepting new members.`);
       }
-      if (team.memberCount >= team.maxMembers) {
+      if (team.maxMembers !== null && team.maxMembers !== undefined && team.memberCount >= team.maxMembers) {
         throw new Error(`${team.teamName} is already at full capacity (${team.maxMembers}/${team.maxMembers}).`);
       }
 
@@ -966,7 +989,10 @@ export async function executeAutoAssign(input: {
       newTeamsCreated += 1;
     }
 
-    const safeMaxMembers = Math.min(25, Math.max(2, item.maxMembers, item.finalCount));
+    const safeMaxMembers =
+      item.maxMembers === null || item.maxMembers === undefined
+        ? null
+        : Math.min(200, Math.max(2, item.maxMembers, item.finalCount));
     const batch = writeBatch(db);
     const teamRef = doc(db, 'classes', classRecord.id, 'teams', targetTeamId);
     batch.update(teamRef, {
@@ -1145,7 +1171,7 @@ export async function createClassTask(input: {
   dueDate: string;
   groupLayout?: TaskGroupLayout;
   minGroupSize?: number;
-  maxGroupSize?: number;
+  maxGroupSize?: number | null;
   allowStudentCreateGroup?: boolean;
   questionMode?: TaskQuestionMode;
   sharedQuestion?: TaskQuestionPayload | null;
@@ -1158,12 +1184,14 @@ export async function createClassTask(input: {
   const cleanDue = cleanStr(input.dueDate, 40);
   const safeMin =
     input.minGroupSize !== undefined
-      ? Math.max(2, Math.min(20, Math.floor(input.minGroupSize)))
+      ? Math.max(2, Math.min(200, Math.floor(input.minGroupSize)))
       : undefined;
   const safeMax =
-    input.maxGroupSize !== undefined
-      ? Math.max(safeMin ?? 2, Math.min(20, Math.floor(input.maxGroupSize)))
-      : undefined;
+    input.maxGroupSize === null
+      ? null
+      : input.maxGroupSize !== undefined
+        ? Math.max(safeMin ?? 2, Math.min(200, Math.floor(input.maxGroupSize)))
+        : undefined;
   const data: Record<string, unknown> = {
     id: taskId,
     classId: input.classId,

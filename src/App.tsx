@@ -132,6 +132,8 @@ export default function App() {
     user,
     profile,
     authReady,
+    authError,
+    clearAuthError,
     isGlobalAdmin,
     isInstructorAccount,
     activeMode,
@@ -1309,6 +1311,7 @@ export default function App() {
                 type="button"
                 onClick={() => {
                   if (item.id === 'classes') {
+                    setSelectedClassId(null);
                     setInitialClassDetailTab('teams');
                   }
                   if (item.id === 'overview') {
@@ -1571,16 +1574,6 @@ export default function App() {
               {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
 
-            {activeMode === 'student' && activeView === 'classes' && !activeWorkspace && (
-              <button
-                type="button"
-                onClick={() => setWorkspaceModalOpen(true)}
-                className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-700 dark:text-[#ededee] hover:border-emerald-500/50 transition-colors cursor-pointer whitespace-nowrap"
-              >
-                Join Code
-              </button>
-            )}
-
             {/* Top-bar Notification Button (identically aligned across Teacher and Student modes) */}
             <div className="relative">
               <button
@@ -1827,6 +1820,35 @@ export default function App() {
 
         {/* Main Viewport */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1400px] w-full mx-auto">
+          {authError && (
+            <div className="mb-5 px-4 py-3 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300 text-xs font-medium flex flex-wrap items-center justify-between gap-3">
+              <span>{authError}</span>
+              <div className="flex items-center gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearAuthError();
+                    void Promise.all([
+                      refreshProfile().catch(() => undefined),
+                      refreshClasses().catch(() => undefined),
+                      syncWorkspaces().catch(() => undefined),
+                    ]);
+                  }}
+                  className="font-semibold hover:underline cursor-pointer"
+                >
+                  Retry
+                </button>
+                <button
+                  type="button"
+                  onClick={clearAuthError}
+                  className="opacity-80 hover:opacity-100 hover:underline cursor-pointer"
+                >
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          )}
+
           {toast && (
             <div
               className={`mb-5 px-4 py-3 rounded-lg border text-xs font-medium flex items-center justify-between gap-4 ${
@@ -1883,14 +1905,13 @@ export default function App() {
               pendingRequestsByClassId={pendingRequestsByClassId}
               studentJoinRequests={studentJoinRequests}
               studentWorkspaceJoinRequests={studentWorkspaceJoinRequests}
-              onSelectClass={(id) => {
-                setInitialClassDetailTab('teams');
+              onSelectClass={(id, tab) => {
+                setInitialClassDetailTab(tab || 'teams');
                 setSelectedClassId(id);
               }}
               onRefreshClasses={refreshClasses}
               onOpenWorkspace={(wsId, meta) => void handleOpenTeamWorkspace(wsId, meta)}
               onWorkspaceSynced={syncWorkspaces}
-              onOpenJoinCode={() => setWorkspaceModalOpen(true)}
               onSubmitJoinCode={handleJoinWorkspace}
               onViewTeacherProfile={handleOpenTeacherProfile}
               onToast={showToast}
@@ -1935,33 +1956,49 @@ export default function App() {
                         {backLabel}
                       </button>
 
-                      {isTeacherOverview && classWorkspaces.length > 1 && (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {classWorkspaces.map((ws) => {
-                            const isCurrent = activeMatchWs?.id === ws.id;
-                            const label = ws.title.includes('—')
-                              ? ws.title.split('—').slice(1).join('—').trim()
-                              : ws.title;
-                            return (
-                              <button
-                                key={ws.id}
-                                type="button"
-                                onClick={() => {
-                                  setSelectedProposalId(null);
-                                  setActiveWorkspaceId(ws.id);
-                                }}
-                                className={`px-3 py-1 text-xs font-medium rounded-lg border transition-colors cursor-pointer ${
-                                  isCurrent
-                                    ? 'bg-sky-500 text-slate-950 border-sky-500 font-semibold'
-                                    : 'border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-600 dark:text-slate-300 hover:border-sky-500/50'
-                                }`}
-                              >
-                                {label}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
+                      <div className="flex flex-wrap items-center gap-2">
+                        {isTeacherOverview && classWorkspaces.length > 1 && (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {classWorkspaces.map((ws) => {
+                              const isCurrent = activeMatchWs?.id === ws.id;
+                              const label = ws.title.includes('—')
+                                ? ws.title.split('—').slice(1).join('—').trim()
+                                : ws.title;
+                              return (
+                                <button
+                                  key={ws.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedProposalId(null);
+                                    setActiveWorkspaceId(ws.id);
+                                  }}
+                                  className={`px-3 py-1 text-xs font-medium rounded-lg border transition-colors cursor-pointer ${
+                                    isCurrent
+                                      ? 'bg-sky-500 text-slate-950 border-sky-500 font-semibold'
+                                      : 'border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-600 dark:text-slate-300 hover:border-sky-500/50'
+                                  }`}
+                                >
+                                  {label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                        {isTeacherOverview && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedClassId(selectedProgressClass.id);
+                              setInitialClassDetailTab(pendingCount > 0 ? 'students' : 'teams');
+                              navigateToView('classes');
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            Open Class
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     {activeMatchWs ? (
@@ -2127,9 +2164,9 @@ export default function App() {
                                         <span className="px-1.5 py-0.5 rounded text-[10px] bg-slate-100 dark:bg-[#1c1c1f] text-slate-600 dark:text-slate-300">
                                           {isPerGroup ? 'Per-group question' : 'Shared question'}
                                         </span>
-                                        {t.minGroupSize && t.maxGroupSize && (
+                                        {t.minGroupSize != null && (
                                           <span className="px-1.5 py-0.5 rounded text-[10px] bg-slate-100 dark:bg-[#1c1c1f] text-slate-600 dark:text-slate-300">
-                                            Groups: {t.minGroupSize}–{t.maxGroupSize}
+                                            Groups: {t.minGroupSize}{t.maxGroupSize != null ? `–${t.maxGroupSize}` : '+'}
                                           </span>
                                         )}
                                       </div>

@@ -26,7 +26,7 @@ export interface TaskFormSubmitValues {
   dueDate: string;
   groupLayout: TaskGroupLayout;
   minGroupSize: number;
-  maxGroupSize: number;
+  maxGroupSize: number | null;
   allowStudentCreateGroup: boolean;
   questionMode: TaskQuestionMode;
   sharedQuestionTitle: string;
@@ -72,7 +72,7 @@ export function TaskFormModal({
   const [gradingEngineId, setGradingEngineId] = useState<string>('default');
   const [groupLayout, setGroupLayout] = useState<TaskGroupLayout>('custom_layout');
   const [minGroupSize, setMinGroupSize] = useState('2');
-  const [maxGroupSize, setMaxGroupSize] = useState('5');
+  const [maxGroupSize, setMaxGroupSize] = useState('');
   const [allowStudentCreate, setAllowStudentCreate] = useState(true);
   const [questionMode, setQuestionMode] = useState<TaskQuestionMode>('shared');
   const [sharedTitle, setSharedTitle] = useState('');
@@ -96,8 +96,16 @@ export function TaskFormModal({
       setDueDate(initialTask.dueDate || '');
       setGradingEngineId(initialTask.gradingEngineId || 'default');
       setGroupLayout(initialTask.groupLayout || (teamsCount > 0 ? 'first_layout' : 'custom_layout'));
-      setMinGroupSize(String(initialTask.minGroupSize ?? activeClass.targetGroupSize ?? 2));
-      setMaxGroupSize(String(initialTask.maxGroupSize ?? activeClass.maxGroupSize ?? 5));
+      setMinGroupSize(String(Math.max(2, initialTask.minGroupSize ?? activeClass.targetGroupSize ?? 2)));
+      setMaxGroupSize(
+        initialTask.maxGroupSize !== undefined
+          ? initialTask.maxGroupSize !== null
+            ? String(initialTask.maxGroupSize)
+            : ''
+          : activeClass.maxGroupSize != null
+            ? String(activeClass.maxGroupSize)
+            : '',
+      );
       setAllowStudentCreate(
         initialTask.allowStudentCreateGroup ?? activeClass.allowStudentCreateGroup,
       );
@@ -114,7 +122,7 @@ export function TaskFormModal({
       setGradingEngineId('default');
       setGroupLayout(teamsCount > 0 ? 'first_layout' : 'custom_layout');
       setMinGroupSize(String(Math.max(2, activeClass.targetGroupSize || 2)));
-      setMaxGroupSize(String(Math.max(2, activeClass.maxGroupSize || 5)));
+      setMaxGroupSize(activeClass.maxGroupSize != null ? String(Math.max(2, activeClass.maxGroupSize)) : '');
       setAllowStudentCreate(activeClass.allowStudentCreateGroup);
       setQuestionMode('shared');
       setSharedTitle('');
@@ -158,17 +166,22 @@ export function TaskFormModal({
     const parsedMin = isFirstLayout
       ? Math.max(2, activeClass.targetGroupSize || 2)
       : Number.parseInt(minGroupSize, 10);
-    const parsedMax = isFirstLayout
-      ? Math.max(parsedMin, activeClass.maxGroupSize || parsedMin)
-      : Number.parseInt(maxGroupSize, 10);
+    const trimmedMax = maxGroupSize.trim();
+    const parsedMax: number | null = isFirstLayout
+      ? activeClass.maxGroupSize == null
+        ? null
+        : Math.max(parsedMin, activeClass.maxGroupSize)
+      : trimmedMax === ''
+        ? null
+        : Number.parseInt(trimmedMax, 10);
 
     if (!isFirstLayout) {
-      if (!Number.isFinite(parsedMin) || parsedMin < 2 || parsedMin > 20) {
-        onError('Minimum group size must be between 2 and 20.');
+      if (!Number.isFinite(parsedMin) || parsedMin < 2 || parsedMin > 200) {
+        onError('Minimum group size must be between 2 and 200.');
         return;
       }
-      if (!Number.isFinite(parsedMax) || parsedMax < parsedMin || parsedMax > 20) {
-        onError(`Maximum group size must be between ${parsedMin} and 20.`);
+      if (parsedMax !== null && (!Number.isFinite(parsedMax) || parsedMax < parsedMin || parsedMax > 200)) {
+        onError(`Maximum group size must be between ${parsedMin} and 200, or leave blank for no limit.`);
         return;
       }
     }
@@ -476,13 +489,14 @@ export function TaskFormModal({
 
             {isFirstLayout ? (
               <p className="text-[11px] text-sky-700 dark:text-sky-300">
-                Reuses the existing {teamsCount} team{teamsCount === 1 ? '' : 's'} ({activeClass.targetGroupSize}–{activeClass.maxGroupSize} members). Class-level rules will not be overwritten.
+                Reuses the existing {teamsCount} team{teamsCount === 1 ? '' : 's'} ({Math.max(2, activeClass.targetGroupSize || 2)}
+                {activeClass.maxGroupSize != null ? `–${activeClass.maxGroupSize}` : '+'} members). Class-level rules will not be overwritten.
               </p>
             ) : (
               <>
                 {teamsCount === 0 && (
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    No groups exist yet — set the minimum and maximum size below for your first group layout.
+                    No groups exist yet — set a minimum size below (at least 2); maximum size is optional.
                   </p>
                 )}
                 <div className="grid grid-cols-2 gap-3">
@@ -493,7 +507,7 @@ export function TaskFormModal({
                     <input
                       type="number"
                       min={2}
-                      max={20}
+                      max={200}
                       step={1}
                       required
                       value={minGroupSize}
@@ -503,15 +517,15 @@ export function TaskFormModal({
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
-                      Maximum Group Size
+                      Maximum Group Size (Optional)
                     </label>
                     <input
                       type="number"
                       min={Math.max(2, Number.parseInt(minGroupSize, 10) || 2)}
-                      max={20}
+                      max={200}
                       step={1}
-                      required
                       value={maxGroupSize}
+                      placeholder="No limit"
                       onChange={(e) => setMaxGroupSize(e.target.value)}
                       className="w-full px-3 py-2 text-base sm:text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
                     />
