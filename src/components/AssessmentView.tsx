@@ -1,6 +1,6 @@
 import { AlertTriangle, Award, CheckCircle2, Download, Printer, RotateCcw, Save, Sparkles, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { calculateAssessment } from '../lib/assessmentMath.ts';
+import { calculateAssessment, getWorkSplitLabel } from '../lib/assessmentMath.ts';
 import { getSubjectLabel } from '../lib/categories.ts';
 import { fetchWorkspaceEvaluations, saveEvaluationPanel } from '../lib/groupwareService.ts';
 import {
@@ -850,7 +850,9 @@ export function AssessmentView({
                   ? 'Recalculating...'
                   : `${gradedCount}/${report.members.length} graded (${gradedTotal.toFixed(1)} awarded)`}
                 <span className="mx-1.5" aria-hidden="true">·</span>
-                <span>Gini {report.giniCoefficient.toFixed(2)}</span>
+                <span title="Shows how evenly work is shared across the team: Balanced, Moderate, or Uneven.">
+                  Work Split: {getWorkSplitLabel(report.giniCoefficient)}
+                </span>
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -1235,7 +1237,7 @@ export function AssessmentView({
             </div>
 
             <p className="text-[11px] text-slate-500 pt-4 border-t border-slate-200">
-              Weights: {report.weights.proposals.toFixed(0)}% proposals · {report.weights.commits.toFixed(0)}% commits · {report.weights.reviews.toFixed(0)}% reviews · {report.weights.consistency.toFixed(0)}% quality. Equity curve: {report.equityCurve}. Gini index: {report.giniCoefficient.toFixed(2)}.
+              Weights: {report.weights.proposals.toFixed(0)}% proposals · {report.weights.commits.toFixed(0)}% commits · {report.weights.reviews.toFixed(0)}% reviews · {report.weights.consistency.toFixed(0)}% quality. Equity curve: {report.equityCurve}. Work split: {getWorkSplitLabel(report.giniCoefficient)}.
             </p>
           </div>
         </div>

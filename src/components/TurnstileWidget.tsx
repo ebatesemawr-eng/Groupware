@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 interface TurnstileWidgetProps {
   siteKey: string;
   resetKey: number;
+  theme?: 'light' | 'dark' | 'auto';
   onVerify: (token: string) => void;
   onExpire: () => void;
   onError: (message: string) => void;
@@ -72,6 +73,7 @@ function loadTurnstileScript(): Promise<void> {
 export function TurnstileWidget({
   siteKey,
   resetKey,
+  theme = 'dark',
   onVerify,
   onExpire,
   onError,
@@ -94,7 +96,7 @@ export function TurnstileWidget({
         }
         widgetIdRef.current = window.turnstile.render(containerRef.current, {
           sitekey: siteKey,
-          theme: 'dark',
+          theme,
           size: 'flexible',
           callback: (token) => callbacksRef.current.onVerify(token),
           'expired-callback': () => callbacksRef.current.onExpire(),
@@ -117,7 +119,7 @@ export function TurnstileWidget({
         widgetIdRef.current = null;
       }
     };
-  }, [siteKey]);
+  }, [siteKey, theme]);
 
   useEffect(() => {
     if (resetKey === 0) return;
@@ -128,7 +130,13 @@ export function TurnstileWidget({
 
   if (!siteKey) {
     return (
-      <div className="p-3 rounded-lg border border-amber-500/30 bg-amber-500/10 text-[11px] text-amber-200 leading-relaxed">
+      <div
+        className={`p-3 rounded-lg border text-[11px] leading-relaxed ${
+          theme === 'light'
+            ? 'border-amber-200 bg-amber-50 text-amber-800'
+            : 'border-amber-500/30 bg-amber-500/10 text-amber-200'
+        }`}
+      >
         Security check is not configured yet. Add <code className="font-mono">VITE_TURNSTILE_SITE_KEY</code> and{' '}
         <code className="font-mono">TURNSTILE_SECRET_KEY</code> to <code className="font-mono">.env</code>.
       </div>

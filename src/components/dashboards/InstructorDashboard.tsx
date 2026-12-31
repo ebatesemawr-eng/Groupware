@@ -23,6 +23,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { getWorkSplitLabel } from '../../lib/assessmentMath.ts';
 import { getSubjectLabel } from '../../lib/categories.ts';
 import type {
   AssessmentReport,
@@ -190,7 +191,7 @@ export function InstructorDashboard({
             {report.distributedTotal.toFixed(1)}
           </p>
           <p className="text-xs text-emerald-600 dark:text-emerald-400 mt-1.5">
-            of {report.maxMarks} max · Gini {report.giniCoefficient.toFixed(2)}
+            of {report.maxMarks} max · Work Split: {getWorkSplitLabel(report.giniCoefficient)}
           </p>
         </button>
 

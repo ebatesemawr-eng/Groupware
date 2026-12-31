@@ -1,5 +1,6 @@
 import { Award, Users } from 'lucide-react';
 import { getSubjectLabel } from '../lib/categories.ts';
+import { getWorkSplitLabel } from '../lib/assessmentMath.ts';
 import type { AssessmentReport, TeamRole, Workspace } from '../lib/types.ts';
 import { Avatar } from './Avatar.tsx';
 
@@ -176,9 +177,9 @@ export function LeaderboardView({
           </p>
         </div>
         <div className="p-4">
-          <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400">Gini Equity Index</p>
+          <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400">Team Balance</p>
           <p className="font-mono text-xl font-semibold tabular-nums text-slate-900 dark:text-white mt-1">
-            {report.giniCoefficient.toFixed(2)}
+            {getWorkSplitLabel(report.giniCoefficient)}
           </p>
         </div>
         <div className="p-4">
