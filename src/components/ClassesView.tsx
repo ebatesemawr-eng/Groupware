@@ -4,7 +4,6 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
-  ClipboardList,
   Clock,
   Copy,
   FileSpreadsheet,
@@ -14,7 +13,6 @@ import {
   Settings2,
   Shuffle,
   Sparkles,
-  Trash2,
   Unlock,
   UploadCloud,
   UserCheck,
@@ -48,6 +46,10 @@ import {
 import { db } from '../lib/firebase.ts';
 import { handleFirestoreError, OperationType } from '../lib/firestoreErrors.ts';
 import { formatDeadlineCountdown, parseDeadlineEndMs } from '../lib/notificationService.ts';
+import {
+  saveSharedQuestionAttachment,
+  updateClassTask,
+} from '../lib/taskQuestionService.ts';
 import type {
   ClassEnrollment,
   ClassJoinRequest,
@@ -55,11 +57,13 @@ import type {
   ClassTask,
   ClassTeam,
   RemainderMode,
-  TaskGroupLayout,
   UserClassJoinRequest,
   UserWorkspaceJoinRequest,
 } from '../lib/types.ts';
 import { Avatar } from './Avatar.tsx';
+import { ClassTasksSection } from './tasks/ClassTasksSection.tsx';
+import { TaskDetailModal } from './tasks/TaskDetailModal.tsx';
+import { TaskFormModal, type TaskFormSubmitValues } from './tasks/TaskFormModal.tsx';
 
 interface ClassesViewProps {
   currentUid: string;
@@ -149,7 +153,7 @@ function parseRosterCsvText(rawText: string): RosterCsvEntry[] {
 
 const CLASS_BANNERS = [
   'bg-gradient-to-br from-sky-600 to-cyan-700',
-  'bg-gradient-to-br from-emerald-600 to-teal-700',
+  'bg-gradient-to-br from-blue-600 to-sky-700',
   'bg-gradient-to-br from-indigo-600 to-blue-700',
   'bg-gradient-to-br from-slate-700 to-slate-900',
   'bg-gradient-to-br from-amber-600 to-orange-700',
@@ -233,15 +237,9 @@ export function ClassesView({
   const [ruleDeadline, setRuleDeadline] = useState('');
 
   const [showCreateTask, setShowCreateTask] = useState(false);
-  const [taskTitle, setTaskTitle] = useState('');
-  const [taskDesc, setTaskDesc] = useState('');
-  const [taskMarks, setTaskMarks] = useState(50);
-  const [taskDue, setTaskDue] = useState('');
-  const [taskGroupLayout, setTaskGroupLayout] = useState<TaskGroupLayout>('custom_layout');
-  const [taskMinGroupSize, setTaskMinGroupSize] = useState('2');
-  const [taskMaxGroupSize, setTaskMaxGroupSize] = useState('5');
-  const [taskAllowStudentCreate, setTaskAllowStudentCreate] = useState(true);
-  const [taskOpenGroupBuilderAfter, setTaskOpenGroupBuilderAfter] = useState(false);
+  const [editingTask, setEditingTask] = useState<ClassTask | null>(null);
+  const [activeTaskDetail, setActiveTaskDetail] = useState<ClassTask | null>(null);
+  const [activeTaskDetailTab, setActiveTaskDetailTab] = useState<'overview' | 'questions' | 'assignments'>('overview');
 
   const [showAutoGroupModal, setShowAutoGroupModal] = useState(false);
   const [autoGroupSize, setAutoGroupSize] = useState(3);
@@ -751,62 +749,124 @@ export function ClassesView({
     }
   };
 
-  const handleCreateTask = async (e: FormEvent) => {
-    e.preventDefault();
+  const handleSubmitTaskForm = async (values: TaskFormSubmitValues) => {
     if (!activeClass) return;
-    const effectiveLayout: TaskGroupLayout =
-      taskGroupLayout === 'first_layout' && teams.length > 0 ? 'first_layout' : 'custom_layout';
-    const minSize = Number.parseInt(taskMinGroupSize, 10);
-    const maxSize = Number.parseInt(taskMaxGroupSize, 10);
-    if (!Number.isFinite(minSize) || minSize < 2 || minSize > 20) {
-      onToast('Minimum group size must be between 2 and 20.');
-      return;
-    }
-    if (!Number.isFinite(maxSize) || maxSize < minSize || maxSize > 20) {
-      onToast(`Maximum group size must be between ${minSize} and 20.`);
-      return;
-    }
     setBusy(true);
     try {
-      await createClassTask({
-        classId: activeClass.id,
-        className: activeClass.className,
-        instructorUid: currentUid,
-        instructorName: displayName,
-        title: taskTitle,
-        description: taskDesc,
-        maxMarks: taskMarks,
-        dueDate: taskDue,
-        groupLayout: effectiveLayout,
-        minGroupSize: minSize,
-        maxGroupSize: maxSize,
-        allowStudentCreateGroup: taskAllowStudentCreate,
-      });
-      await updateClassRules(activeClass.id, {
-        targetGroupSize: minSize,
-        maxGroupSize: maxSize,
-        allowStudentCreateGroup: taskAllowStudentCreate,
-        remainderMode: activeClass.remainderMode,
-        formationDeadline: activeClass.formationDeadline,
-      }).catch(() => undefined);
-      const openBuilder =
-        effectiveLayout === 'custom_layout' && taskOpenGroupBuilderAfter && unassignedStudents.length > 0;
-      setShowCreateTask(false);
-      setTaskTitle('');
-      setTaskDesc('');
-      setTaskDue('');
-      setTaskOpenGroupBuilderAfter(false);
-      await onRefreshClasses(activeClass.id);
-      onToast(
-        effectiveLayout === 'first_layout'
-          ? 'Task posted using the first group layout and students notified.'
-          : 'Task assigned with group limits and enrolled students notified.',
-      );
-      if (openBuilder) {
-        handleOpenAutoAssign(minSize, maxSize);
+      if (editingTask) {
+        await updateClassTask({
+          classId: activeClass.id,
+          taskId: editingTask.id,
+          instructorUid: currentUid,
+          instructorName: displayName,
+          previousTitle: editingTask.title,
+          previousDueDate: editingTask.dueDate,
+          previousQuestionMode: editingTask.questionMode,
+          previousSharedQuestion: editingTask.sharedQuestion,
+          title: values.title,
+          description: values.description,
+          maxMarks: values.maxMarks,
+          dueDate: values.dueDate,
+          groupLayout: values.groupLayout,
+          minGroupSize: values.minGroupSize,
+          maxGroupSize: values.maxGroupSize,
+          allowStudentCreateGroup: values.allowStudentCreateGroup,
+          questionMode: values.questionMode,
+          sharedQuestionTitle: values.sharedQuestionTitle,
+          sharedQuestionBody: values.sharedQuestionBody,
+          sharedAttachmentFile: values.sharedAttachmentFile,
+          removeSharedAttachment: values.removeSharedAttachment,
+        });
+        // Sync activeTaskDetail if open for the same task
+        setActiveTaskDetail((prev) =>
+          prev && prev.id === editingTask.id
+            ? {
+                ...prev,
+                title: values.title,
+                description: values.description,
+                maxMarks: values.maxMarks,
+                dueDate: values.dueDate,
+                groupLayout: values.groupLayout,
+                minGroupSize: values.minGroupSize,
+                maxGroupSize: values.maxGroupSize,
+                allowStudentCreateGroup: values.allowStudentCreateGroup,
+                questionMode: values.questionMode,
+              }
+            : prev,
+        );
+        setShowCreateTask(false);
+        setEditingTask(null);
+        await onRefreshClasses(activeClass.id);
+        onToast('Task updated and affected students notified.');
+      } else {
+        const initialShared =
+          values.questionMode === 'shared' &&
+          (values.sharedQuestionTitle.trim() || values.sharedQuestionBody.trim())
+            ? {
+                title: values.sharedQuestionTitle.trim().slice(0, 140),
+                body: values.sharedQuestionBody.trim().slice(0, 4000),
+                attachment: null,
+              }
+            : null;
+
+        const created = await createClassTask({
+          classId: activeClass.id,
+          className: activeClass.className,
+          instructorUid: currentUid,
+          instructorName: displayName,
+          title: values.title,
+          description: values.description,
+          maxMarks: values.maxMarks,
+          dueDate: values.dueDate,
+          groupLayout: values.groupLayout,
+          minGroupSize: values.minGroupSize,
+          maxGroupSize: values.maxGroupSize,
+          allowStudentCreateGroup: values.allowStudentCreateGroup,
+          questionMode: values.questionMode,
+          sharedQuestion: initialShared,
+        });
+
+        if (values.questionMode === 'shared' && values.sharedAttachmentFile) {
+          await saveSharedQuestionAttachment({
+            classId: activeClass.id,
+            taskId: created.id,
+            instructorUid: currentUid,
+            questionTitle: values.sharedQuestionTitle,
+            questionBody: values.sharedQuestionBody,
+            file: values.sharedAttachmentFile,
+          });
+        }
+
+        // Only update class-level rules when instructor explicitly chooses "Create new groups"
+        if (values.groupLayout === 'custom_layout') {
+          await updateClassRules(activeClass.id, {
+            targetGroupSize: values.minGroupSize,
+            maxGroupSize: values.maxGroupSize,
+            allowStudentCreateGroup: values.allowStudentCreateGroup,
+            remainderMode: activeClass.remainderMode,
+            formationDeadline: activeClass.formationDeadline,
+          }).catch(() => undefined);
+        }
+
+        setShowCreateTask(false);
+        setEditingTask(null);
+        await onRefreshClasses(activeClass.id);
+        onToast(
+          values.questionMode === 'per_group'
+            ? 'Task posted. Add questions to its private Question Bank and assign groups.'
+            : values.groupLayout === 'first_layout'
+              ? 'Task posted using the existing group layout and students notified.'
+              : 'Task assigned with group limits and enrolled students notified.',
+        );
+        if (values.openQuestionsAfter) {
+          setActiveTaskDetailTab('questions');
+          setActiveTaskDetail(created);
+        } else if (values.openGroupBuilderAfter) {
+          handleOpenAutoAssign(values.minGroupSize, values.maxGroupSize);
+        }
       }
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Unable to create task.');
+      onToast(err instanceof Error ? err.message : 'Unable to save task.');
     } finally {
       setBusy(false);
     }
@@ -1069,11 +1129,7 @@ export function ClassesView({
             <button
               type="button"
               onClick={() => {
-                setTaskGroupLayout(teams.length > 0 ? 'first_layout' : 'custom_layout');
-                setTaskMinGroupSize(String(Math.max(2, activeClass.targetGroupSize || 2)));
-                setTaskMaxGroupSize(String(Math.max(2, activeClass.maxGroupSize || 5)));
-                setTaskAllowStudentCreate(activeClass.allowStudentCreateGroup);
-                setTaskOpenGroupBuilderAfter(false);
+                setEditingTask(null);
                 setShowCreateTask(true);
               }}
               className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 cursor-pointer whitespace-nowrap"
@@ -1235,7 +1291,11 @@ export function ClassesView({
                               courseCode: activeClass.classCode,
                             })
                           }
-                          className="ml-auto inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 transition-colors cursor-pointer whitespace-nowrap"
+                          className={`ml-auto inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg text-slate-950 transition-colors cursor-pointer whitespace-nowrap ${
+                            isClassInstructor
+                              ? 'bg-sky-500 hover:bg-sky-400'
+                              : 'bg-emerald-500 hover:bg-emerald-400'
+                          }`}
                         >
                           Open Workspace
                           <ArrowRight className="w-3.5 h-3.5" />
@@ -1272,7 +1332,7 @@ export function ClassesView({
                         type="button"
                         disabled={busy || aiVerifying}
                         onClick={() => void handleApproveAllRequests()}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 disabled:opacity-60 cursor-pointer whitespace-nowrap"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 disabled:opacity-60 cursor-pointer whitespace-nowrap"
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         Approve All ({pendingJoinRequests.length})
@@ -1306,7 +1366,7 @@ export function ClassesView({
                               type="button"
                               disabled={busy || aiVerifying}
                               onClick={() => void handleApproveOneRequest(req)}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 disabled:opacity-60 cursor-pointer"
+                              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 disabled:opacity-60 cursor-pointer"
                             >
                               <Check className="w-3.5 h-3.5" />
                               Approve
@@ -1491,83 +1551,32 @@ export function ClassesView({
 
         {/* TASKS TAB */}
         {detailTab === 'tasks' && (
-          tasks.length === 0 ? (
-            <div className="rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-12 text-center">
-              <ClipboardList className="w-7 h-7 text-slate-400 mx-auto mb-3" />
-              <p className="text-sm font-medium text-slate-900 dark:text-white mb-1">
-                No tasks assigned yet
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Class tasks list shared milestones and maximum mark allocations for all teams.
-              </p>
-            </div>
-          ) : (
-            <div className="divide-y divide-slate-200 dark:divide-[#2a2a2d] rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416]">
-              {tasks.map((t) => (
-                <div key={t.id} className="p-5 flex items-start justify-between gap-4">
-                  <div className="min-w-0">
-                    <h3 className="font-display text-base font-semibold text-slate-900 dark:text-white">
-                      {t.title}
-                    </h3>
-                    <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-slate-500 dark:text-slate-400 mt-1">
-                      <span>{t.maxMarks} max marks</span>
-                      {t.dueDate && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span>Due {t.dueDate}</span>
-                        </>
-                      )}
-                      {t.groupLayout && (
-                        <span
-                          className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
-                            t.groupLayout === 'first_layout'
-                              ? isClassInstructor
-                                ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
-                                : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                              : 'bg-slate-200/70 dark:bg-[#1c1c1f] text-slate-700 dark:text-slate-300'
-                          }`}
-                        >
-                          {t.groupLayout === 'first_layout' ? 'First group layout' : 'New group layout'}
-                        </span>
-                      )}
-                      {t.minGroupSize && t.maxGroupSize && (
-                        <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#1c1c1f] text-slate-600 dark:text-slate-300 text-[10px]">
-                          Groups: {t.minGroupSize}–{t.maxGroupSize}
-                        </span>
-                      )}
-                    </div>
-                    {t.description && (
-                      <p className="text-sm text-slate-600 dark:text-slate-300 mt-2 leading-relaxed">
-                        {t.description}
-                      </p>
-                    )}
-                  </div>
-                  {isClassInstructor && (
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {unassignedStudents.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => handleOpenAutoAssign(t.minGroupSize, t.maxGroupSize)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-semibold rounded-md border border-sky-500/35 bg-sky-500/10 text-sky-700 dark:text-sky-300 hover:bg-sky-500/20 cursor-pointer whitespace-nowrap"
-                        >
-                          <Shuffle className="w-3 h-3" />
-                          Group
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => void deleteClassTask(activeClass.id, t.id)}
-                        aria-label="Delete task"
-                        className="p-1.5 text-slate-400 hover:text-rose-500 cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          )
+          <ClassTasksSection
+            activeClass={activeClass}
+            tasks={tasks}
+            teams={teams}
+            myTeamId={myEnrollment?.teamId || ''}
+            isClassInstructor={isClassInstructor}
+            unassignedCount={unassignedStudents.length}
+            onAddTask={() => {
+              setEditingTask(null);
+              setShowCreateTask(true);
+            }}
+            onOpenTaskDetail={(task, tab) => {
+              setActiveTaskDetailTab(tab);
+              setActiveTaskDetail(task);
+            }}
+            onEditTask={(task) => {
+              setEditingTask(task);
+              setShowCreateTask(true);
+            }}
+            onDeleteTask={async (task) => {
+              await deleteClassTask(activeClass.id, task.id);
+              onToast(`Deleted "${task.title}".`);
+            }}
+            onOpenAutoAssign={(min, max) => handleOpenAutoAssign(min, max)}
+            onToast={onToast}
+          />
         )}
 
         {/* Create Team Modal */}
@@ -1953,139 +1962,42 @@ export function ClassesView({
           </div>
         )}
 
-        {/* Create Task Modal (with Group Setup & First Layout Reuse) */}
-        {showCreateTask && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-sm">
-            <div className="w-full max-w-lg rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-6 max-h-[90vh] overflow-y-auto">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-white">Assign Class Task</h3>
-                <button type="button" onClick={() => setShowCreateTask(false)} className="text-slate-400 hover:text-white cursor-pointer">
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <form onSubmit={handleCreateTask} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Task Title</label>
-                  <input type="text" required maxLength={140} value={taskTitle} onChange={(e) => setTaskTitle(e.target.value)} placeholder="Milestone 1: Architecture Spec" className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] focus:outline-none focus:border-sky-500" />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Instructions</label>
-                  <textarea rows={3} maxLength={1000} value={taskDesc} onChange={(e) => setTaskDesc(e.target.value)} placeholder="Deliverables and peer-review expectations." className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] resize-none focus:outline-none focus:border-sky-500" />
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Max Marks</label>
-                    <input type="number" min={1} max={1000} value={taskMarks} onChange={(e) => setTaskMarks(Number(e.target.value) || 50)} className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b]" />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Due Date</label>
-                    <input type="date" value={taskDue} onChange={(e) => setTaskDue(e.target.value)} className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b]" />
-                  </div>
-                </div>
+        {/* Create / Edit Task Umbrella Modal */}
+        <TaskFormModal
+          open={showCreateTask}
+          mode={editingTask ? 'edit' : 'create'}
+          activeClass={activeClass}
+          teamsCount={teams.length}
+          unassignedCount={unassignedStudents.length}
+          initialTask={editingTask}
+          busy={busy}
+          onClose={() => {
+            setShowCreateTask(false);
+            setEditingTask(null);
+          }}
+          onSubmit={handleSubmitTaskForm}
+          onError={(msg) => onToast(msg)}
+        />
 
-                {/* Group Creation & Limits moved to Task Creation */}
-                <div className="rounded-xl border border-sky-500/25 bg-sky-500/5 p-4 space-y-3">
-                  <div>
-                    <p className="text-xs font-semibold text-slate-900 dark:text-white">Group Creation &amp; Layout</p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                      Reuse the class&apos;s first group layout or define new minimum and maximum group sizes for this task.
-                    </p>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-white dark:bg-[#0a0a0b] border border-slate-200 dark:border-[#2a2a2d]">
-                    <button
-                      type="button"
-                      disabled={teams.length === 0}
-                      onClick={() => setTaskGroupLayout('first_layout')}
-                      className={`py-2 px-2 text-xs font-semibold rounded-md transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
-                        taskGroupLayout === 'first_layout' && teams.length > 0
-                          ? 'bg-sky-500 text-slate-950'
-                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                      }`}
-                    >
-                      Use first group layout
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setTaskGroupLayout('custom_layout')}
-                      className={`py-2 px-2 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
-                        taskGroupLayout === 'custom_layout' || teams.length === 0
-                          ? 'bg-sky-500 text-slate-950'
-                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                      }`}
-                    >
-                      Create new groups
-                    </button>
-                  </div>
-
-                  {taskGroupLayout === 'first_layout' && teams.length > 0 ? (
-                    <p className="text-[11px] text-sky-700 dark:text-sky-300">
-                      Reuses the existing {teams.length} team{teams.length === 1 ? '' : 's'} already formed in this class without creating duplicates.
-                    </p>
-                  ) : teams.length === 0 ? (
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      No groups exist yet — set the minimum and maximum size below to create your first group layout.
-                    </p>
-                  ) : null}
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Minimum Group Size</label>
-                      <input
-                        type="number"
-                        min={2}
-                        max={20}
-                        step={1}
-                        required
-                        value={taskMinGroupSize}
-                        onChange={(e) => setTaskMinGroupSize(e.target.value)}
-                        className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#0a0a0b] focus:outline-none focus:border-sky-500"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Maximum Group Size</label>
-                      <input
-                        type="number"
-                        min={Math.max(2, Number.parseInt(taskMinGroupSize, 10) || 2)}
-                        max={20}
-                        step={1}
-                        required
-                        value={taskMaxGroupSize}
-                        onChange={(e) => setTaskMaxGroupSize(e.target.value)}
-                        className="w-full px-3 py-2 text-sm font-mono rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#0a0a0b] focus:outline-none focus:border-sky-500"
-                      />
-                    </div>
-                  </div>
-
-                  <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={taskAllowStudentCreate}
-                      onChange={(e) => setTaskAllowStudentCreate(e.target.checked)}
-                    />
-                    Allow students to create their own groups
-                  </label>
-
-                  {(taskGroupLayout === 'custom_layout' || teams.length === 0) && unassignedStudents.length > 0 && (
-                    <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={taskOpenGroupBuilderAfter}
-                        onChange={(e) => setTaskOpenGroupBuilderAfter(e.target.checked)}
-                      />
-                      Open group builder after posting ({unassignedStudents.length} unassigned)
-                    </label>
-                  )}
-                </div>
-
-                <div className="flex justify-end gap-2 pt-2">
-                  <button type="button" onClick={() => setShowCreateTask(false)} className="px-4 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#2a2a2d] cursor-pointer">Cancel</button>
-                  <button type="submit" disabled={busy} className="px-4 py-2 text-xs font-semibold rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 cursor-pointer">Post Task</button>
-                </div>
-              </form>
-            </div>
-          </div>
-        )}
+        {/* Instructor Task Detail / Question Bank / Group Assignments Modal */}
+        <TaskDetailModal
+          task={isClassInstructor ? activeTaskDetail : null}
+          activeClass={activeClass}
+          teams={teams}
+          instructorUid={currentUid}
+          instructorName={displayName}
+          initialTab={activeTaskDetailTab}
+          onClose={() => setActiveTaskDetail(null)}
+          onEditTask={(task) => {
+            setEditingTask(task);
+            setShowCreateTask(true);
+          }}
+          onDeleteTask={async (task) => {
+            await deleteClassTask(activeClass.id, task.id);
+            onToast(`Deleted "${task.title}".`);
+          }}
+          onToast={onToast}
+        />
       </div>
     );
   }

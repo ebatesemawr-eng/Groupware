@@ -112,6 +112,11 @@ service cloud.firestore {
       );
     }
 
+    function isTeamMember(classId, teamId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/classes/$(classId)/teams/$(teamId)/members/$(request.auth.uid));
+    }
+
     function isValidCategory(cat) {
       return cat in [
         'research', 'writing', 'report', 'presentation', 'literature', 'case_study',
@@ -310,12 +315,34 @@ service cloud.firestore {
         data.joinedAt is timestamp;
     }
 
+    function isValidTaskAttachment(att) {
+      return att is map &&
+        att.keys().hasAll(['fileName', 'mimeType', 'sizeBytes']) &&
+        att.keys().hasOnly(['fileName', 'mimeType', 'sizeBytes', 'dataUrl', 'isChunked', 'chunkCount']) &&
+        att.fileName is string && att.fileName.size() >= 1 && att.fileName.size() <= 180 &&
+        att.mimeType is string && att.mimeType.size() >= 1 && att.mimeType.size() <= 120 &&
+        att.sizeBytes is number && att.sizeBytes >= 1 && att.sizeBytes <= 5242880 &&
+        (!('dataUrl' in att) || (att.dataUrl is string && att.dataUrl.size() <= 750000)) &&
+        (!('isChunked' in att) || att.isChunked is bool) &&
+        (!('chunkCount' in att) || (att.chunkCount is number && att.chunkCount >= 0 && att.chunkCount <= 30));
+    }
+
+    function isValidTaskQuestionPayload(p) {
+      return p is map &&
+        p.keys().hasAll(['title', 'body']) &&
+        p.keys().hasOnly(['title', 'body', 'attachment']) &&
+        p.title is string && p.title.size() <= 140 &&
+        p.body is string && p.body.size() <= 4000 &&
+        (!('attachment' in p) || p.attachment == null || isValidTaskAttachment(p.attachment));
+    }
+
     function isValidClassTask(data, classId, taskId) {
       return data.keys().hasAll(['id', 'classId', 'title', 'description', 'maxMarks', 'dueDate', 'createdBy', 'createdAt']) &&
         data.keys().hasOnly([
           'id', 'classId', 'title', 'description', 'maxMarks', 'dueDate',
           'groupLayout', 'minGroupSize', 'maxGroupSize', 'allowStudentCreateGroup',
-          'createdBy', 'createdAt'
+          'questionMode', 'sharedQuestion',
+          'createdBy', 'createdAt', 'updatedAt'
         ]) &&
         data.id == taskId && isValidId(data.id) &&
         data.classId == classId && isValidId(data.classId) &&
@@ -326,8 +353,56 @@ service cloud.firestore {
         (!('groupLayout' in data) || data.groupLayout in ['first_layout', 'custom_layout']) &&
         (!('minGroupSize' in data) || (data.minGroupSize is number && data.minGroupSize >= 2 && data.minGroupSize <= 20)) &&
         (!('maxGroupSize' in data) || (data.maxGroupSize is number && data.maxGroupSize >= 2 && data.maxGroupSize <= 20)) &&
+        (!('minGroupSize' in data) || !('maxGroupSize' in data) || data.maxGroupSize >= data.minGroupSize) &&
         (!('allowStudentCreateGroup' in data) || data.allowStudentCreateGroup is bool) &&
+        (!('questionMode' in data) || data.questionMode in ['shared', 'per_group']) &&
+        (!('sharedQuestion' in data) || data.sharedQuestion == null || isValidTaskQuestionPayload(data.sharedQuestion)) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp) &&
         isValidId(data.createdBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidTaskQuestion(data, classId, taskId, questionId) {
+      return data.keys().hasAll(['id', 'taskId', 'classId', 'title', 'body', 'createdBy', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'taskId', 'classId', 'title', 'body', 'attachment', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.id == questionId && isValidId(data.id) &&
+        data.taskId == taskId && isValidId(data.taskId) &&
+        data.classId == classId && isValidId(data.classId) &&
+        data.title is string && data.title.size() <= 140 &&
+        data.body is string && data.body.size() <= 4000 &&
+        (!('attachment' in data) || data.attachment == null || isValidTaskAttachment(data.attachment)) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidTaskAssignment(data, classId, taskId, teamId) {
+      return data.keys().hasAll(['teamId', 'teamName', 'taskId', 'classId', 'questionId', 'title', 'body', 'assignedBy', 'assignedMode', 'assignedAt']) &&
+        data.keys().hasOnly([
+          'teamId', 'teamName', 'taskId', 'classId', 'questionId',
+          'title', 'body', 'attachment', 'assignedBy', 'assignedMode', 'assignedAt', 'updatedAt'
+        ]) &&
+        data.teamId == teamId && isValidId(data.teamId) &&
+        data.teamName is string && data.teamName.size() >= 1 && data.teamName.size() <= 150 &&
+        data.taskId == taskId && isValidId(data.taskId) &&
+        data.classId == classId && isValidId(data.classId) &&
+        data.questionId is string && data.questionId.size() <= 128 &&
+        data.title is string && data.title.size() <= 140 &&
+        data.body is string && data.body.size() <= 4000 &&
+        (!('attachment' in data) || data.attachment == null || isValidTaskAttachment(data.attachment)) &&
+        data.assignedMode in ['manual', 'random'] &&
+        isValidId(data.assignedBy) &&
+        data.assignedAt is timestamp &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidTaskChunk(data, chunkId) {
+      return data.keys().hasAll(['id', 'index', 'data', 'uploadedBy', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'index', 'data', 'uploadedBy', 'createdAt']) &&
+        data.id == chunkId && isValidId(data.id) &&
+        data.index is number && data.index >= 0 && data.index <= 30 &&
+        data.data is string && data.data.size() >= 1 && data.data.size() <= 750000 &&
+        isValidId(data.uploadedBy) &&
         data.createdAt is timestamp;
     }
 
@@ -412,7 +487,8 @@ service cloud.firestore {
         data.type in [
           'join_request', 'class_approved', 'class_rejected',
           'proposal_submitted', 'final_submitted', 'proposal_approved', 'proposal_rejected',
-          'grade_published', 'task_assigned', 'deadline_reminder'
+          'grade_published', 'task_assigned', 'task_updated', 'task_deadline_changed',
+          'task_question_assigned', 'task_question_updated', 'deadline_reminder'
         ] &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
         data.message is string && data.message.size() >= 1 && data.message.size() <= 280 &&
@@ -1125,6 +1201,63 @@ service cloud.firestore {
           (isClassOwner(classId) || isAdmin());
         allow delete: if isVerified() && isValidId(classId) && isValidId(taskId) &&
           (isClassOwner(classId) || isAdmin());
+
+        // Shared task question attachment chunks (readable by class members)
+        match /chunks/{chunkId} {
+          allow get, list: if isValidId(classId) && isValidId(taskId) && isClassMember(classId);
+          allow create, update: if isVerified() && isValidId(classId) && isValidId(taskId) && isValidId(chunkId) &&
+            isValidTaskChunk(incoming(), chunkId) && (isClassOwner(classId) || isAdmin());
+          allow delete: if isVerified() && isValidId(classId) && isValidId(taskId) && (isClassOwner(classId) || isAdmin());
+        }
+
+        // Instructor-only Question Bank (strictly hidden from students)
+        match /questions/{questionId} {
+          allow get, list: if isValidId(classId) && isValidId(taskId) && (isClassOwner(classId) || isAdmin());
+          allow create: if isVerified() && isValidId(classId) && isValidId(taskId) && isValidId(questionId) &&
+            isValidTaskQuestion(incoming(), classId, taskId, questionId) &&
+            incoming().createdBy == request.auth.uid &&
+            incoming().createdAt == request.time &&
+            (isClassOwner(classId) || isAdmin());
+          allow update: if isVerified() && isValidId(classId) && isValidId(taskId) && isValidId(questionId) &&
+            isValidTaskQuestion(incoming(), classId, taskId, questionId) &&
+            incoming().id == existing().id &&
+            incoming().taskId == existing().taskId &&
+            incoming().classId == existing().classId &&
+            incoming().createdBy == existing().createdBy &&
+            incoming().createdAt == existing().createdAt &&
+            (isClassOwner(classId) || isAdmin());
+          allow delete: if isVerified() && isValidId(classId) && isValidId(taskId) && (isClassOwner(classId) || isAdmin());
+
+          match /chunks/{chunkId} {
+            allow get, list: if isValidId(classId) && isValidId(taskId) && isValidId(questionId) &&
+              (isClassOwner(classId) || isAdmin());
+            allow create, update: if isVerified() && isValidId(classId) && isValidId(taskId) && isValidId(questionId) && isValidId(chunkId) &&
+              isValidTaskChunk(incoming(), chunkId) && (isClassOwner(classId) || isAdmin());
+            allow delete: if isVerified() && isValidId(classId) && isValidId(taskId) && isValidId(questionId) &&
+              (isClassOwner(classId) || isAdmin());
+          }
+        }
+
+        // Private per-group assignments (readable ONLY by that team's members + class owner/admin)
+        match /assignments/{teamId} {
+          allow get, list: if isValidId(classId) && isValidId(taskId) && isValidId(teamId) &&
+            (isClassOwner(classId) || isAdmin() || isTeamMember(classId, teamId));
+          allow create, update: if isVerified() && isValidId(classId) && isValidId(taskId) && isValidId(teamId) &&
+            isValidTaskAssignment(incoming(), classId, taskId, teamId) &&
+            incoming().assignedBy == request.auth.uid &&
+            (isClassOwner(classId) || isAdmin());
+          allow delete: if isVerified() && isValidId(classId) && isValidId(taskId) && isValidId(teamId) &&
+            (isClassOwner(classId) || isAdmin());
+
+          match /chunks/{chunkId} {
+            allow get, list: if isValidId(classId) && isValidId(taskId) && isValidId(teamId) &&
+              (isClassOwner(classId) || isAdmin() || isTeamMember(classId, teamId));
+            allow create, update: if isVerified() && isValidId(classId) && isValidId(taskId) && isValidId(teamId) && isValidId(chunkId) &&
+              isValidTaskChunk(incoming(), chunkId) && (isClassOwner(classId) || isAdmin());
+            allow delete: if isVerified() && isValidId(classId) && isValidId(taskId) && isValidId(teamId) &&
+              (isClassOwner(classId) || isAdmin());
+          }
+        }
       }
     }
 

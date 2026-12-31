@@ -54,7 +54,7 @@ export function LeaderboardView({
           </div>
           <div className="p-4">
             <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400">Max Assignment Marks</p>
-            <p className="font-mono text-xl font-semibold tabular-nums text-emerald-600 dark:text-emerald-400 mt-1">
+            <p className="font-mono text-xl font-semibold tabular-nums text-sky-600 dark:text-sky-400 mt-1">
               {report.maxMarks}
             </p>
           </div>

@@ -89,6 +89,15 @@
   --transition-base: 200ms var(--ease-snappy);
 }
 
+:root[data-role="instructor"] {
+  --primary: #6ec9d4;
+  --primary-hover: #88d7e0;
+  --primary-shadow: #3ba6b4;
+  --primary-subtle: rgba(110, 201, 212, 0.12);
+  --primary-text: #9be0e8;
+  --border-focus: #6ec9d4;
+}
+
 @layer base {
   html {
     font-size: 14.5px;

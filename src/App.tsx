@@ -64,6 +64,7 @@ import {
   markAllUserNotificationsRead,
   markSingleNotificationRead,
 } from './lib/notificationService.ts';
+import { formatDeadlineDisplay } from './lib/taskQuestionService.ts';
 import {
   approveWorkspaceJoinRequestsBatch,
   castVoteOnProposal,
@@ -313,6 +314,10 @@ export default function App() {
       localStorage.setItem('gw_theme', 'light');
     }
   }, [darkMode]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-role', activeMode);
+  }, [activeMode]);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -1370,7 +1375,7 @@ export default function App() {
                   className="w-full flex items-center justify-between gap-3 px-3 py-2.5 text-sm font-medium rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c1c1f] transition-colors cursor-pointer"
                 >
                   <span className="flex items-center gap-3">
-                    <Send className="w-4 h-4 text-sky-500 shrink-0" />
+                    <Send className={`w-4 h-4 shrink-0 ${activeMode === 'instructor' ? 'text-sky-500' : 'text-emerald-500'}`} />
                     <span>Telegram Alerts</span>
                   </span>
                   {profile?.telegramChatId && profile?.telegramDeadlinesEnabled && (
@@ -1422,7 +1427,9 @@ export default function App() {
             aria-haspopup="menu"
             className={`w-full flex items-center gap-3 px-2.5 py-2 rounded-xl border transition-all cursor-pointer active:scale-[0.98] ${
               profileMenuOpen
-                ? 'border-sky-500/60 bg-slate-100 dark:bg-[#1c1c1f] ring-2 ring-sky-500/20'
+                ? activeMode === 'instructor'
+                  ? 'border-sky-500/60 bg-slate-100 dark:bg-[#1c1c1f] ring-2 ring-sky-500/20'
+                  : 'border-emerald-500/60 bg-slate-100 dark:bg-[#1c1c1f] ring-2 ring-emerald-500/20'
                 : 'border-slate-200 dark:border-[#2a2a2d] bg-slate-50/70 dark:bg-[#141416] hover:bg-slate-100 dark:hover:bg-[#1c1c1f]'
             }`}
           >
@@ -1459,7 +1466,9 @@ export default function App() {
             </div>
             <ChevronRight
               className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-150 ${
-                profileMenuOpen ? '-rotate-90 text-sky-500' : ''
+                profileMenuOpen
+                  ? `-rotate-90 ${activeMode === 'instructor' ? 'text-sky-500' : 'text-emerald-500'}`
+                  : ''
               }`}
               aria-hidden="true"
             />
@@ -1771,12 +1780,22 @@ export default function App() {
         {/* Main Viewport */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1400px] w-full mx-auto">
           {toast && (
-            <div className="mb-5 px-4 py-3 rounded-lg border border-sky-500/30 bg-sky-500/10 text-xs font-medium text-sky-700 dark:text-sky-300 flex items-center justify-between gap-4">
+            <div
+              className={`mb-5 px-4 py-3 rounded-lg border text-xs font-medium flex items-center justify-between gap-4 ${
+                activeMode === 'instructor'
+                  ? 'border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300'
+                  : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+              }`}
+            >
               <span>{toast}</span>
               <button
                 type="button"
                 onClick={() => setToast(null)}
-                className="text-sky-600 dark:text-sky-300 hover:underline cursor-pointer shrink-0"
+                className={`hover:underline cursor-pointer shrink-0 ${
+                  activeMode === 'instructor'
+                    ? 'text-sky-600 dark:text-sky-300'
+                    : 'text-emerald-600 dark:text-emerald-300'
+                }`}
               >
                 Dismiss
               </button>
@@ -2052,21 +2071,49 @@ export default function App() {
                               </h2>
                             </div>
                             <div className="divide-y divide-slate-100 dark:divide-[#202023]/80">
-                              {classTasks.map((t) => (
-                                <div key={t.id} className="p-5 flex items-start justify-between gap-4">
-                                  <div>
-                                    <h3 className="text-sm font-semibold text-slate-900 dark:text-white">{t.title}</h3>
-                                    <p className="text-xs font-mono text-slate-500 dark:text-slate-400 mt-1">
-                                      {t.maxMarks} max marks{t.dueDate ? ` · Due ${t.dueDate}` : ''}
-                                    </p>
-                                    {t.description && (
-                                      <p className="text-xs text-slate-600 dark:text-slate-300 mt-1.5 leading-relaxed">
-                                        {t.description}
-                                      </p>
-                                    )}
+                              {classTasks.map((t) => {
+                                const taskCountdown = t.dueDate ? formatDeadlineCountdown(t.dueDate, nowMs) : null;
+                                const isPerGroup = t.questionMode === 'per_group';
+                                return (
+                                  <div key={t.id} className="p-5 flex items-start justify-between gap-4">
+                                    <div className="min-w-0">
+                                      <h3 className="text-sm font-semibold text-slate-900 dark:text-white">{t.title}</h3>
+                                      <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-slate-500 dark:text-slate-400 mt-1">
+                                        <span>{t.maxMarks} max marks</span>
+                                        {t.dueDate && (
+                                          <span>· Due {formatDeadlineDisplay(t.dueDate)}</span>
+                                        )}
+                                        {taskCountdown && (
+                                          <span
+                                            className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                                              taskCountdown.isExpired
+                                                ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                                                : taskCountdown.isUrgent
+                                                  ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                                  : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                            }`}
+                                          >
+                                            {taskCountdown.shortLabel}
+                                          </span>
+                                        )}
+                                        <span className="px-1.5 py-0.5 rounded text-[10px] bg-slate-100 dark:bg-[#1c1c1f] text-slate-600 dark:text-slate-300">
+                                          {isPerGroup ? 'Per-group question' : 'Shared question'}
+                                        </span>
+                                        {t.minGroupSize && t.maxGroupSize && (
+                                          <span className="px-1.5 py-0.5 rounded text-[10px] bg-slate-100 dark:bg-[#1c1c1f] text-slate-600 dark:text-slate-300">
+                                            Groups: {t.minGroupSize}–{t.maxGroupSize}
+                                          </span>
+                                        )}
+                                      </div>
+                                      {t.description && (
+                                        <p className="text-xs text-slate-600 dark:text-slate-300 mt-1.5 leading-relaxed">
+                                          {t.description}
+                                        </p>
+                                      )}
+                                    </div>
                                   </div>
-                                </div>
-                              ))}
+                                );
+                              })}
                             </div>
                           </div>
                         )}

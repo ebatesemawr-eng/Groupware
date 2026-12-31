@@ -37,7 +37,7 @@ export function Avatar({ name, src, size = 'md' }: AvatarProps) {
   return (
     <div
       aria-label={name}
-      className={`${SIZE_CLASSES[size]} rounded-full shrink-0 flex items-center justify-center font-mono font-medium bg-gradient-to-br from-sky-500/20 to-emerald-500/20 text-sky-700 dark:text-sky-300 border border-sky-500/25`}
+      className={`${SIZE_CLASSES[size]} rounded-full shrink-0 flex items-center justify-center font-mono font-medium bg-slate-200/80 dark:bg-[#1c1c1f] text-slate-700 dark:text-slate-200 border border-slate-300/70 dark:border-[#2a2a2d]`}
     >
       {getInitials(name)}
     </div>
