@@ -9,9 +9,11 @@ import {
 import {
   ArrowLeft,
   ArrowLeftRight,
+  ArrowRight,
   Bell,
   Calculator,
   CheckCheck,
+  CheckCircle2,
   ChevronRight,
   Clock,
   FileText,
@@ -146,6 +148,8 @@ export default function App() {
 
   const [classes, setClasses] = useState<ClassRecord[]>([]);
   const [selectedClassId, setSelectedClassId] = useState<string | null>(null);
+  const [selectedProgressClassId, setSelectedProgressClassId] = useState<string | null>(null);
+  const [selectedProgressWorkspaceId, setSelectedProgressWorkspaceId] = useState<string | null>(null);
   const [initialClassDetailTab, setInitialClassDetailTab] = useState<'teams' | 'students' | 'tasks'>('teams');
   const autoRedeemedRef = useRef(false);
   const syncedApprovedClassesRef = useRef<Set<string>>(new Set());
@@ -221,6 +225,11 @@ export default function App() {
   };
 
   const handleHeaderBack = () => {
+    if (activeView === 'overview' && (selectedProgressClassId || selectedProgressWorkspaceId)) {
+      setSelectedProgressClassId(null);
+      setSelectedProgressWorkspaceId(null);
+      return;
+    }
     if (activeView === 'classes' && selectedClassId) {
       setSelectedClassId(null);
       return;
@@ -1064,6 +1073,8 @@ export default function App() {
     setProfileMenuOpen(false);
     setSelectedProposalId(null);
     setSelectedClassId(null);
+    setSelectedProgressClassId(null);
+    setSelectedProgressWorkspaceId(null);
     setActiveWorkspaceId(null);
     setActiveWorkspace(null);
     await setUserRoleMode(mode, { markSelected: true, elevateRole: mode === 'instructor' });
@@ -1086,6 +1097,17 @@ export default function App() {
   const needsMyVoteCount = visibleProposals.filter((p) => p.status === 'pending' && p.proposerId !== user.uid).length;
 
   const taughtClassesList = classes.filter((c) => c.instructorId === user.uid);
+  const enrolledClassesList = classes.filter((c) => c.instructorId !== user.uid);
+  const taughtClassCodeSet = new Set(taughtClassesList.map((c) => c.classCode));
+  const enrolledClassCodeSet = new Set(enrolledClassesList.map((c) => c.classCode));
+  const standaloneTeacherWorkspaces =
+    activeMode === 'instructor'
+      ? visibleWorkspaces.filter((w) => !taughtClassCodeSet.has(w.courseCode))
+      : [];
+  const standaloneStudentWorkspaces =
+    activeMode === 'student'
+      ? visibleWorkspaces.filter((w) => !enrolledClassCodeSet.has(w.courseCode))
+      : [];
   const pendingApprovalClasses = taughtClassesList
     .map((cls) => ({
       cls,
@@ -1172,51 +1194,27 @@ export default function App() {
           </button>
         </div>
 
-        {/* Workspace Switcher (isolated by active role mode) */}
+        {/* Workspace Quick Actions (no dropdowns; classes & workspaces are picked from the dashboard grid) */}
         <div className="p-4 border-b border-slate-200 dark:border-[#2a2a2d] space-y-2">
-          <label className="block text-[11px] font-mono text-slate-500 dark:text-slate-400">
-            {activeMode === 'instructor' ? 'Teaching Workspace' : 'Enrolled Workspace'}
-          </label>
-          {visibleWorkspaces.length > 0 ? (
-            <select
-              value={activeWorkspaceId || ''}
-              onChange={(e) => {
-                setSelectedProposalId(null);
-                setActiveWorkspaceId(e.target.value);
-              }}
-              className="w-full px-2.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-900 dark:text-white focus:outline-none focus:border-sky-500"
-            >
-              {visibleWorkspaces.map((ws) => (
-                <option key={ws.id} value={ws.id}>
-                  {ws.courseCode} · {ws.title}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <p className="text-xs text-slate-500">
-              {activeMode === 'instructor' ? 'No teaching workspaces yet' : 'No joined workspaces yet'}
-            </p>
-          )}
-          {activeWorkspace && activeMode === 'student' && (
-            <button
-              type="button"
-              onClick={() =>
-                handleOpenTeacherProfile({
-                  instructorId: activeWorkspace.instructorId,
-                  instructorName: activeWorkspace.instructorName,
-                  className: activeWorkspace.title,
-                })
-              }
-              className="w-full text-left px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50/70 dark:bg-[#141416] hover:border-emerald-500/40 text-[11px] text-slate-600 dark:text-slate-300 flex items-center justify-between gap-2 cursor-pointer transition-colors"
-            >
-              <span className="truncate">
-                Instructor: <strong className="text-slate-900 dark:text-white">{activeWorkspace.instructorName}</strong>
-              </span>
-              <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 shrink-0">Bio</span>
-            </button>
-          )}
-          <div className="pt-1">
-            {activeMode === 'instructor' ? (
+          {activeMode === 'instructor' ? (
+            <>
+              {taughtClassesList.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedProgressClassId(null);
+                    setSelectedProgressWorkspaceId(null);
+                    navigateToView('overview');
+                    setMobileMenuOpen(false);
+                  }}
+                  className="w-full text-left px-2.5 py-1.5 rounded-lg border border-sky-500/25 bg-sky-500/5 hover:bg-sky-500/10 text-[11px] font-medium text-sky-700 dark:text-sky-300 flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                >
+                  <span>
+                    {taughtClassesList.length} teaching class{taughtClassesList.length === 1 ? '' : 'es'}
+                  </span>
+                  <ArrowRight className="w-3 h-3 shrink-0" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setWorkspaceModalOpen('create')}
@@ -1224,7 +1222,44 @@ export default function App() {
               >
                 + New Team Workspace
               </button>
-            ) : (
+            </>
+          ) : (
+            <>
+              {enrolledClassesList.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedProgressClassId(null);
+                    setSelectedProgressWorkspaceId(null);
+                    navigateToView('overview');
+                    setMobileMenuOpen(false);
+                  }}
+                  className="w-full text-left px-2.5 py-1.5 rounded-lg border border-emerald-500/25 bg-emerald-500/5 hover:bg-emerald-500/10 text-[11px] font-medium text-emerald-700 dark:text-emerald-300 flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                >
+                  <span>
+                    {enrolledClassesList.length} enrolled class{enrolledClassesList.length === 1 ? '' : 'es'}
+                  </span>
+                  <ArrowRight className="w-3 h-3 shrink-0" />
+                </button>
+              )}
+              {activeWorkspace && (selectedProgressClassId || selectedProgressWorkspaceId) && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleOpenTeacherProfile({
+                      instructorId: activeWorkspace.instructorId,
+                      instructorName: activeWorkspace.instructorName,
+                      className: activeWorkspace.title,
+                    })
+                  }
+                  className="w-full text-left px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50/70 dark:bg-[#141416] hover:border-emerald-500/40 text-[11px] text-slate-600 dark:text-slate-300 flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                >
+                  <span className="truncate">
+                    Instructor: <strong className="text-slate-900 dark:text-white">{activeWorkspace.instructorName}</strong>
+                  </span>
+                  <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 shrink-0">Bio</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setWorkspaceModalOpen('join')}
@@ -1232,8 +1267,8 @@ export default function App() {
               >
                 + Join Class / Team
               </button>
-            )}
-          </div>
+            </>
+          )}
         </div>
 
         {/* Navigation Links */}
@@ -1271,6 +1306,10 @@ export default function App() {
                 onClick={() => {
                   if (item.id === 'classes') {
                     setInitialClassDetailTab('teams');
+                  }
+                  if (item.id === 'overview') {
+                    setSelectedProgressClassId(null);
+                    setSelectedProgressWorkspaceId(null);
                   }
                   navigateToView(item.id);
                   setMobileMenuOpen(false);
@@ -1836,9 +1875,595 @@ export default function App() {
               onViewTeacherProfile={handleOpenTeacherProfile}
               onToast={showToast}
             />
+          ) : activeView === 'overview' ? (
+            (() => {
+              const isTeacherOverview = activeMode === 'instructor';
+              const classList = isTeacherOverview ? taughtClassesList : enrolledClassesList;
+              const standaloneList = isTeacherOverview ? standaloneTeacherWorkspaces : standaloneStudentWorkspaces;
+              const selectedProgressClass = selectedProgressClassId
+                ? classList.find((c) => c.id === selectedProgressClassId) || null
+                : null;
+              const selectedStandaloneWs = selectedProgressWorkspaceId
+                ? standaloneList.find((w) => w.id === selectedProgressWorkspaceId) || null
+                : null;
+
+              const backLabel = isTeacherOverview ? 'All Classes' : 'All Enrolled Classes';
+              const backTextClass = isTeacherOverview
+                ? 'text-sky-700 dark:text-sky-400'
+                : 'text-emerald-700 dark:text-emerald-400';
+              const bannerGradient = isTeacherOverview
+                ? 'bg-gradient-to-br from-sky-600 to-cyan-700'
+                : 'bg-gradient-to-br from-emerald-600 to-teal-700';
+
+              if (selectedProgressClass) {
+                const classWorkspaces = visibleWorkspaces.filter(
+                  (w) => w.courseCode === selectedProgressClass.classCode,
+                );
+                const activeMatchWs =
+                  classWorkspaces.find((w) => w.id === activeWorkspaceId) || classWorkspaces[0] || null;
+                const classTasks = studentTasks.filter((t) => t.classId === selectedProgressClass.id);
+                const countdown = selectedProgressClass.formationDeadline
+                  ? formatDeadlineCountdown(selectedProgressClass.formationDeadline, nowMs)
+                  : null;
+                const pendingCount = (pendingRequestsByClassId[selectedProgressClass.id] || []).length;
+
+                return (
+                  <div className="space-y-6">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedProgressClassId(null);
+                          setSelectedProgressWorkspaceId(null);
+                        }}
+                        className={`inline-flex items-center gap-1.5 text-xs font-medium hover:underline cursor-pointer ${backTextClass}`}
+                      >
+                        <ArrowLeft className="w-3.5 h-3.5" />
+                        {backLabel}
+                      </button>
+
+                      {isTeacherOverview && classWorkspaces.length > 1 && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {classWorkspaces.map((ws) => {
+                            const isCurrent = activeMatchWs?.id === ws.id;
+                            const label = ws.title.includes('—')
+                              ? ws.title.split('—').slice(1).join('—').trim()
+                              : ws.title;
+                            return (
+                              <button
+                                key={ws.id}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedProposalId(null);
+                                  setActiveWorkspaceId(ws.id);
+                                }}
+                                className={`px-3 py-1 text-xs font-medium rounded-lg border transition-colors cursor-pointer ${
+                                  isCurrent
+                                    ? 'bg-sky-500 text-slate-950 border-sky-500 font-semibold'
+                                    : 'border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-600 dark:text-slate-300 hover:border-sky-500/50'
+                                }`}
+                              >
+                                {label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+
+                    {activeMatchWs ? (
+                      activeWorkspace && activeWorkspace.id === activeMatchWs.id ? (
+                        <OverviewView
+                          workspace={activeWorkspace}
+                          classes={classes}
+                          studentTasks={studentTasks}
+                          report={liveReport}
+                          proposals={visibleProposals}
+                          elements={elements}
+                          auditLogs={auditLogs}
+                          darkMode={darkMode}
+                          activeMode={activeMode}
+                          myTeamRole={myTeamRole}
+                          currentUid={user.uid}
+                          pendingWorkspaceRequests={pendingWorkspaceRequests}
+                          onApproveWorkspaceRequest={handleApproveWorkspaceRequest}
+                          onApproveAllWorkspaceRequests={handleApproveAllWorkspaceRequests}
+                          onRejectWorkspaceRequest={handleRejectWorkspaceRequest}
+                          onSelectProposal={(id) => {
+                            setSelectedProposalId(id);
+                            navigateToView('proposals');
+                          }}
+                          onNavigate={navigateToView}
+                          onOpenNewProposal={(el) => setProposalModalState({ open: true, element: el || null })}
+                        />
+                      ) : (
+                        <div className="space-y-4">
+                          <div className="h-24 rounded-xl bg-slate-200/70 dark:bg-[#141416] animate-pulse" />
+                          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                            {[1, 2, 3, 4].map((i) => (
+                              <div key={i} className="h-28 rounded-xl bg-slate-200/70 dark:bg-[#141416] animate-pulse" />
+                            ))}
+                          </div>
+                        </div>
+                      )
+                    ) : (
+                      <div className="space-y-6">
+                        <div className={`rounded-2xl p-6 sm:p-8 text-white ${bannerGradient} flex flex-col lg:flex-row lg:items-end justify-between gap-6`}>
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-white/90 mb-2">
+                              <span className="font-semibold">{selectedProgressClass.classCode}</span>
+                              <span aria-hidden="true">·</span>
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/20 text-white font-semibold text-[10px]">
+                                <CheckCircle2 className="w-3 h-3" />
+                                {isTeacherOverview ? 'Teaching' : 'Approved'}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span>{selectedProgressClass.studentCount} students</span>
+                              <span aria-hidden="true">·</span>
+                              <span>{selectedProgressClass.teamCount} teams</span>
+                            </div>
+                            <h1 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-white">
+                              {selectedProgressClass.className}
+                            </h1>
+                            {selectedProgressClass.description && (
+                              <p className="text-sm text-white/85 mt-1.5 max-w-2xl">
+                                {selectedProgressClass.description}
+                              </p>
+                            )}
+                            {!isTeacherOverview && (
+                              <p className="text-xs text-white/85 mt-3">
+                                Instructor:{' '}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleOpenTeacherProfile({
+                                      instructorId: selectedProgressClass.instructorId,
+                                      instructorName: selectedProgressClass.instructorName,
+                                      className: selectedProgressClass.className,
+                                    })
+                                  }
+                                  className="font-semibold text-white underline underline-offset-2 decoration-white/60 hover:decoration-white cursor-pointer"
+                                >
+                                  {selectedProgressClass.instructorName}
+                                </button>
+                              </p>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedClassId(selectedProgressClass.id);
+                              setInitialClassDetailTab(
+                                isTeacherOverview && pendingCount > 0 ? 'students' : 'teams',
+                              );
+                              navigateToView('classes');
+                            }}
+                            className={`inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold rounded-lg bg-white hover:bg-white/90 cursor-pointer whitespace-nowrap self-start lg:self-auto ${
+                              isTeacherOverview ? 'text-sky-900' : 'text-emerald-900'
+                            }`}
+                          >
+                            {isTeacherOverview ? 'Open Class in My Classes' : 'Open Class & Join a Team'}
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+
+                        <div className="grid sm:grid-cols-3 gap-4">
+                          <div className="rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-5">
+                            <p className="text-xs text-slate-500 dark:text-slate-400 mb-1.5">
+                              {isTeacherOverview ? 'Team Workspaces' : 'Team Status'}
+                            </p>
+                            <p className={`font-display text-lg font-semibold ${isTeacherOverview ? 'text-sky-600 dark:text-sky-400' : 'text-amber-600 dark:text-amber-400'}`}>
+                              {isTeacherOverview ? 'No teams formed yet' : 'Not in a team yet'}
+                            </p>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                              {isTeacherOverview
+                                ? 'Add a task or create teams inside this class to launch live grading workspaces.'
+                                : 'Join or create a team inside this class to unlock proposals, peer votes, and grade tracking.'}
+                            </p>
+                          </div>
+                          <div className="rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-5">
+                            <p className="text-xs text-slate-500 dark:text-slate-400 mb-1.5">Class Deadline</p>
+                            <p className="font-mono text-lg font-semibold text-slate-900 dark:text-white">
+                              {selectedProgressClass.formationDeadline || 'None set'}
+                            </p>
+                            {countdown && (
+                              <p
+                                className={`text-xs mt-1 font-mono ${
+                                  countdown.isUrgent
+                                    ? 'text-amber-600 dark:text-amber-400'
+                                    : isTeacherOverview
+                                      ? 'text-sky-600 dark:text-sky-400'
+                                      : 'text-emerald-600 dark:text-emerald-400'
+                                }`}
+                              >
+                                {countdown.shortLabel}
+                              </p>
+                            )}
+                          </div>
+                          <div className="rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-5">
+                            <p className="text-xs text-slate-500 dark:text-slate-400 mb-1.5">
+                              {isTeacherOverview ? 'Pending Approvals' : 'Assigned Tasks'}
+                            </p>
+                            <p className="font-mono text-lg font-semibold text-slate-900 dark:text-white">
+                              {isTeacherOverview ? pendingCount : classTasks.length}
+                            </p>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                              {isTeacherOverview
+                                ? pendingCount > 0
+                                  ? 'students waiting for review'
+                                  : 'all join requests handled'
+                                : `posted by ${selectedProgressClass.instructorName}`}
+                            </p>
+                          </div>
+                        </div>
+
+                        {!isTeacherOverview && classTasks.length > 0 && (
+                          <div className="rounded-xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] overflow-hidden">
+                            <div className="px-5 py-3.5 border-b border-slate-100 dark:border-[#202023]/80">
+                              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
+                                Class Tasks
+                              </h2>
+                            </div>
+                            <div className="divide-y divide-slate-100 dark:divide-[#202023]/80">
+                              {classTasks.map((t) => (
+                                <div key={t.id} className="p-5 flex items-start justify-between gap-4">
+                                  <div>
+                                    <h3 className="text-sm font-semibold text-slate-900 dark:text-white">{t.title}</h3>
+                                    <p className="text-xs font-mono text-slate-500 dark:text-slate-400 mt-1">
+                                      {t.maxMarks} max marks{t.dueDate ? ` · Due ${t.dueDate}` : ''}
+                                    </p>
+                                    {t.description && (
+                                      <p className="text-xs text-slate-600 dark:text-slate-300 mt-1.5 leading-relaxed">
+                                        {t.description}
+                                      </p>
+                                    )}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              }
+
+              if (selectedStandaloneWs) {
+                return (
+                  <div className="space-y-6">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedProgressClassId(null);
+                        setSelectedProgressWorkspaceId(null);
+                      }}
+                      className={`inline-flex items-center gap-1.5 text-xs font-medium hover:underline cursor-pointer ${backTextClass}`}
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      {backLabel}
+                    </button>
+                    {activeWorkspace && activeWorkspace.id === selectedStandaloneWs.id ? (
+                      <OverviewView
+                        workspace={activeWorkspace}
+                        classes={classes}
+                        studentTasks={studentTasks}
+                        report={liveReport}
+                        proposals={visibleProposals}
+                        elements={elements}
+                        auditLogs={auditLogs}
+                        darkMode={darkMode}
+                        activeMode={activeMode}
+                        myTeamRole={myTeamRole}
+                        currentUid={user.uid}
+                        pendingWorkspaceRequests={pendingWorkspaceRequests}
+                        onApproveWorkspaceRequest={handleApproveWorkspaceRequest}
+                        onApproveAllWorkspaceRequests={handleApproveAllWorkspaceRequests}
+                        onRejectWorkspaceRequest={handleRejectWorkspaceRequest}
+                        onSelectProposal={(id) => {
+                          setSelectedProposalId(id);
+                          navigateToView('proposals');
+                        }}
+                        onNavigate={navigateToView}
+                        onOpenNewProposal={(el) => setProposalModalState({ open: true, element: el || null })}
+                      />
+                    ) : (
+                      <div className="space-y-4">
+                        <div className="h-24 rounded-xl bg-slate-200/70 dark:bg-[#141416] animate-pulse" />
+                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                          {[1, 2, 3, 4].map((i) => (
+                            <div key={i} className="h-28 rounded-xl bg-slate-200/70 dark:bg-[#141416] animate-pulse" />
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              }
+
+              if (classList.length === 0 && standaloneList.length === 0) {
+                return (
+                  <div className="max-w-2xl mx-auto py-12 text-center">
+                    <Users className={`w-8 h-8 mx-auto mb-4 ${isTeacherOverview ? 'text-sky-500' : 'text-emerald-500'}`} />
+                    <h1 className="font-display text-3xl font-semibold tracking-tight text-slate-900 dark:text-white mb-3 [text-wrap:balance]">
+                      {isTeacherOverview
+                        ? 'Launch your first governed course or workspace'
+                        : 'Join a class or project workspace'}
+                    </h1>
+                    <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed mb-8 max-w-lg mx-auto">
+                      {isTeacherOverview
+                        ? 'Create a class with shareable student codes or open a governed project workspace.'
+                        : 'Enter a class, team, or workspace invite code (CLS-, GRP-, GW-) or open your enrolled classes.'}
+                    </p>
+                    <div className="flex flex-wrap items-center justify-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => navigateToView('classes')}
+                        className={`inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium rounded-lg text-slate-950 transition-colors cursor-pointer ${
+                          isTeacherOverview
+                            ? 'bg-sky-500 hover:bg-sky-400'
+                            : 'bg-emerald-500 hover:bg-emerald-400'
+                        }`}
+                      >
+                        <GraduationCap className="w-4 h-4" />
+                        {isTeacherOverview ? 'Open My Classes' : 'Open Enrolled Classes'}
+                      </button>
+                      {isTeacherOverview ? (
+                        <button
+                          type="button"
+                          onClick={() => setWorkspaceModalOpen('create')}
+                          className="px-5 py-2.5 text-sm font-medium rounded-lg border border-slate-300 dark:border-[#2a2a2d] text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c1c1f]/60 transition-colors cursor-pointer"
+                        >
+                          Create Workspace
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setWorkspaceModalOpen('join')}
+                          className="px-5 py-2.5 text-sm font-medium rounded-lg border border-slate-300 dark:border-[#2a2a2d] text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1c1c1f]/60 transition-colors cursor-pointer"
+                        >
+                          Join by Code
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              }
+
+              return (
+                <div className="space-y-6">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                      <h1 className="font-display text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
+                        {isTeacherOverview ? 'Dashboard' : 'My Progress'}
+                      </h1>
+                      <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
+                        {isTeacherOverview
+                          ? 'Select a class or workspace below to view its live dashboard, deliverables, grading standings, and team analytics.'
+                          : 'Select an enrolled class below to view your progress, team workspace, peer reviews, and grades.'}
+                      </p>
+                    </div>
+                    {isTeacherOverview ? (
+                      <button
+                        type="button"
+                        onClick={() => setWorkspaceModalOpen('create')}
+                        className="px-3.5 py-2 text-xs font-semibold rounded-lg bg-sky-500 text-slate-950 hover:bg-sky-400 cursor-pointer whitespace-nowrap self-start sm:self-auto"
+                      >
+                        + New Team Workspace
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setWorkspaceModalOpen('join')}
+                        className="px-3.5 py-2 text-xs font-semibold rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 cursor-pointer whitespace-nowrap self-start sm:self-auto"
+                      >
+                        Join with Code
+                      </button>
+                    )}
+                  </div>
+
+                  {classList.length > 0 && (
+                    <div className="space-y-3">
+                      <h2 className="font-mono text-xs font-medium text-slate-500 dark:text-slate-400">
+                        {isTeacherOverview
+                          ? `Classes I Teach (${classList.length})`
+                          : `Enrolled Classes (${classList.length})`}
+                      </h2>
+                      <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {classList.map((cls) => {
+                          const countdown = cls.formationDeadline
+                            ? formatDeadlineCountdown(cls.formationDeadline, nowMs)
+                            : null;
+                          const matchedWorkspaces = visibleWorkspaces.filter((w) => w.courseCode === cls.classCode);
+                          const matchedWs = matchedWorkspaces[0] || null;
+                          const pendingCount = (pendingRequestsByClassId[cls.id] || []).length;
+                          const taskCount = studentTasks.filter((t) => t.classId === cls.id).length;
+
+                          return (
+                            <button
+                              key={cls.id}
+                              type="button"
+                              onClick={() => {
+                                setSelectedProposalId(null);
+                                if (matchedWs) {
+                                  setActiveWorkspaceId(matchedWs.id);
+                                }
+                                setSelectedProgressWorkspaceId(null);
+                                setSelectedProgressClassId(cls.id);
+                              }}
+                              className={`group text-left rounded-2xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] overflow-hidden hover:shadow-md transition-all cursor-pointer flex flex-col justify-between ${
+                                isTeacherOverview ? 'hover:border-sky-500/60' : 'hover:border-emerald-500/60'
+                              }`}
+                            >
+                              <div className={`p-5 text-white ${bannerGradient}`}>
+                                <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-white/90 mb-2">
+                                  <span className="font-semibold">{cls.classCode}</span>
+                                  {isTeacherOverview ? (
+                                    pendingCount > 0 ? (
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-400 text-slate-950 font-bold text-[10px]">
+                                        {pendingCount} waiting
+                                      </span>
+                                    ) : (
+                                      <span>{matchedWorkspaces.length > 0 ? `${matchedWorkspaces.length} live` : 'Teaching'}</span>
+                                    )
+                                  ) : (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-400 text-slate-950 font-bold text-[10px]">
+                                      <CheckCircle2 className="w-3 h-3" />
+                                      {matchedWs ? 'Active' : 'Approved'}
+                                    </span>
+                                  )}
+                                </div>
+                                <h3 className="font-display text-lg font-semibold text-white leading-snug line-clamp-1 group-hover:underline">
+                                  {cls.className}
+                                </h3>
+                                <div className="flex items-center justify-between gap-2 mt-1">
+                                  <p className="text-xs text-white/85 truncate">
+                                    {cls.instructorName}
+                                  </p>
+                                  {!isTeacherOverview && (
+                                    <span
+                                      role="button"
+                                      tabIndex={0}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleOpenTeacherProfile({
+                                          instructorId: cls.instructorId,
+                                          instructorName: cls.instructorName,
+                                          className: cls.className,
+                                        });
+                                      }}
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter' || e.key === ' ') {
+                                          e.preventDefault();
+                                          e.stopPropagation();
+                                          handleOpenTeacherProfile({
+                                            instructorId: cls.instructorId,
+                                            instructorName: cls.instructorName,
+                                            className: cls.className,
+                                          });
+                                        }
+                                      }}
+                                      className="text-[11px] font-medium text-white underline underline-offset-2 decoration-white/60 hover:decoration-white shrink-0"
+                                    >
+                                      Teacher Bio
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                              <div className="p-4 flex flex-col justify-between gap-3 flex-1">
+                                <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed min-h-[2rem]">
+                                  {cls.description || 'Collaborative group project governed by peer review and transparent assessment.'}
+                                </p>
+
+                                <div
+                                  className={`px-3 py-2 rounded-lg border text-[11px] font-mono flex items-center justify-between gap-2 ${
+                                    countdown
+                                      ? countdown.isExpired
+                                        ? 'border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#0a0a0b] text-slate-500'
+                                        : countdown.isUrgent
+                                          ? 'border-amber-500/35 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                                          : isTeacherOverview
+                                            ? 'border-sky-500/25 bg-sky-500/5 text-sky-700 dark:text-sky-300'
+                                            : 'border-emerald-500/25 bg-emerald-500/5 text-emerald-700 dark:text-emerald-300'
+                                      : 'border-slate-200/80 dark:border-[#202023] bg-slate-50/70 dark:bg-[#0a0a0b] text-slate-500'
+                                  }`}
+                                >
+                                  <span className="inline-flex items-center gap-1.5 truncate">
+                                    <Clock className="w-3 h-3 shrink-0" />
+                                    <span>{cls.formationDeadline ? `Due ${cls.formationDeadline}` : 'No deadline set'}</span>
+                                  </span>
+                                  {countdown && (
+                                    <span className="font-semibold shrink-0">{countdown.shortLabel}</span>
+                                  )}
+                                </div>
+
+                                <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-[#202023]/80 text-xs font-mono text-slate-500 dark:text-slate-400">
+                                  <span>
+                                    {isTeacherOverview
+                                      ? `${cls.studentCount} students · ${cls.teamCount} teams`
+                                      : `${cls.studentCount} students · ${taskCount} task${taskCount === 1 ? '' : 's'}`}
+                                  </span>
+                                  <span
+                                    className={`inline-flex items-center gap-1 font-sans text-xs font-semibold ${
+                                      isTeacherOverview
+                                        ? 'text-sky-600 dark:text-sky-400'
+                                        : 'text-emerald-600 dark:text-emerald-400'
+                                    }`}
+                                  >
+                                    {isTeacherOverview ? 'Open Dashboard' : 'View Progress'}
+                                    <ArrowRight className="w-3.5 h-3.5" />
+                                  </span>
+                                </div>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {standaloneList.length > 0 && (
+                    <div className="space-y-3">
+                      <h2 className="font-mono text-xs font-medium text-slate-500 dark:text-slate-400">
+                        {isTeacherOverview
+                          ? `Standalone Team Workspaces (${standaloneList.length})`
+                          : `Project Workspaces (${standaloneList.length})`}
+                      </h2>
+                      <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {standaloneList.map((ws) => (
+                          <button
+                            key={ws.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedProposalId(null);
+                              setActiveWorkspaceId(ws.id);
+                              setSelectedProgressClassId(null);
+                              setSelectedProgressWorkspaceId(ws.id);
+                            }}
+                            className={`group text-left rounded-2xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-5 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between gap-3 ${
+                              isTeacherOverview ? 'hover:border-sky-500/60' : 'hover:border-emerald-500/60'
+                            }`}
+                          >
+                            <div>
+                              <span
+                                className={`font-mono text-[11px] font-semibold ${
+                                  isTeacherOverview
+                                    ? 'text-sky-600 dark:text-sky-400'
+                                    : 'text-emerald-600 dark:text-emerald-400'
+                                }`}
+                              >
+                                {ws.courseCode}
+                              </span>
+                              <h3 className="font-display text-base font-semibold text-slate-900 dark:text-white mt-1 line-clamp-1 group-hover:underline">
+                                {ws.title}
+                              </h3>
+                              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                                {isTeacherOverview
+                                  ? `${ws.memberCount} members · ${ws.maxMarks} max marks`
+                                  : `Instructor: ${ws.instructorName}`}
+                              </p>
+                            </div>
+                            <div
+                              className={`flex items-center justify-between pt-3 border-t border-slate-100 dark:border-[#202023]/80 text-xs font-semibold ${
+                                isTeacherOverview
+                                  ? 'text-sky-600 dark:text-sky-400'
+                                  : 'text-emerald-600 dark:text-emerald-400'
+                              }`}
+                            >
+                              <span>{isTeacherOverview ? 'Open Dashboard' : 'View Progress'}</span>
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()
           ) : !activeWorkspace ? (
             <div className="max-w-2xl mx-auto py-12 text-center">
-              <Users className="w-8 h-8 text-sky-500 mx-auto mb-4" />
+              <Users className={`w-8 h-8 mx-auto mb-4 ${activeMode === 'instructor' ? 'text-sky-500' : 'text-emerald-500'}`} />
               <h1 className="font-display text-3xl font-semibold tracking-tight text-slate-900 dark:text-white mb-3 [text-wrap:balance]">
                 {activeMode === 'instructor'
                   ? 'Launch your first governed course or workspace'
@@ -1853,7 +2478,7 @@ export default function App() {
               <div className="flex flex-wrap items-center justify-center gap-3">
                 <button
                   type="button"
-                  onClick={() => setActiveView('classes')}
+                  onClick={() => navigateToView('classes')}
                   className={`inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium rounded-lg text-slate-950 transition-colors cursor-pointer ${
                     activeMode === 'instructor'
                       ? 'bg-sky-500 hover:bg-sky-400'
@@ -1883,30 +2508,6 @@ export default function App() {
                 )}
               </div>
             </div>
-          ) : activeView === 'overview' ? (
-            <OverviewView
-              workspace={activeWorkspace}
-              classes={classes}
-              studentTasks={studentTasks}
-              report={liveReport}
-              proposals={visibleProposals}
-              elements={elements}
-              auditLogs={auditLogs}
-              darkMode={darkMode}
-              activeMode={activeMode}
-              myTeamRole={myTeamRole}
-              currentUid={user.uid}
-              pendingWorkspaceRequests={pendingWorkspaceRequests}
-              onApproveWorkspaceRequest={handleApproveWorkspaceRequest}
-              onApproveAllWorkspaceRequests={handleApproveAllWorkspaceRequests}
-              onRejectWorkspaceRequest={handleRejectWorkspaceRequest}
-              onSelectProposal={(id) => {
-                setSelectedProposalId(id);
-                setActiveView('proposals');
-              }}
-              onNavigate={setActiveView}
-              onOpenNewProposal={(el) => setProposalModalState({ open: true, element: el || null })}
-            />
           ) : activeView === 'proposals' ? (
             <ProposalsView
               workspaceId={activeWorkspace.id}
