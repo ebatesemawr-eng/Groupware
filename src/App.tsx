@@ -2142,43 +2142,9 @@ export default function App() {
               <>
                 <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-3.5 text-xs text-emerald-700 dark:text-emerald-300">
                   Connected{profile.telegramUsername ? <> as <strong>@{profile.telegramUsername}</strong></> : ''}.
+                  Deadline reminders and class updates will be sent automatically.
                 </div>
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <button
-                    type="button"
-                    disabled={tgBusy}
-                    onClick={() => {
-                      setTgError(null);
-                      setTgFeedback(null);
-                      setTgBusy(true);
-                      void (async () => {
-                        try {
-                          const res = await fetch('/api/telegram/send-test', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                              chatId: profile.telegramChatId,
-                              displayName: profile.displayName || user.displayName || undefined,
-                            }),
-                          });
-                          const data = (await res.json()) as { ok?: boolean; error?: string };
-                          if (!res.ok || !data.ok) {
-                            setTgError(data.error || 'Unable to send test alert.');
-                            return;
-                          }
-                          setTgFeedback('Test alert sent! Check Telegram.');
-                        } catch {
-                          setTgError('Unable to reach the Telegram server endpoint.');
-                        } finally {
-                          setTgBusy(false);
-                        }
-                      })();
-                    }}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-full bg-sky-500 text-slate-950 hover:bg-sky-400 disabled:opacity-60 transition-colors cursor-pointer"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    {tgBusy ? 'Sending...' : 'Send Test Alert'}
-                  </button>
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
                   <button
                     type="button"
                     disabled={tgBusy}
