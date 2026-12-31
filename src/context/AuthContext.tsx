@@ -164,22 +164,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setProfile(data);
         const savedMode = localStorage.getItem(`gw_active_mode_${nextUser.uid}`);
         const resolvedMode: 'student' | 'instructor' =
-          savedMode === 'instructor' || savedMode === 'student'
-            ? savedMode
-            : data.activeRoleMode === 'instructor' || data.activeRoleMode === 'student'
-              ? data.activeRoleMode
+          data.activeRoleMode === 'instructor' || data.activeRoleMode === 'student'
+            ? data.activeRoleMode
+            : savedMode === 'instructor' || savedMode === 'student'
+              ? savedMode
               : data.globalRole === 'instructor'
                 ? 'instructor'
                 : 'student';
         setActiveMode(resolvedMode);
+        localStorage.setItem(`gw_active_mode_${nextUser.uid}`, resolvedMode);
         const cleanName = (nextUser.displayName || data.displayName || 'Student').slice(0, 80);
         const cleanPhoto = nextUser.photoURL?.slice(0, 500) || '';
-        if (cleanName !== data.displayName || (cleanPhoto && cleanPhoto !== (data.photoURL || ''))) {
+        // Only auto-seed photoURL from auth provider when the user has never explicitly set or cleared it
+        const shouldSeedPhoto = data.photoURL === undefined && Boolean(cleanPhoto);
+        if (cleanName !== data.displayName || shouldSeedPhoto) {
           await updateDoc(ref, {
             displayName: cleanName,
-            ...(cleanPhoto ? { photoURL: cleanPhoto } : {}),
+            ...(shouldSeedPhoto ? { photoURL: cleanPhoto } : {}),
             updatedAt: serverTimestamp(),
           });
+          if (shouldSeedPhoto) {
+            setProfile((prev) => (prev ? { ...prev, displayName: cleanName, photoURL: cleanPhoto } : prev));
+          }
         }
       }
     } catch (error) {
@@ -455,8 +461,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         displayName: (fields.displayName ?? profile?.displayName ?? activeUser.displayName ?? 'Instructor').trim().slice(0, 80),
         updatedAt: serverTimestamp(),
       };
-      const effectivePhoto = fields.photoURL ?? profile?.photoURL ?? activeUser.photoURL;
-      if (effectivePhoto) teacherPayload.photoURL = effectivePhoto.trim().slice(0, 500);
+      const effectivePhoto = fields.photoURL !== undefined ? fields.photoURL : (profile?.photoURL ?? activeUser.photoURL);
+      if (effectivePhoto !== undefined && effectivePhoto !== null) {
+        teacherPayload.photoURL = effectivePhoto.trim().slice(0, 500);
+      }
       const effectiveTeaches = fields.teaches ?? profile?.teaches;
       if (effectiveTeaches !== undefined) teacherPayload.teaches = effectiveTeaches.trim().slice(0, 300);
       const effectiveBio = fields.bio ?? profile?.bio;

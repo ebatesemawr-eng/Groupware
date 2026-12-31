@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext.tsx';
+import { AvatarPicker } from './AvatarPicker.tsx';
 
 interface EditProfileModalProps {
   isOpen: boolean;
@@ -7,8 +8,9 @@ interface EditProfileModalProps {
 }
 
 export const EditProfileModal: React.FC<EditProfileModalProps> = ({ isOpen, onClose }) => {
-  const { profile, updateUserProfile, isInstructorAccount, activeMode } = useAuth();
+  const { user, profile, updateUserProfile, isInstructorAccount, activeMode } = useAuth();
   const canEditInstructorBio = Boolean(isInstructorAccount && activeMode === 'instructor');
+  const googlePhotoUrl = user?.providerData.find((p) => p.providerId === 'google.com')?.photoURL || null;
 
   const [displayName, setDisplayName] = useState('');
   const [photoURL, setPhotoURL] = useState('');
@@ -50,7 +52,7 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({ isOpen, onCl
     try {
       await updateUserProfile({
         displayName: displayName.trim().slice(0, 80),
-        photoURL: photoURL.trim().slice(0, 500) || undefined,
+        photoURL: photoURL.trim().slice(0, 500),
         teaches: teaches.trim().slice(0, 300) || undefined,
         bio: bio.trim().slice(0, 1000) || undefined,
         studentAdvice: studentAdvice.trim().slice(0, 2000) || undefined,
@@ -136,18 +138,18 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({ isOpen, onCl
             />
           </div>
 
-          {/* Avatar URL */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
-              Avatar Image URL <span className="text-slate-500 font-normal lowercase">(optional)</span>
+          {/* Avatar Picker */}
+          <div className="p-3.5 rounded-xl bg-slate-800/40 border border-slate-700/70">
+            <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2.5">
+              Profile Avatar
             </label>
-            <input
-              type="url"
+            <AvatarPicker
+              name={displayName || profile?.displayName || 'Instructor'}
               value={photoURL}
-              onChange={(e) => setPhotoURL(e.target.value)}
-              maxLength={500}
-              placeholder="https://images.unsplash.com/photo-..."
-              className="w-full px-3.5 py-2.5 bg-slate-800/80 border border-slate-700 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 transition-colors"
+              onChange={(next) => setPhotoURL(next)}
+              googlePhotoUrl={googlePhotoUrl}
+              accent="sky"
+              compact
             />
           </div>
 
