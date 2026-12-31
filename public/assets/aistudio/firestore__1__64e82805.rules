@@ -1,0 +1,1599 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidCode(code) {
+      return code is string && code.size() >= 3 && code.size() <= 32 && code.matches('^[A-Z0-9\\-]+$');
+    }
+
+    function isValidHex64(h) {
+      return h is string && h.size() == 64 && h.matches('^[a-f0-9]{64}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'ebatesemawr@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isInstructorUser() {
+      return isAdmin() || (
+        isVerified() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.globalRole == 'instructor'
+      );
+    }
+
+    function workspacePath(workspaceId) {
+      return /databases/$(database)/documents/workspaces/$(workspaceId);
+    }
+
+    function memberPath(workspaceId, uid) {
+      return /databases/$(database)/documents/workspaces/$(workspaceId)/members/$(uid);
+    }
+
+    function isWorkspaceOwner(workspaceId) {
+      return isSignedIn() &&
+        exists(workspacePath(workspaceId)) &&
+        get(workspacePath(workspaceId)).data.instructorId == request.auth.uid;
+    }
+
+    function isWorkspaceMember(workspaceId) {
+      return isSignedIn() && (
+        exists(memberPath(workspaceId, request.auth.uid)) ||
+        isWorkspaceOwner(workspaceId) ||
+        isAdmin()
+      );
+    }
+
+    function isWorkspaceInstructorRole(workspaceId) {
+      return isAdmin() || (
+        isVerified() && (
+          (exists(memberPath(workspaceId, request.auth.uid)) &&
+            get(memberPath(workspaceId, request.auth.uid)).data.teamRole == 'instructor') ||
+          (isWorkspaceOwner(workspaceId) &&
+            (!exists(memberPath(workspaceId, request.auth.uid)) ||
+              get(memberPath(workspaceId, request.auth.uid)).data.teamRole == 'instructor'))
+        )
+      );
+    }
+
+    function classPath(classId) {
+      return /databases/$(database)/documents/classes/$(classId);
+    }
+
+    function enrollmentPath(classId, uid) {
+      return /databases/$(database)/documents/classes/$(classId)/enrollments/$(uid);
+    }
+
+    function isClassOwner(classId) {
+      return isSignedIn() &&
+        exists(classPath(classId)) &&
+        get(classPath(classId)).data.instructorId == request.auth.uid;
+    }
+
+    function isClassMember(classId) {
+      return isSignedIn() && (
+        exists(enrollmentPath(classId, request.auth.uid)) ||
+        isClassOwner(classId) ||
+        isAdmin()
+      );
+    }
+
+    function isTeamMember(classId, teamId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/classes/$(classId)/teams/$(teamId)/members/$(request.auth.uid));
+    }
+
+    function isValidCategory(cat) {
+      return cat in [
+        'research', 'writing', 'report', 'presentation', 'literature', 'case_study',
+        'design', 'media', 'documentation', 'experiment', 'methodology', 'analysis', 'dataset',
+        'architecture', 'backend', 'frontend', 'database', 'security'
+      ];
+    }
+
+    function isValidSubjectDomain(dom) {
+      return dom in ['general', 'computing', 'science', 'business', 'humanities', 'engineering', 'health', 'arts'];
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'globalRole', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'globalRole', 'activeRoleMode', 'roleSelected', 'redeemedTeacherCode', 'bio', 'teaches', 'studentAdvice', 'phoneNumber', 'smsDeadlinesEnabled', 'telegramChatId', 'telegramUsername', 'telegramDeadlinesEnabled', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500)) &&
+        (!('activeRoleMode' in data) || data.activeRoleMode in ['student', 'instructor']) &&
+        (!('roleSelected' in data) || data.roleSelected is bool) &&
+        (!('redeemedTeacherCode' in data) || isValidCode(data.redeemedTeacherCode)) &&
+        (!('bio' in data) || (data.bio is string && data.bio.size() <= 1000)) &&
+        (!('teaches' in data) || (data.teaches is string && data.teaches.size() <= 300)) &&
+        (!('studentAdvice' in data) || (data.studentAdvice is string && data.studentAdvice.size() <= 2000)) &&
+        (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 24)) &&
+        (!('smsDeadlinesEnabled' in data) || data.smsDeadlinesEnabled is bool) &&
+        (!('telegramChatId' in data) || (data.telegramChatId is string && data.telegramChatId.size() <= 64)) &&
+        (!('telegramUsername' in data) || (data.telegramUsername is string && data.telegramUsername.size() <= 64)) &&
+        (!('telegramDeadlinesEnabled' in data) || data.telegramDeadlinesEnabled is bool) &&
+        data.globalRole in ['student', 'instructor'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTeacherProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'teaches', 'bio', 'studentAdvice', 'updatedAt']) &&
+        data.uid == userId && isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500)) &&
+        (!('teaches' in data) || (data.teaches is string && data.teaches.size() <= 300)) &&
+        (!('bio' in data) || (data.bio is string && data.bio.size() <= 1000)) &&
+        (!('studentAdvice' in data) || (data.studentAdvice is string && data.studentAdvice.size() <= 2000)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserMembership(data) {
+      return data.keys().hasAll(['workspaceId', 'title', 'courseCode', 'teamRole', 'joinedAt']) &&
+        data.keys().hasOnly(['workspaceId', 'title', 'courseCode', 'teamRole', 'joinedAt']) &&
+        isValidId(data.workspaceId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.courseCode is string && data.courseCode.size() >= 1 && data.courseCode.size() <= 40 &&
+        data.teamRole in ['instructor', 'lead', 'member'] &&
+        data.joinedAt is timestamp;
+    }
+
+    function isValidUserClassEnrollment(data, classId) {
+      return data.keys().hasAll(['classId', 'className', 'classCode', 'role', 'joinedAt']) &&
+        data.keys().hasOnly(['classId', 'className', 'classCode', 'role', 'joinedAt']) &&
+        data.classId == classId && isValidId(data.classId) &&
+        data.className is string && data.className.size() >= 2 && data.className.size() <= 150 &&
+        isValidCode(data.classCode) &&
+        data.role in ['instructor', 'student'] &&
+        data.joinedAt is timestamp;
+    }
+
+    function isValidInviteCode(data, code) {
+      return data.keys().hasAll(['code', 'workspaceId', 'title', 'courseCode', 'instructorId', 'instructorName', 'createdAt']) &&
+        data.keys().hasOnly(['code', 'workspaceId', 'title', 'courseCode', 'instructorId', 'instructorName', 'createdAt']) &&
+        data.code == code && isValidCode(data.code) &&
+        isValidId(data.workspaceId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.courseCode is string && data.courseCode.size() >= 1 && data.courseCode.size() <= 40 &&
+        isValidId(data.instructorId) &&
+        data.instructorName is string && data.instructorName.size() >= 1 && data.instructorName.size() <= 80 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidTeacherInviteCode(data, code) {
+      return data.keys().hasAll(['code', 'role', 'label', 'maxUses', 'usedCount', 'isActive', 'createdBy', 'createdAt']) &&
+        data.keys().hasOnly(['code', 'role', 'label', 'maxUses', 'usedCount', 'isActive', 'createdBy', 'createdAt']) &&
+        data.code == code && isValidCode(data.code) &&
+        data.role == 'instructor' &&
+        data.label is string && data.label.size() <= 120 &&
+        data.maxUses is number && data.maxUses >= 0 && data.maxUses <= 1000 &&
+        data.usedCount is number && data.usedCount >= 0 &&
+        data.isActive is bool &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidClassCodeLookup(data, code) {
+      return data.keys().hasAll(['code', 'classId', 'className', 'instructorId', 'instructorName', 'createdAt']) &&
+        data.keys().hasOnly(['code', 'classId', 'className', 'instructorId', 'instructorName', 'createdAt']) &&
+        data.code == code && isValidCode(data.code) &&
+        isValidId(data.classId) &&
+        data.className is string && data.className.size() >= 2 && data.className.size() <= 150 &&
+        isValidId(data.instructorId) &&
+        data.instructorName is string && data.instructorName.size() >= 1 && data.instructorName.size() <= 80 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidTeamJoinCodeLookup(data, code) {
+      return data.keys().hasAll(['code', 'classId', 'teamId', 'teamName', 'createdBy', 'createdAt']) &&
+        data.keys().hasOnly(['code', 'classId', 'teamId', 'teamName', 'createdBy', 'createdAt']) &&
+        data.code == code && isValidCode(data.code) &&
+        isValidId(data.classId) &&
+        isValidId(data.teamId) &&
+        data.teamName is string && data.teamName.size() >= 1 && data.teamName.size() <= 150 &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidClassRecord(data, classId) {
+      return data.keys().hasAll([
+          'id', 'className', 'classCode', 'description', 'instructorId', 'instructorName',
+          'targetGroupSize', 'maxGroupSize', 'allowStudentCreateGroup', 'remainderMode',
+          'formationDeadline', 'studentCount', 'teamCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'className', 'classCode', 'description', 'instructorId', 'instructorName',
+          'targetGroupSize', 'maxGroupSize', 'allowStudentCreateGroup', 'remainderMode',
+          'formationDeadline', 'studentCount', 'teamCount',
+          'aiAutoApprovalEnabled', 'rosterCsv', 'instructorBio', 'instructorTeaches', 'instructorAdvice',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.id == classId && isValidId(data.id) &&
+        data.className is string && data.className.size() >= 2 && data.className.size() <= 150 &&
+        isValidCode(data.classCode) &&
+        data.description is string && data.description.size() <= 300 &&
+        isValidId(data.instructorId) &&
+        data.instructorName is string && data.instructorName.size() >= 1 && data.instructorName.size() <= 80 &&
+        data.targetGroupSize is number && data.targetGroupSize >= 2 && data.targetGroupSize <= 20 &&
+        data.maxGroupSize is number && data.maxGroupSize >= data.targetGroupSize && data.maxGroupSize <= 20 &&
+        data.allowStudentCreateGroup is bool &&
+        data.remainderMode in ['spread', 'small_group'] &&
+        data.formationDeadline is string && data.formationDeadline.size() <= 40 &&
+        data.studentCount is number && data.studentCount >= 0 &&
+        data.teamCount is number && data.teamCount >= 0 &&
+        (!('aiAutoApprovalEnabled' in data) || data.aiAutoApprovalEnabled is bool) &&
+        (!('rosterCsv' in data) || (data.rosterCsv is string && data.rosterCsv.size() <= 100000)) &&
+        (!('instructorBio' in data) || (data.instructorBio is string && data.instructorBio.size() <= 1000)) &&
+        (!('instructorTeaches' in data) || (data.instructorTeaches is string && data.instructorTeaches.size() <= 300)) &&
+        (!('instructorAdvice' in data) || (data.instructorAdvice is string && data.instructorAdvice.size() <= 2000)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClassEnrollment(data, classId, userId) {
+      return data.keys().hasAll(['userId', 'classId', 'displayName', 'avatarUrl', 'teamId', 'teamName', 'joinedAt']) &&
+        data.keys().hasOnly(['userId', 'classId', 'displayName', 'avatarUrl', 'teamId', 'teamName', 'joinedAt']) &&
+        data.userId == userId && isValidId(data.userId) &&
+        data.classId == classId && isValidId(data.classId) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.avatarUrl is string && data.avatarUrl.size() <= 500 &&
+        data.teamId is string && data.teamId.size() <= 128 &&
+        data.teamName is string && data.teamName.size() <= 150 &&
+        data.joinedAt is timestamp;
+    }
+
+    function isValidClassTeam(data, classId, teamId) {
+      return data.keys().hasAll([
+          'id', 'classId', 'workspaceId', 'teamName', 'joinCode', 'inviteToken',
+          'maxMembers', 'memberCount', 'isLocked', 'createdBy', 'leaderUserId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'classId', 'workspaceId', 'teamName', 'joinCode', 'inviteToken',
+          'minMembers', 'maxMembers', 'memberCount', 'isLocked', 'createdBy', 'leaderUserId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == teamId && isValidId(data.id) &&
+        data.classId == classId && isValidId(data.classId) &&
+        data.workspaceId is string && data.workspaceId.size() <= 128 &&
+        data.teamName is string && data.teamName.size() >= 2 && data.teamName.size() <= 150 &&
+        isValidCode(data.joinCode) &&
+        isValidId(data.inviteToken) &&
+        data.maxMembers is number && data.maxMembers >= 1 && data.maxMembers <= 25 &&
+        (!('minMembers' in data) || (data.minMembers is number && data.minMembers >= 2 && data.minMembers <= data.maxMembers)) &&
+        data.memberCount is number && data.memberCount >= 0 && data.memberCount <= data.maxMembers &&
+        data.isLocked is bool &&
+        isValidId(data.createdBy) &&
+        data.leaderUserId is string && data.leaderUserId.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClassTeamMember(data, classId, teamId, userId) {
+      return data.keys().hasAll(['userId', 'teamId', 'classId', 'displayName', 'avatarUrl', 'joinedAt']) &&
+        data.keys().hasOnly(['userId', 'teamId', 'classId', 'displayName', 'avatarUrl', 'joinedAt']) &&
+        data.userId == userId && isValidId(data.userId) &&
+        data.teamId == teamId && isValidId(data.teamId) &&
+        data.classId == classId && isValidId(data.classId) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.avatarUrl is string && data.avatarUrl.size() <= 500 &&
+        data.joinedAt is timestamp;
+    }
+
+    function isValidTaskAttachment(att) {
+      return att is map &&
+        att.keys().hasAll(['fileName', 'mimeType', 'sizeBytes']) &&
+        att.keys().hasOnly(['fileName', 'mimeType', 'sizeBytes', 'dataUrl', 'isChunked', 'chunkCount']) &&
+        att.fileName is string && att.fileName.size() >= 1 && att.fileName.size() <= 180 &&
+        att.mimeType is string && att.mimeType.size() >= 1 && att.mimeType.size() <= 120 &&
+        att.sizeBytes is number && att.sizeBytes >= 1 && att.sizeBytes <= 5242880 &&
+        (!('dataUrl' in att) || (att.dataUrl is string && att.dataUrl.size() <= 750000)) &&
+        (!('isChunked' in att) || att.isChunked is bool) &&
+        (!('chunkCount' in att) || (att.chunkCount is number && att.chunkCount >= 0 && att.chunkCount <= 30));
+    }
+
+    function isValidTaskQuestionPayload(p) {
+      return p is map &&
+        p.keys().hasAll(['title', 'body']) &&
+        p.keys().hasOnly(['title', 'body', 'attachment']) &&
+        p.title is string && p.title.size() <= 140 &&
+        p.body is string && p.body.size() <= 4000 &&
+        (!('attachment' in p) || p.attachment == null || isValidTaskAttachment(p.attachment));
+    }
+
+    function isValidClassTask(data, classId, taskId) {
+      return data.keys().hasAll(['id', 'classId', 'title', 'description', 'maxMarks', 'dueDate', 'createdBy', 'createdAt']) &&
+        data.keys().hasOnly([
+          'id', 'classId', 'title', 'description', 'maxMarks', 'dueDate',
+          'groupLayout', 'minGroupSize', 'maxGroupSize', 'allowStudentCreateGroup',
+          'questionMode', 'sharedQuestion',
+          'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == taskId && isValidId(data.id) &&
+        data.classId == classId && isValidId(data.classId) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 140 &&
+        data.description is string && data.description.size() <= 1000 &&
+        data.maxMarks is number && data.maxMarks >= 1 && data.maxMarks <= 1000 &&
+        data.dueDate is string && data.dueDate.size() <= 40 &&
+        (!('groupLayout' in data) || data.groupLayout in ['first_layout', 'custom_layout']) &&
+        (!('minGroupSize' in data) || (data.minGroupSize is number && data.minGroupSize >= 2 && data.minGroupSize <= 20)) &&
+        (!('maxGroupSize' in data) || (data.maxGroupSize is number && data.maxGroupSize >= 2 && data.maxGroupSize <= 20)) &&
+        (!('minGroupSize' in data) || !('maxGroupSize' in data) || data.maxGroupSize >= data.minGroupSize) &&
+        (!('allowStudentCreateGroup' in data) || data.allowStudentCreateGroup is bool) &&
+        (!('questionMode' in data) || data.questionMode in ['shared', 'per_group']) &&
+        (!('sharedQuestion' in data) || data.sharedQuestion == null || isValidTaskQuestionPayload(data.sharedQuestion)) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidTaskQuestion(data, classId, taskId, questionId) {
+      return data.keys().hasAll(['id', 'taskId', 'classId', 'title', 'body', 'createdBy', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'taskId', 'classId', 'title', 'body', 'attachment', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.id == questionId && isValidId(data.id) &&
+        data.taskId == taskId && isValidId(data.taskId) &&
+        data.classId == classId && isValidId(data.classId) &&
+        data.title is string && data.title.size() <= 140 &&
+        data.body is string && data.body.size() <= 4000 &&
+        (!('attachment' in data) || data.attachment == null || isValidTaskAttachment(data.attachment)) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidTaskAssignment(data, classId, taskId, teamId) {
+      return data.keys().hasAll(['teamId', 'teamName', 'taskId', 'classId', 'questionId', 'title', 'body', 'assignedBy', 'assignedMode', 'assignedAt']) &&
+        data.keys().hasOnly([
+          'teamId', 'teamName', 'taskId', 'classId', 'questionId',
+          'title', 'body', 'attachment', 'assignedBy', 'assignedMode', 'assignedAt', 'updatedAt'
+        ]) &&
+        data.teamId == teamId && isValidId(data.teamId) &&
+        data.teamName is string && data.teamName.size() >= 1 && data.teamName.size() <= 150 &&
+        data.taskId == taskId && isValidId(data.taskId) &&
+        data.classId == classId && isValidId(data.classId) &&
+        data.questionId is string && data.questionId.size() <= 128 &&
+        data.title is string && data.title.size() <= 140 &&
+        data.body is string && data.body.size() <= 4000 &&
+        (!('attachment' in data) || data.attachment == null || isValidTaskAttachment(data.attachment)) &&
+        data.assignedMode in ['manual', 'random'] &&
+        isValidId(data.assignedBy) &&
+        data.assignedAt is timestamp &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidTaskChunk(data, chunkId) {
+      return data.keys().hasAll(['id', 'index', 'data', 'uploadedBy', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'index', 'data', 'uploadedBy', 'createdAt']) &&
+        data.id == chunkId && isValidId(data.id) &&
+        data.index is number && data.index >= 0 && data.index <= 30 &&
+        data.data is string && data.data.size() >= 1 && data.data.size() <= 750000 &&
+        isValidId(data.uploadedBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidClassJoinRequest(data, classId, userId) {
+      return data.keys().hasAll([
+          'userId', 'classId', 'className', 'classCode', 'displayName',
+          'email', 'avatarUrl', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'classId', 'className', 'classCode', 'displayName',
+          'email', 'avatarUrl', 'status', 'approvedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.userId == userId && isValidId(data.userId) &&
+        data.classId == classId && isValidId(data.classId) &&
+        data.className is string && data.className.size() >= 2 && data.className.size() <= 150 &&
+        isValidCode(data.classCode) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.avatarUrl is string && data.avatarUrl.size() <= 500 &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        (!('approvedBy' in data) || data.approvedBy in ['instructor', 'ai_auto']) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserClassJoinRequest(data, classId) {
+      return data.keys().hasAll(['classId', 'className', 'classCode', 'instructorName', 'status', 'requestedAt', 'updatedAt']) &&
+        data.keys().hasOnly(['classId', 'className', 'classCode', 'instructorName', 'status', 'requestedAt', 'updatedAt']) &&
+        data.classId == classId && isValidId(data.classId) &&
+        data.className is string && data.className.size() >= 2 && data.className.size() <= 150 &&
+        isValidCode(data.classCode) &&
+        data.instructorName is string && data.instructorName.size() >= 1 && data.instructorName.size() <= 80 &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        data.requestedAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceJoinRequest(data, workspaceId, userId) {
+      return data.keys().hasAll([
+          'userId', 'workspaceId', 'workspaceTitle', 'courseCode',
+          'displayName', 'email', 'avatarUrl', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'workspaceId', 'workspaceTitle', 'courseCode',
+          'displayName', 'email', 'avatarUrl', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.userId == userId && isValidId(data.userId) &&
+        data.workspaceId == workspaceId && isValidId(data.workspaceId) &&
+        data.workspaceTitle is string && data.workspaceTitle.size() >= 1 && data.workspaceTitle.size() <= 100 &&
+        data.courseCode is string && data.courseCode.size() >= 1 && data.courseCode.size() <= 40 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.avatarUrl is string && data.avatarUrl.size() <= 500 &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserWorkspaceJoinRequest(data, workspaceId) {
+      return data.keys().hasAll(['workspaceId', 'workspaceTitle', 'courseCode', 'instructorName', 'status', 'requestedAt', 'updatedAt']) &&
+        data.keys().hasOnly(['workspaceId', 'workspaceTitle', 'courseCode', 'instructorName', 'status', 'requestedAt', 'updatedAt']) &&
+        data.workspaceId == workspaceId && isValidId(data.workspaceId) &&
+        data.workspaceTitle is string && data.workspaceTitle.size() >= 1 && data.workspaceTitle.size() <= 100 &&
+        data.courseCode is string && data.courseCode.size() >= 1 && data.courseCode.size() <= 40 &&
+        data.instructorName is string && data.instructorName.size() >= 1 && data.instructorName.size() <= 80 &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        data.requestedAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserNotification(data, userId, notificationId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'targetMode', 'type', 'title', 'message', 'actorName', 'read', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'targetMode', 'type', 'title', 'message', 'actorName',
+          'classId', 'workspaceId', 'proposalId', 'read', 'createdAt'
+        ]) &&
+        data.id == notificationId && isValidId(data.id) &&
+        data.userId == userId && isValidId(data.userId) &&
+        data.targetMode in ['student', 'instructor'] &&
+        data.type in [
+          'join_request', 'class_approved', 'class_rejected',
+          'proposal_submitted', 'final_submitted', 'proposal_approved', 'proposal_rejected',
+          'grade_published', 'task_assigned', 'task_updated', 'task_deadline_changed',
+          'task_question_assigned', 'task_question_updated', 'deadline_reminder'
+        ] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 280 &&
+        data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 80 &&
+        (!('classId' in data) || (data.classId is string && data.classId.size() <= 128)) &&
+        (!('workspaceId' in data) || (data.workspaceId is string && data.workspaceId.size() <= 128)) &&
+        (!('proposalId' in data) || (data.proposalId is string && data.proposalId.size() <= 128)) &&
+        data.read is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidWorkspace(data, workspaceId) {
+      return data.keys().hasAll([
+          'id', 'title', 'courseCode', 'description', 'instructorId', 'instructorName',
+          'maxMarks', 'weightProposals', 'weightCommits', 'weightReviews', 'weightConsistency',
+          'equityCurve', 'quorumMode', 'inviteCode', 'memberCount', 'proposalCount', 'committedCount',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'title', 'courseCode', 'description', 'instructorId', 'instructorName',
+          'maxMarks', 'weightProposals', 'weightCommits', 'weightReviews', 'weightConsistency',
+          'equityCurve', 'quorumMode', 'subjectDomain', 'inviteCode', 'memberCount', 'proposalCount', 'committedCount',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.id == workspaceId && isValidId(data.id) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 100 &&
+        data.courseCode is string && data.courseCode.size() >= 2 && data.courseCode.size() <= 40 &&
+        data.description is string && data.description.size() <= 600 &&
+        isValidId(data.instructorId) &&
+        data.instructorName is string && data.instructorName.size() >= 1 && data.instructorName.size() <= 80 &&
+        data.maxMarks is number && data.maxMarks >= 1 && data.maxMarks <= 1000 &&
+        data.weightProposals is number && data.weightProposals >= 0 && data.weightProposals <= 100 &&
+        data.weightCommits is number && data.weightCommits >= 0 && data.weightCommits <= 100 &&
+        data.weightReviews is number && data.weightReviews >= 0 && data.weightReviews <= 100 &&
+        data.weightConsistency is number && data.weightConsistency >= 0 && data.weightConsistency <= 100 &&
+        (data.weightProposals + data.weightCommits + data.weightReviews + data.weightConsistency) == 100 &&
+        data.equityCurve in ['linear', 'dampened', 'tiered'] &&
+        data.quorumMode in ['strict_majority', 'two_thirds', 'unanimous'] &&
+        (!('subjectDomain' in data) || isValidSubjectDomain(data.subjectDomain)) &&
+        isValidCode(data.inviteCode) &&
+        data.memberCount is number && data.memberCount >= 1 && data.memberCount <= 50 &&
+        data.proposalCount is number && data.proposalCount >= 0 &&
+        data.committedCount is number && data.committedCount >= 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMember(data, workspaceId, memberId) {
+      return data.keys().hasAll([
+          'uid', 'workspaceId', 'displayName', 'avatarUrl', 'teamRole', 'isDemoRoster',
+          'proposalsCreated', 'proposalsCommitted', 'proposalsRejected', 'reviewsCast', 'weightedImpact',
+          'joinedAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'workspaceId', 'displayName', 'avatarUrl', 'teamRole', 'isDemoRoster',
+          'proposalsCreated', 'proposalsCommitted', 'proposalsRejected', 'reviewsCast', 'weightedImpact',
+          'instructorFinalMark', 'instructorFeedback', 'gradedBy', 'gradedAt',
+          'joinedAt', 'updatedAt'
+        ]) &&
+        data.uid == memberId && isValidId(data.uid) &&
+        data.workspaceId == workspaceId && isValidId(data.workspaceId) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.avatarUrl is string && data.avatarUrl.size() <= 500 &&
+        data.teamRole in ['instructor', 'lead', 'member'] &&
+        data.isDemoRoster is bool &&
+        data.proposalsCreated is number && data.proposalsCreated >= 0 &&
+        data.proposalsCommitted is number && data.proposalsCommitted >= 0 &&
+        data.proposalsRejected is number && data.proposalsRejected >= 0 &&
+        data.reviewsCast is number && data.reviewsCast >= 0 &&
+        data.weightedImpact is number && data.weightedImpact >= 0 &&
+        (!('instructorFinalMark' in data) || (data.instructorFinalMark is number && data.instructorFinalMark >= 0 && data.instructorFinalMark <= 1000)) &&
+        (!('instructorFeedback' in data) || (data.instructorFeedback is string && data.instructorFeedback.size() <= 600)) &&
+        (!('gradedBy' in data) || isValidId(data.gradedBy)) &&
+        (!('gradedAt' in data) || data.gradedAt is timestamp) &&
+        data.joinedAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidElement(data, workspaceId, elementId) {
+      return data.keys().hasAll([
+          'id', 'workspaceId', 'title', 'category', 'content', 'version',
+          'complexityWeight', 'lastModifiedBy', 'lastModifiedByName', 'lastProposalId', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'workspaceId', 'title', 'category', 'content', 'version',
+          'complexityWeight', 'lastModifiedBy', 'lastModifiedByName', 'lastProposalId', 'updatedAt'
+        ]) &&
+        data.id == elementId && isValidId(data.id) &&
+        data.workspaceId == workspaceId && isValidId(data.workspaceId) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+        isValidCategory(data.category) &&
+        data.content is string && data.content.size() <= 4000 &&
+        data.version is number && data.version >= 1 &&
+        data.complexityWeight is number && data.complexityWeight >= 1 && data.complexityWeight <= 5 &&
+        isValidId(data.lastModifiedBy) &&
+        data.lastModifiedByName is string && data.lastModifiedByName.size() >= 1 && data.lastModifiedByName.size() <= 80 &&
+        isValidId(data.lastProposalId) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProposal(data, workspaceId, proposalId) {
+      return data.keys().hasAll([
+          'id', 'workspaceId', 'elementId', 'elementTitle', 'changeType', 'category',
+          'title', 'rationale', 'previousContent', 'proposedContent', 'complexityWeight',
+          'proposerId', 'proposerName', 'status', 'approvalCount', 'rejectionCount',
+          'requiredApprovals', 'memberCountSnapshot', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'workspaceId', 'elementId', 'elementTitle', 'changeType', 'category',
+          'title', 'rationale', 'previousContent', 'proposedContent', 'complexityWeight',
+          'proposerId', 'proposerName', 'status', 'approvalCount', 'rejectionCount',
+          'requiredApprovals', 'memberCountSnapshot', 'attachmentCount', 'isFinalSubmission', 'createdAt', 'updatedAt', 'resolvedAt'
+        ]) &&
+        data.id == proposalId && isValidId(data.id) &&
+        data.workspaceId == workspaceId && isValidId(data.workspaceId) &&
+        isValidId(data.elementId) &&
+        data.elementTitle is string && data.elementTitle.size() >= 2 && data.elementTitle.size() <= 120 &&
+        data.changeType in ['create', 'modify', 'delete'] &&
+        isValidCategory(data.category) &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 140 &&
+        data.rationale is string && data.rationale.size() <= 1000 &&
+        data.previousContent is string && data.previousContent.size() <= 4000 &&
+        data.proposedContent is string && data.proposedContent.size() <= 4000 &&
+        data.complexityWeight is number && data.complexityWeight >= 1 && data.complexityWeight <= 5 &&
+        isValidId(data.proposerId) &&
+        data.proposerName is string && data.proposerName.size() >= 1 && data.proposerName.size() <= 80 &&
+        data.status in ['pending', 'committed', 'rejected'] &&
+        data.approvalCount is number && data.approvalCount >= 0 &&
+        data.rejectionCount is number && data.rejectionCount >= 0 &&
+        data.requiredApprovals is number && data.requiredApprovals >= 1 && data.requiredApprovals <= 50 &&
+        data.memberCountSnapshot is number && data.memberCountSnapshot >= 1 && data.memberCountSnapshot <= 50 &&
+        (!('attachmentCount' in data) || (data.attachmentCount is number && data.attachmentCount >= 0 && data.attachmentCount <= 5)) &&
+        (!('isFinalSubmission' in data) || data.isFinalSubmission is bool) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        (!('resolvedAt' in data) || data.resolvedAt is timestamp);
+    }
+
+    function isValidProposalAttachment(data, workspaceId, proposalId, attachmentId) {
+      return data.keys().hasAll([
+          'id', 'proposalId', 'workspaceId', 'fileName', 'mimeType',
+          'sizeBytes', 'dataUrl', 'uploadedBy', 'uploadedByName', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'proposalId', 'workspaceId', 'fileName', 'mimeType',
+          'sizeBytes', 'dataUrl', 'isChunked', 'chunkCount', 'uploadedBy', 'uploadedByName', 'createdAt'
+        ]) &&
+        data.id == attachmentId && isValidId(data.id) &&
+        data.proposalId == proposalId && isValidId(data.proposalId) &&
+        data.workspaceId == workspaceId && isValidId(data.workspaceId) &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 180 &&
+        data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 120 &&
+        data.sizeBytes is number && data.sizeBytes >= 1 && data.sizeBytes <= 5242880 &&
+        (!('isChunked' in data) || data.isChunked is bool) &&
+        (!('chunkCount' in data) || (data.chunkCount is number && data.chunkCount >= 0 && data.chunkCount <= 25)) &&
+        data.dataUrl is string &&
+        (
+          (('isChunked' in data) && data.isChunked == true && data.dataUrl.size() == 0 && ('chunkCount' in data) && data.chunkCount >= 1) ||
+          ((!('isChunked' in data) || data.isChunked == false) && data.dataUrl.size() >= 10 && data.dataUrl.size() <= 750000)
+        ) &&
+        isValidId(data.uploadedBy) &&
+        data.uploadedByName is string && data.uploadedByName.size() >= 1 && data.uploadedByName.size() <= 80 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidProposalAttachmentChunk(data, workspaceId, proposalId, attachmentId, chunkId) {
+      return data.keys().hasAll([
+          'id', 'attachmentId', 'proposalId', 'workspaceId', 'index', 'data', 'uploadedBy', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'attachmentId', 'proposalId', 'workspaceId', 'index', 'data', 'uploadedBy', 'createdAt'
+        ]) &&
+        data.id == chunkId && isValidId(data.id) &&
+        data.attachmentId == attachmentId && isValidId(data.attachmentId) &&
+        data.proposalId == proposalId && isValidId(data.proposalId) &&
+        data.workspaceId == workspaceId && isValidId(data.workspaceId) &&
+        data.index is number && data.index >= 0 && data.index <= 25 &&
+        data.data is string && data.data.size() >= 1 && data.data.size() <= 750000 &&
+        isValidId(data.uploadedBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidEvaluationPanel(data, workspaceId, panelId) {
+      return data.keys().hasAll([
+          'panelId', 'workspaceId', 'panelTitle', 'evaluatorName',
+          'score', 'maxScore', 'remarks', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'panelId', 'workspaceId', 'panelTitle', 'evaluatorName',
+          'score', 'maxScore', 'remarks', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.panelId == panelId && panelId == 'instructor' &&
+        data.workspaceId == workspaceId && isValidId(data.workspaceId) &&
+        data.panelTitle is string && data.panelTitle.size() >= 2 && data.panelTitle.size() <= 120 &&
+        data.evaluatorName is string && data.evaluatorName.size() >= 1 && data.evaluatorName.size() <= 80 &&
+        data.score is number && data.score >= 0 && data.score <= data.maxScore &&
+        data.maxScore is number && data.maxScore >= 1 && data.maxScore <= 1000 &&
+        data.remarks is string && data.remarks.size() <= 1200 &&
+        isValidId(data.updatedBy) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVote(data, workspaceId, proposalId, voterUid) {
+      return data.keys().hasAll(['voterUid', 'voterName', 'proposalId', 'workspaceId', 'decision', 'comment', 'createdAt']) &&
+        data.keys().hasOnly(['voterUid', 'voterName', 'proposalId', 'workspaceId', 'decision', 'comment', 'createdAt']) &&
+        data.voterUid == voterUid && isValidId(data.voterUid) &&
+        data.voterName is string && data.voterName.size() >= 1 && data.voterName.size() <= 80 &&
+        data.proposalId == proposalId && isValidId(data.proposalId) &&
+        data.workspaceId == workspaceId && isValidId(data.workspaceId) &&
+        data.decision in ['approve', 'reject'] &&
+        data.comment is string && data.comment.size() <= 600 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data, workspaceId, logId) {
+      return data.keys().hasAll([
+          'id', 'workspaceId', 'actorId', 'actorName', 'action',
+          'targetType', 'targetId', 'summary', 'weightPoints', 'prevHash', 'digest', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'workspaceId', 'actorId', 'actorName', 'action',
+          'targetType', 'targetId', 'summary', 'weightPoints', 'prevHash', 'digest', 'createdAt'
+        ]) &&
+        data.id == logId && isValidId(data.id) &&
+        data.workspaceId == workspaceId && isValidId(data.workspaceId) &&
+        isValidId(data.actorId) &&
+        data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 80 &&
+        data.action in [
+          'proposal_created', 'vote_approve', 'vote_reject',
+          'proposal_committed', 'proposal_rejected', 'element_initialized',
+          'rubric_updated', 'member_joined'
+        ] &&
+        data.targetType in ['proposal', 'element', 'workspace', 'member'] &&
+        isValidId(data.targetId) &&
+        data.summary is string && data.summary.size() >= 3 && data.summary.size() <= 300 &&
+        data.weightPoints is number && data.weightPoints >= 0 && data.weightPoints <= 100 &&
+        isValidHex64(data.prevHash) &&
+        isValidHex64(data.digest) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data, workspaceId, notificationId) {
+      return data.keys().hasAll(['id', 'workspaceId', 'actorName', 'type', 'message', 'proposalId', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'workspaceId', 'actorName', 'type', 'message', 'proposalId', 'createdAt']) &&
+        data.id == notificationId && isValidId(data.id) &&
+        data.workspaceId == workspaceId && isValidId(data.workspaceId) &&
+        data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 80 &&
+        data.type in ['proposal_pending', 'proposal_committed', 'proposal_rejected', 'vote_cast', 'rubric_changed'] &&
+        data.message is string && data.message.size() >= 3 && data.message.size() <= 240 &&
+        data.proposalId is string && data.proposalId.size() <= 128 &&
+        data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list, write: if false;
+    }
+
+    // Admin-issued Teacher Invite Codes (exact-match lookup, admin-only listing & creation)
+    match /teacherInviteCodes/{code} {
+      allow get: if isSignedIn() && isValidCode(code);
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+        isValidCode(code) &&
+        isValidTeacherInviteCode(incoming(), code) &&
+        incoming().usedCount == 0 &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if isVerified() &&
+        isValidCode(code) &&
+        isValidTeacherInviteCode(incoming(), code) &&
+        incoming().code == existing().code &&
+        incoming().role == existing().role &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          isAdmin() ||
+          // Atomic single redemption increment by a verified user
+          (existing().isActive == true &&
+            (existing().maxUses == 0 || existing().usedCount < existing().maxUses) &&
+            incoming().usedCount == existing().usedCount + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['usedCount']))
+        );
+      allow delete: if isAdmin();
+    }
+
+    // Public Non-PII Teacher Profiles (Bio, Courses Taught, Student Guidance)
+    match /teacherProfiles/{userId} {
+      allow get: if isVerified() && isValidId(userId);
+      allow list: if isVerified();
+      allow create, update: if isVerified() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isInstructorUser() &&
+        isValidTeacherProfile(incoming(), userId) &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    // Private User Profiles (PII Isolated)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().email == request.auth.token.email &&
+        incoming().globalRole == 'student' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        (isAdmin() || (
+          isOwner(userId) &&
+          incoming().uid == existing().uid &&
+          incoming().email == existing().email &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            (incoming().globalRole == existing().globalRole && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'activeRoleMode', 'roleSelected', 'phoneNumber', 'smsDeadlinesEnabled', 'telegramChatId', 'telegramUsername', 'telegramDeadlinesEnabled', 'updatedAt']) ||
+              (existing().globalRole == 'instructor' &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'activeRoleMode', 'roleSelected', 'phoneNumber', 'smsDeadlinesEnabled', 'telegramChatId', 'telegramUsername', 'telegramDeadlinesEnabled', 'bio', 'teaches', 'studentAdvice', 'updatedAt']))
+            )) ||
+            // Allow verified users to choose Instructor or Student mode (teachers can also be students in other courses)
+            (incoming().globalRole in ['student', 'instructor'] &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['globalRole', 'activeRoleMode', 'roleSelected', 'updatedAt'])) ||
+            // Safe self-elevation strictly guarded by atomic teacher invite redemption
+            (existing().globalRole == 'student' &&
+              incoming().globalRole == 'instructor' &&
+              'redeemedTeacherCode' in incoming() &&
+              isValidCode(incoming().redeemedTeacherCode) &&
+              exists(/databases/$(database)/documents/teacherInviteCodes/$(incoming().redeemedTeacherCode)) &&
+              get(/databases/$(database)/documents/teacherInviteCodes/$(incoming().redeemedTeacherCode)).data.isActive == true &&
+              (get(/databases/$(database)/documents/teacherInviteCodes/$(incoming().redeemedTeacherCode)).data.maxUses == 0 ||
+                get(/databases/$(database)/documents/teacherInviteCodes/$(incoming().redeemedTeacherCode)).data.usedCount <
+                get(/databases/$(database)/documents/teacherInviteCodes/$(incoming().redeemedTeacherCode)).data.maxUses) &&
+              getAfter(/databases/$(database)/documents/teacherInviteCodes/$(incoming().redeemedTeacherCode)).data.usedCount ==
+                get(/databases/$(database)/documents/teacherInviteCodes/$(incoming().redeemedTeacherCode)).data.usedCount + 1 &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['globalRole', 'activeRoleMode', 'roleSelected', 'redeemedTeacherCode', 'updatedAt']))
+          )
+        ));
+      allow delete: if false;
+
+      match /memberships/{workspaceId} {
+        allow get: if isValidId(userId) && isValidId(workspaceId) && (isOwner(userId) || isWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(workspaceId) &&
+          (isOwner(userId) || isWorkspaceOwner(workspaceId) || isAdmin()) &&
+          isValidUserMembership(incoming()) &&
+          incoming().workspaceId == workspaceId &&
+          incoming().joinedAt == request.time;
+        allow update: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(workspaceId) &&
+          isValidUserMembership(incoming()) &&
+          (isAdmin() || isWorkspaceOwner(workspaceId) || (
+            isOwner(userId) &&
+            incoming().workspaceId == existing().workspaceId &&
+            incoming().joinedAt == existing().joinedAt &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'courseCode'])
+          ));
+        allow delete: if isOwner(userId) || isWorkspaceOwner(workspaceId) || isAdmin();
+      }
+
+      match /classEnrollments/{classId} {
+        allow get: if isValidId(userId) && isValidId(classId) && (isOwner(userId) || isClassOwner(classId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(classId) &&
+          isValidUserClassEnrollment(incoming(), classId) &&
+          incoming().joinedAt == request.time &&
+          (isClassOwner(classId) || isAdmin());
+        allow update: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(classId) &&
+          isValidUserClassEnrollment(incoming(), classId) &&
+          (isAdmin() || isClassOwner(classId) || (
+            isOwner(userId) &&
+            incoming().classId == existing().classId &&
+            incoming().joinedAt == existing().joinedAt &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['className', 'classCode'])
+          ));
+        allow delete: if isOwner(userId) || isClassOwner(classId) || isAdmin();
+      }
+
+      match /classJoinRequests/{classId} {
+        allow get: if isValidId(userId) && isValidId(classId) && (isOwner(userId) || isClassOwner(classId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(classId) &&
+          isOwner(userId) &&
+          isValidUserClassJoinRequest(incoming(), classId) &&
+          incoming().status == 'pending' &&
+          incoming().requestedAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(classPath(classId));
+        allow update: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(classId) &&
+          isValidUserClassJoinRequest(incoming(), classId) &&
+          incoming().classId == existing().classId &&
+          incoming().requestedAt == existing().requestedAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            isClassOwner(classId) ||
+            (isOwner(userId) &&
+              existing().status == 'rejected' &&
+              incoming().status == 'pending' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'className', 'classCode', 'instructorName', 'updatedAt']))
+          );
+        allow delete: if isOwner(userId) || isClassOwner(classId) || isAdmin();
+      }
+
+      match /workspaceJoinRequests/{workspaceId} {
+        allow get: if isValidId(userId) && isValidId(workspaceId) && (isOwner(userId) || isWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(workspaceId) &&
+          isOwner(userId) &&
+          isValidUserWorkspaceJoinRequest(incoming(), workspaceId) &&
+          incoming().status == 'pending' &&
+          incoming().requestedAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(workspacePath(workspaceId));
+        allow update: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(workspaceId) &&
+          isValidUserWorkspaceJoinRequest(incoming(), workspaceId) &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().requestedAt == existing().requestedAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            isWorkspaceOwner(workspaceId) ||
+            (isOwner(userId) &&
+              existing().status == 'rejected' &&
+              incoming().status == 'pending' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'workspaceTitle', 'courseCode', 'instructorName', 'updatedAt']))
+          );
+        allow delete: if isOwner(userId) || isWorkspaceOwner(workspaceId) || isAdmin();
+      }
+
+      match /notifications/{notificationId} {
+        allow get: if isValidId(userId) && isValidId(notificationId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(notificationId) &&
+          isValidUserNotification(incoming(), userId, notificationId) &&
+          incoming().read == false &&
+          incoming().createdAt == request.time &&
+          (
+            isOwner(userId) ||
+            isAdmin() ||
+            ('classId' in incoming() &&
+              incoming().classId.size() > 0 &&
+              (isClassOwner(incoming().classId) ||
+                (incoming().type == 'join_request' &&
+                  exists(classPath(incoming().classId)) &&
+                  get(classPath(incoming().classId)).data.instructorId == userId))) ||
+            ('workspaceId' in incoming() &&
+              incoming().workspaceId.size() > 0 &&
+              (isWorkspaceMember(incoming().workspaceId) ||
+                (incoming().type == 'join_request' &&
+                  exists(workspacePath(incoming().workspaceId)) &&
+                  get(workspacePath(incoming().workspaceId)).data.instructorId == userId)))
+          );
+        allow update: if isVerified() &&
+          isValidId(userId) &&
+          isValidId(notificationId) &&
+          isValidUserNotification(incoming(), userId, notificationId) &&
+          (isOwner(userId) || isAdmin()) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+        allow delete: if isOwner(userId) || isAdmin();
+      }
+    }
+
+    // Exact-match Class Code Lookups (no listing allowed)
+    match /classCodes/{code} {
+      allow get: if isSignedIn() && isValidCode(code);
+      allow list: if false;
+      allow create: if isVerified() &&
+        isValidCode(code) &&
+        isValidClassCodeLookup(incoming(), code) &&
+        incoming().instructorId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        exists(classPath(incoming().classId)) &&
+        get(classPath(incoming().classId)).data.instructorId == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+
+    // Exact-match Team Join Code Lookups (no listing allowed)
+    match /teamJoinCodes/{code} {
+      allow get: if isSignedIn() && isValidCode(code);
+      allow list: if false;
+      allow create: if isVerified() &&
+        isValidCode(code) &&
+        isValidTeamJoinCodeLookup(incoming(), code) &&
+        isClassMember(incoming().classId) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update, delete: if isAdmin() || (isVerified() && isClassOwner(existing().classId));
+    }
+
+    // Exact-match Workspace Invite Codes (no listing allowed)
+    match /inviteCodes/{code} {
+      allow get: if isSignedIn() && isValidCode(code);
+      allow list: if false;
+      allow create: if isVerified() &&
+        isValidCode(code) &&
+        isValidInviteCode(incoming(), code) &&
+        incoming().instructorId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        exists(workspacePath(incoming().workspaceId)) &&
+        get(workspacePath(incoming().workspaceId)).data.instructorId == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+
+    // Academic Classes (Google Classroom Model)
+    match /classes/{classId} {
+      allow get: if isValidId(classId) && isClassMember(classId);
+      allow list: if isSignedIn() && (existing().instructorId == request.auth.uid || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(classId) &&
+        isValidClassRecord(incoming(), classId) &&
+        incoming().instructorId == request.auth.uid &&
+        incoming().studentCount == 0 &&
+        incoming().teamCount == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isInstructorUser();
+      allow update: if isVerified() &&
+        isValidId(classId) &&
+        isValidClassRecord(incoming(), classId) &&
+        incoming().id == existing().id &&
+        incoming().instructorId == existing().instructorId &&
+        incoming().classCode == existing().classCode &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (existing().instructorId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'className', 'description', 'targetGroupSize', 'maxGroupSize',
+              'allowStudentCreateGroup', 'remainderMode', 'formationDeadline',
+              'studentCount', 'teamCount', 'aiAutoApprovalEnabled', 'rosterCsv',
+              'instructorBio', 'instructorTeaches', 'instructorAdvice', 'updatedAt'
+            ])) ||
+          (isClassMember(classId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['teamCount', 'updatedAt']))
+        );
+      allow delete: if isVerified() && isValidId(classId) && (existing().instructorId == request.auth.uid || isAdmin());
+
+      // Many-to-many Student Enrollments (keyed strictly by userId)
+      match /enrollments/{userId} {
+        allow get: if isValidId(classId) && isValidId(userId) && (isClassMember(classId) || isOwner(userId));
+        allow list: if isClassMember(classId);
+        allow create: if isVerified() &&
+          isValidId(classId) &&
+          isValidId(userId) &&
+          isValidClassEnrollment(incoming(), classId, userId) &&
+          incoming().joinedAt == request.time &&
+          (isAdmin() || isClassOwner(classId));
+        allow update: if isVerified() &&
+          isValidId(classId) &&
+          isValidId(userId) &&
+          isValidClassEnrollment(incoming(), classId, userId) &&
+          incoming().userId == existing().userId &&
+          incoming().classId == existing().classId &&
+          incoming().joinedAt == existing().joinedAt &&
+          (
+            isAdmin() ||
+            isClassOwner(classId) ||
+            (userId == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['teamId', 'teamName', 'displayName', 'avatarUrl']))
+          );
+        allow delete: if isVerified() && isValidId(classId) && isValidId(userId) &&
+          (isClassOwner(classId) || isOwner(userId) || isAdmin());
+      }
+
+      // Pending/Approved/Rejected Class Join Requests (Email PII strictly isolated to requester & class instructor)
+      match /joinRequests/{userId} {
+        allow get: if isValidId(classId) && isValidId(userId) && (isOwner(userId) || isClassOwner(classId) || isAdmin());
+        allow list: if isClassOwner(classId) || isAdmin();
+        allow create: if isVerified() &&
+          isValidId(classId) &&
+          isValidId(userId) &&
+          isOwner(userId) &&
+          isValidClassJoinRequest(incoming(), classId, userId) &&
+          incoming().status == 'pending' &&
+          !('approvedBy' in incoming()) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(classPath(classId));
+        allow update: if isVerified() &&
+          isValidId(classId) &&
+          isValidId(userId) &&
+          isValidClassJoinRequest(incoming(), classId, userId) &&
+          incoming().userId == existing().userId &&
+          incoming().classId == existing().classId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            isClassOwner(classId) ||
+            (isOwner(userId) &&
+              existing().status == 'rejected' &&
+              incoming().status == 'pending' &&
+              !('approvedBy' in incoming()) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'displayName', 'avatarUrl', 'updatedAt']))
+          );
+        allow delete: if isVerified() && isValidId(classId) && isValidId(userId) &&
+          (isOwner(userId) || isClassOwner(classId) || isAdmin());
+      }
+
+      // Class Teams / Groups
+      match /teams/{teamId} {
+        allow get: if isValidId(classId) && isValidId(teamId) && isClassMember(classId);
+        allow list: if isClassMember(classId);
+        allow create: if isVerified() &&
+          isValidId(classId) &&
+          isValidId(teamId) &&
+          isClassMember(classId) &&
+          isValidClassTeam(incoming(), classId, teamId) &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            isClassOwner(classId) ||
+            (get(classPath(classId)).data.allowStudentCreateGroup == true &&
+              incoming().maxMembers == get(classPath(classId)).data.maxGroupSize &&
+              incoming().memberCount <= 1 &&
+              incoming().isLocked == false)
+          );
+        allow update: if isVerified() &&
+          isValidId(classId) &&
+          isValidId(teamId) &&
+          isClassMember(classId) &&
+          isValidClassTeam(incoming(), classId, teamId) &&
+          incoming().id == existing().id &&
+          incoming().classId == existing().classId &&
+          incoming().joinCode == existing().joinCode &&
+          incoming().inviteToken == existing().inviteToken &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            isClassOwner(classId) ||
+            (exists(enrollmentPath(classId, request.auth.uid)) &&
+              existing().isLocked == false &&
+              incoming().memberCount == existing().memberCount + 1 &&
+              incoming().memberCount <= existing().maxMembers &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['memberCount', 'updatedAt']))
+          );
+        allow delete: if isVerified() && isValidId(classId) && isValidId(teamId) &&
+          (isClassOwner(classId) || isAdmin());
+
+        match /members/{userId} {
+          allow get: if isValidId(classId) && isValidId(teamId) && isValidId(userId) && isClassMember(classId);
+          allow list: if isClassMember(classId);
+          allow create: if isVerified() &&
+            isValidId(classId) &&
+            isValidId(teamId) &&
+            isValidId(userId) &&
+            isClassMember(classId) &&
+            isValidClassTeamMember(incoming(), classId, teamId, userId) &&
+            incoming().joinedAt == request.time &&
+            (isAdmin() || isClassOwner(classId) || (userId == request.auth.uid && exists(enrollmentPath(classId, request.auth.uid))));
+          allow update: if false;
+          allow delete: if isVerified() && isValidId(classId) && isValidId(teamId) && isValidId(userId) &&
+            (isClassOwner(classId) || isAdmin());
+        }
+      }
+
+      // Class Tasks (Strictly scoped to class instructor for writes)
+      match /tasks/{taskId} {
+        allow get: if isValidId(classId) && isValidId(taskId) && isClassMember(classId);
+        allow list: if isClassMember(classId);
+        allow create: if isVerified() &&
+          isValidId(classId) &&
+          isValidId(taskId) &&
+          isValidClassTask(incoming(), classId, taskId) &&
+          incoming().createdBy == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          (isClassOwner(classId) || isAdmin());
+        allow update: if isVerified() &&
+          isValidId(classId) &&
+          isValidId(taskId) &&
+          isValidClassTask(incoming(), classId, taskId) &&
+          incoming().id == existing().id &&
+          incoming().classId == existing().classId &&
+          incoming().createdBy == existing().createdBy &&
+          incoming().createdAt == existing().createdAt &&
+          (isClassOwner(classId) || isAdmin());
+        allow delete: if isVerified() && isValidId(classId) && isValidId(taskId) &&
+          (isClassOwner(classId) || isAdmin());
+
+        // Shared task question attachment chunks (readable by class members)
+        match /chunks/{chunkId} {
+          allow get, list: if isValidId(classId) && isValidId(taskId) && isClassMember(classId);
+          allow create, update: if isVerified() && isValidId(classId) && isValidId(taskId) && isValidId(chunkId) &&
+            isValidTaskChunk(incoming(), chunkId) && (isClassOwner(classId) || isAdmin());
+          allow delete: if isVerified() && isValidId(classId) && isValidId(taskId) && (isClassOwner(classId) || isAdmin());
+        }
+
+        // Instructor-only Question Bank (strictly hidden from students)
+        match /questions/{questionId} {
+          allow get, list: if isValidId(classId) && isValidId(taskId) && (isClassOwner(classId) || isAdmin());
+          allow create: if isVerified() && isValidId(classId) && isValidId(taskId) && isValidId(questionId) &&
+            isValidTaskQuestion(incoming(), classId, taskId, questionId) &&
+            incoming().createdBy == request.auth.uid &&
+            incoming().createdAt == request.time &&
+            (isClassOwner(classId) || isAdmin());
+          allow update: if isVerified() && isValidId(classId) && isValidId(taskId) && isValidId(questionId) &&
+            isValidTaskQuestion(incoming(), classId, taskId, questionId) &&
+            incoming().id == existing().id &&
+            incoming().taskId == existing().taskId &&
+            incoming().classId == existing().classId &&
+            incoming().createdBy == existing().createdBy &&
+            incoming().createdAt == existing().createdAt &&
+            (isClassOwner(classId) || isAdmin());
+          allow delete: if isVerified() && isValidId(classId) && isValidId(taskId) && (isClassOwner(classId) || isAdmin());
+
+          match /chunks/{chunkId} {
+            allow get, list: if isValidId(classId) && isValidId(taskId) && isValidId(questionId) &&
+              (isClassOwner(classId) || isAdmin());
+            allow create, update: if isVerified() && isValidId(classId) && isValidId(taskId) && isValidId(questionId) && isValidId(chunkId) &&
+              isValidTaskChunk(incoming(), chunkId) && (isClassOwner(classId) || isAdmin());
+            allow delete: if isVerified() && isValidId(classId) && isValidId(taskId) && isValidId(questionId) &&
+              (isClassOwner(classId) || isAdmin());
+          }
+        }
+
+        // Private per-group assignments (readable ONLY by that team's members + class owner/admin)
+        match /assignments/{teamId} {
+          allow get, list: if isValidId(classId) && isValidId(taskId) && isValidId(teamId) &&
+            (isClassOwner(classId) || isAdmin() || isTeamMember(classId, teamId));
+          allow create, update: if isVerified() && isValidId(classId) && isValidId(taskId) && isValidId(teamId) &&
+            isValidTaskAssignment(incoming(), classId, taskId, teamId) &&
+            incoming().assignedBy == request.auth.uid &&
+            (isClassOwner(classId) || isAdmin());
+          allow delete: if isVerified() && isValidId(classId) && isValidId(taskId) && isValidId(teamId) &&
+            (isClassOwner(classId) || isAdmin());
+
+          match /chunks/{chunkId} {
+            allow get, list: if isValidId(classId) && isValidId(taskId) && isValidId(teamId) &&
+              (isClassOwner(classId) || isAdmin() || isTeamMember(classId, teamId));
+            allow create, update: if isVerified() && isValidId(classId) && isValidId(taskId) && isValidId(teamId) && isValidId(chunkId) &&
+              isValidTaskChunk(incoming(), chunkId) && (isClassOwner(classId) || isAdmin());
+            allow delete: if isVerified() && isValidId(classId) && isValidId(taskId) && isValidId(teamId) &&
+              (isClassOwner(classId) || isAdmin());
+          }
+        }
+      }
+    }
+
+    // Project Workspaces
+    match /workspaces/{workspaceId} {
+      allow get: if isValidId(workspaceId) && isWorkspaceMember(workspaceId);
+      allow list: if isSignedIn() && (existing().instructorId == request.auth.uid || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(workspaceId) &&
+        isValidWorkspace(incoming(), workspaceId) &&
+        incoming().instructorId == request.auth.uid &&
+        incoming().proposalCount == 0 &&
+        incoming().committedCount == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(workspaceId) &&
+        isValidWorkspace(incoming(), workspaceId) &&
+        incoming().id == existing().id &&
+        incoming().instructorId == existing().instructorId &&
+        incoming().inviteCode == existing().inviteCode &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (existing().instructorId == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'title', 'courseCode', 'description', 'maxMarks',
+                'weightProposals', 'weightCommits', 'weightReviews', 'weightConsistency',
+                'equityCurve', 'quorumMode', 'subjectDomain', 'memberCount', 'proposalCount', 'committedCount', 'updatedAt'
+              ])) ||
+            (isWorkspaceInstructorRole(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'memberCount', 'proposalCount', 'committedCount', 'updatedAt'
+              ])) ||
+            (isWorkspaceMember(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'memberCount', 'proposalCount', 'committedCount', 'updatedAt'
+              ]))
+          );
+      allow delete: if isVerified() && isValidId(workspaceId) && (existing().instructorId == request.auth.uid || isAdmin());
+
+      match /joinRequests/{userId} {
+        allow get: if isValidId(workspaceId) && isValidId(userId) && (isOwner(userId) || isWorkspaceOwner(workspaceId) || isAdmin());
+        allow list: if isWorkspaceOwner(workspaceId) || isAdmin();
+        allow create: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(userId) &&
+          isOwner(userId) &&
+          isValidWorkspaceJoinRequest(incoming(), workspaceId, userId) &&
+          incoming().status == 'pending' &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(workspacePath(workspaceId));
+        allow update: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(userId) &&
+          isValidWorkspaceJoinRequest(incoming(), workspaceId, userId) &&
+          incoming().userId == existing().userId &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            isWorkspaceOwner(workspaceId) ||
+            (isOwner(userId) &&
+              existing().status == 'rejected' &&
+              incoming().status == 'pending' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'displayName', 'avatarUrl', 'updatedAt']))
+          );
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(userId) &&
+          (isOwner(userId) || isWorkspaceOwner(workspaceId) || isAdmin());
+      }
+
+      match /members/{memberId} {
+        allow get: if isValidId(workspaceId) && isValidId(memberId) && isWorkspaceMember(workspaceId);
+        allow list: if isWorkspaceMember(workspaceId);
+        allow create: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(memberId) &&
+          isValidMember(incoming(), workspaceId, memberId) &&
+          incoming().joinedAt == request.time &&
+          incoming().updatedAt == request.time &&
+          !('instructorFinalMark' in incoming()) &&
+          !('instructorFeedback' in incoming()) &&
+          !('gradedBy' in incoming()) &&
+          !('gradedAt' in incoming()) &&
+          (
+            isAdmin() ||
+            (memberId == request.auth.uid &&
+              incoming().isDemoRoster == false &&
+              incoming().teamRole in ['lead', 'member'] &&
+              incoming().proposalsCreated == 0 &&
+              incoming().proposalsCommitted == 0 &&
+              incoming().proposalsRejected == 0 &&
+              incoming().reviewsCast == 0 &&
+              incoming().weightedImpact == 0) ||
+            (memberId == request.auth.uid &&
+              incoming().isDemoRoster == false &&
+              incoming().teamRole == 'instructor' &&
+              isInstructorUser()) ||
+            (memberId == request.auth.uid &&
+              incoming().isDemoRoster == false &&
+              isWorkspaceOwner(workspaceId)) ||
+            (isWorkspaceOwner(workspaceId) &&
+              incoming().teamRole != 'instructor' &&
+              incoming().proposalsCreated == 0 &&
+              incoming().proposalsCommitted == 0 &&
+              incoming().proposalsRejected == 0 &&
+              incoming().reviewsCast == 0 &&
+              incoming().weightedImpact == 0)
+          );
+        allow update: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(memberId) &&
+          isValidMember(incoming(), workspaceId, memberId) &&
+          incoming().uid == existing().uid &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().joinedAt == existing().joinedAt &&
+          incoming().isDemoRoster == existing().isDemoRoster &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (isWorkspaceInstructorRole(workspaceId) &&
+              (!('gradedAt' in incoming().diff(existing()).affectedKeys()) || incoming().gradedAt == request.time) &&
+              (!('gradedBy' in incoming().diff(existing()).affectedKeys()) || incoming().gradedBy == request.auth.uid) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'displayName', 'avatarUrl', 'teamRole',
+                'proposalsCreated', 'proposalsCommitted', 'proposalsRejected', 'reviewsCast', 'weightedImpact',
+                'instructorFinalMark', 'instructorFeedback', 'gradedBy', 'gradedAt', 'updatedAt'
+              ])) ||
+            (isWorkspaceMember(workspaceId) &&
+              memberId == request.auth.uid &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'proposalsCreated', 'reviewsCast', 'updatedAt'
+              ])) ||
+            // Peer-quorum commit/rejection counter increment on proposer's member record
+            (isWorkspaceMember(workspaceId) &&
+              memberId != request.auth.uid &&
+              incoming().proposalsCommitted >= existing().proposalsCommitted &&
+              incoming().proposalsCommitted <= existing().proposalsCommitted + 1 &&
+              incoming().proposalsRejected >= existing().proposalsRejected &&
+              incoming().proposalsRejected <= existing().proposalsRejected + 1 &&
+              incoming().weightedImpact >= existing().weightedImpact &&
+              incoming().weightedImpact <= existing().weightedImpact + 5 &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'proposalsCommitted', 'proposalsRejected', 'weightedImpact', 'updatedAt'
+              ]))
+          );
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(memberId) &&
+          (isWorkspaceOwner(workspaceId) || isAdmin());
+      }
+
+      match /elements/{elementId} {
+        allow get: if isValidId(workspaceId) && isValidId(elementId) && isWorkspaceMember(workspaceId);
+        allow list: if isWorkspaceMember(workspaceId);
+        allow create: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(elementId) &&
+          isWorkspaceMember(workspaceId) &&
+          isValidElement(incoming(), workspaceId, elementId) &&
+          incoming().updatedAt == request.time;
+        allow update: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(elementId) &&
+          isWorkspaceMember(workspaceId) &&
+          isValidElement(incoming(), workspaceId, elementId) &&
+          incoming().id == existing().id &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().version >= existing().version &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'category', 'content', 'version', 'complexityWeight',
+            'lastModifiedBy', 'lastModifiedByName', 'lastProposalId', 'updatedAt'
+          ]);
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(elementId) &&
+          (isWorkspaceInstructorRole(workspaceId) || isAdmin());
+      }
+
+      match /proposals/{proposalId} {
+        // Student proposals & submitted files are peer-only; teachers ONLY review Master Deliverables
+        allow get: if isValidId(workspaceId) && isValidId(proposalId) && (
+          isAdmin() ||
+          (isWorkspaceMember(workspaceId) && !isWorkspaceInstructorRole(workspaceId))
+        );
+        allow list: if isAdmin() || (
+          isWorkspaceMember(workspaceId) && !isWorkspaceInstructorRole(workspaceId)
+        );
+        allow create: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(proposalId) &&
+          isWorkspaceMember(workspaceId) &&
+          isValidProposal(incoming(), workspaceId, proposalId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (incoming().proposerId == request.auth.uid &&
+              incoming().status == 'pending' &&
+              incoming().approvalCount == 0 &&
+              incoming().rejectionCount == 0) ||
+            isWorkspaceOwner(workspaceId)
+          );
+        allow update: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(proposalId) &&
+          isValidProposal(incoming(), workspaceId, proposalId) &&
+          incoming().id == existing().id &&
+          incoming().workspaceId == existing().workspaceId &&
+          incoming().elementId == existing().elementId &&
+          incoming().proposerId == existing().proposerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            // Pending vote count update
+            (existing().status == 'pending' &&
+              incoming().status == 'pending' &&
+              !('resolvedAt' in incoming()) &&
+              isWorkspaceMember(workspaceId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'approvalCount', 'rejectionCount', 'updatedAt'
+              ])) ||
+            // Peer-quorum auto-commit or auto-reject for all student proposals
+            (existing().status == 'pending' &&
+              isWorkspaceMember(workspaceId) &&
+              incoming().resolvedAt == request.time &&
+              (
+                (incoming().status == 'committed' && incoming().approvalCount >= existing().requiredApprovals) ||
+                (incoming().status == 'rejected' && incoming().rejectionCount >= existing().requiredApprovals)
+              ) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'approvalCount', 'rejectionCount', 'status', 'resolvedAt', 'updatedAt'
+              ]))
+          );
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(proposalId) &&
+          (isWorkspaceOwner(workspaceId) || isAdmin());
+
+        match /votes/{voterUid} {
+          allow get: if isValidId(workspaceId) && isValidId(proposalId) && isValidId(voterUid) && isWorkspaceMember(workspaceId);
+          allow list: if isWorkspaceMember(workspaceId);
+          allow create: if isVerified() &&
+            isValidId(workspaceId) &&
+            isValidId(proposalId) &&
+            isValidId(voterUid) &&
+            isWorkspaceMember(workspaceId) &&
+            isValidVote(incoming(), workspaceId, proposalId, voterUid) &&
+            incoming().createdAt == request.time &&
+            (
+              (voterUid == request.auth.uid &&
+                get(/databases/$(database)/documents/workspaces/$(workspaceId)/proposals/$(proposalId)).data.proposerId != request.auth.uid) ||
+              isWorkspaceOwner(workspaceId) ||
+              isAdmin()
+            );
+          allow update, delete: if false;
+        }
+
+        match /attachments/{attachmentId} {
+          allow get: if isValidId(workspaceId) && isValidId(proposalId) && isValidId(attachmentId) && isWorkspaceMember(workspaceId);
+          allow list: if isWorkspaceMember(workspaceId);
+          allow create: if isVerified() &&
+            isValidId(workspaceId) &&
+            isValidId(proposalId) &&
+            isValidId(attachmentId) &&
+            isWorkspaceMember(workspaceId) &&
+            isValidProposalAttachment(incoming(), workspaceId, proposalId, attachmentId) &&
+            incoming().uploadedBy == request.auth.uid &&
+            incoming().createdAt == request.time;
+          allow update: if false;
+          allow delete: if isVerified() && isValidId(workspaceId) && isValidId(proposalId) && isValidId(attachmentId) &&
+            (existing().uploadedBy == request.auth.uid || isWorkspaceOwner(workspaceId) || isAdmin());
+
+          match /chunks/{chunkId} {
+            allow get: if isValidId(workspaceId) && isValidId(proposalId) && isValidId(attachmentId) && isValidId(chunkId) && isWorkspaceMember(workspaceId);
+            allow list: if isWorkspaceMember(workspaceId);
+            allow create: if isVerified() &&
+              isValidId(workspaceId) &&
+              isValidId(proposalId) &&
+              isValidId(attachmentId) &&
+              isValidId(chunkId) &&
+              isWorkspaceMember(workspaceId) &&
+              isValidProposalAttachmentChunk(incoming(), workspaceId, proposalId, attachmentId, chunkId) &&
+              incoming().uploadedBy == request.auth.uid &&
+              incoming().createdAt == request.time;
+            allow update: if false;
+            allow delete: if isVerified() && isValidId(workspaceId) && isValidId(proposalId) && isValidId(attachmentId) && isValidId(chunkId) &&
+              (existing().uploadedBy == request.auth.uid || isWorkspaceOwner(workspaceId) || isAdmin());
+          }
+        }
+      }
+
+      match /evaluations/{panelId} {
+        allow get: if isValidId(workspaceId) && isWorkspaceMember(workspaceId);
+        allow list: if isWorkspaceMember(workspaceId);
+        allow create, update: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidEvaluationPanel(incoming(), workspaceId, panelId) &&
+          incoming().updatedBy == request.auth.uid &&
+          incoming().updatedAt == request.time &&
+          (isWorkspaceOwner(workspaceId) || isAdmin());
+        allow delete: if isVerified() && isValidId(workspaceId) && (isWorkspaceOwner(workspaceId) || isAdmin());
+      }
+
+      match /auditLogs/{logId} {
+        allow get: if isValidId(workspaceId) && isValidId(logId) && isWorkspaceMember(workspaceId);
+        allow list: if isWorkspaceMember(workspaceId);
+        allow create: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(logId) &&
+          isValidAuditLog(incoming(), workspaceId, logId) &&
+          incoming().createdAt == request.time &&
+          (
+            (isWorkspaceMember(workspaceId) &&
+              (incoming().actorId == request.auth.uid || isWorkspaceOwner(workspaceId) || isAdmin())) ||
+            // Atomic self-join log written in the exact same batch as the new member doc
+            (!exists(memberPath(workspaceId, request.auth.uid)) &&
+              existsAfter(memberPath(workspaceId, request.auth.uid)) &&
+              incoming().action == 'member_joined' &&
+              incoming().actorId == request.auth.uid)
+          );
+        allow update, delete: if false;
+      }
+
+      match /notifications/{notificationId} {
+        allow get: if isValidId(workspaceId) && isValidId(notificationId) && isWorkspaceMember(workspaceId);
+        allow list: if isWorkspaceMember(workspaceId);
+        allow create: if isVerified() &&
+          isValidId(workspaceId) &&
+          isValidId(notificationId) &&
+          isWorkspaceMember(workspaceId) &&
+          isValidNotification(incoming(), workspaceId, notificationId) &&
+          incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isVerified() && isValidId(workspaceId) && isValidId(notificationId) &&
+          (isWorkspaceOwner(workspaceId) || isAdmin());
+      }
+    }
+  }
+}
