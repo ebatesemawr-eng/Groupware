@@ -590,6 +590,39 @@ app.post('/api/export/csv', (req, res) => {
   res.send(lines.join('\r\n'));
 });
 
+app.get('/GROUPWARE_Project_Knowledge.pdf', (_req, res) => {
+  const candidates = [
+    path.resolve(__dirname, 'public', 'GROUPWARE_Project_Knowledge.pdf'),
+    path.resolve(__dirname, 'dist', 'GROUPWARE_Project_Knowledge.pdf'),
+  ];
+  const filePath = candidates.find((p) => fs.existsSync(p));
+  if (!filePath) {
+    res.status(404).json({ error: 'PDF guide not found.' });
+    return;
+  }
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', 'attachment; filename="GROUPWARE_Project_Knowledge.pdf"');
+  res.sendFile(filePath);
+});
+
+app.get('/GROUPWARE_Workflows_Presentation.pptx', (_req, res) => {
+  const candidates = [
+    path.resolve(__dirname, 'public', 'GROUPWARE_Workflows_Presentation.pptx'),
+    path.resolve(__dirname, 'dist', 'GROUPWARE_Workflows_Presentation.pptx'),
+  ];
+  const filePath = candidates.find((p) => fs.existsSync(p));
+  if (!filePath) {
+    res.status(404).json({ error: 'PowerPoint deck not found.' });
+    return;
+  }
+  res.setHeader(
+    'Content-Type',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  );
+  res.setHeader('Content-Disposition', 'attachment; filename="GROUPWARE_Workflows_Presentation.pptx"');
+  res.sendFile(filePath);
+});
+
 async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';
 

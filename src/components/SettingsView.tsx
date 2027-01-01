@@ -1,11 +1,14 @@
 import {
   ArrowLeftRight,
   CheckCircle2,
+  Download,
   ExternalLink,
+  FileText,
   KeyRound,
   LogOut,
   Mail,
   Pencil,
+  Presentation,
   RefreshCw,
   Send,
   ShieldCheck,
@@ -613,6 +616,43 @@ export function SettingsView({
             {telegramFeedback}
           </p>
         )}
+      </section>
+
+      {/* Project Knowledge & Workflows Downloads */}
+      <section className="rounded-2xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] p-5 sm:p-6 space-y-4">
+        <div className="flex items-center gap-2.5">
+          <FileText className="w-4 h-4 text-slate-500 dark:text-slate-400" />
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+            Project Knowledge &amp; Workflows
+          </h2>
+        </div>
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          Download the complete GROUPWARE system guide and workflow presentation covering authentication, classes, teams, private question banks, peer voting, Gemini AI grading, assessment math, audit chains, and Telegram alerts.
+        </p>
+        <div className="flex flex-col sm:flex-row gap-3">
+          <a
+            href="/GROUPWARE_Project_Knowledge.pdf"
+            download="GROUPWARE_Project_Knowledge.pdf"
+            className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50 dark:bg-[#1a1a1d] text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-[#232327] transition-colors whitespace-nowrap ${
+              activeMode === 'instructor' ? 'hover:border-sky-500/50' : 'hover:border-emerald-500/50'
+            }`}
+          >
+            <Download className="w-3.5 h-3.5" />
+            Download PDF Guide (10 pages)
+          </a>
+          <a
+            href="/GROUPWARE_Workflows_Presentation.pptx"
+            download="GROUPWARE_Workflows_Presentation.pptx"
+            className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap ${
+              activeMode === 'instructor'
+                ? 'border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300 hover:bg-sky-500/20'
+                : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20'
+            }`}
+          >
+            <Presentation className="w-3.5 h-3.5" />
+            Download PowerPoint Deck (14 slides)
+          </a>
+        </div>
       </section>
 
       {/* Account & Security */}

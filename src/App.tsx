@@ -22,10 +22,14 @@ import {
   LogOut,
   Menu,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
   RefreshCw,
   ScrollText,
   Send,
   Settings,
+  ShieldCheck,
   Sun,
   Trophy,
   UserCheck,
@@ -33,6 +37,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { AdminDashboardView } from './components/AdminDashboardView.tsx';
 import { AssessmentView } from './components/AssessmentView.tsx';
 import { AuditTrailView } from './components/AuditTrailView.tsx';
 import { AuthScreen } from './components/AuthScreen.tsx';
@@ -106,7 +111,7 @@ import type {
   WorkspaceMember,
 } from './lib/types.ts';
 
-type ActiveView = 'overview' | 'classes' | 'proposals' | 'assessment' | 'leaderboard' | 'audit' | 'settings';
+type ActiveView = 'admin' | 'overview' | 'classes' | 'proposals' | 'assessment' | 'leaderboard' | 'audit' | 'settings';
 
 const TEACHER_NAV_ITEMS: { id: ActiveView; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
@@ -134,6 +139,7 @@ export default function App() {
     authError,
     clearAuthError,
     isGlobalAdmin,
+    isDedicatedAdmin,
     isInstructorAccount,
     activeMode,
     setUserRoleMode,
@@ -148,6 +154,13 @@ export default function App() {
   });
   const [activeView, setActiveView] = useState<ActiveView>('overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    return localStorage.getItem('gw_sidebar_collapsed') === 'true';
+  });
+
+  useEffect(() => {
+    localStorage.setItem('gw_sidebar_collapsed', String(sidebarCollapsed));
+  }, [sidebarCollapsed]);
 
   const [classes, setClasses] = useState<ClassRecord[]>([]);
   const [selectedClassId, setSelectedClassId] = useState<string | null>(null);
@@ -155,7 +168,21 @@ export default function App() {
   const [selectedProgressWorkspaceId, setSelectedProgressWorkspaceId] = useState<string | null>(null);
   const [initialClassDetailTab, setInitialClassDetailTab] = useState<'teams' | 'students' | 'tasks'>('teams');
   const autoRedeemedRef = useRef(false);
+  const autoAdminOpenedForUidRef = useRef<string | null>(null);
   const syncedApprovedClassesRef = useRef<Set<string>>(new Set());
+
+  // Automatically open the Admin Dashboard when the dedicated admin email signs in.
+  useEffect(() => {
+    if (!authReady) return;
+    if (!user) {
+      autoAdminOpenedForUidRef.current = null;
+      return;
+    }
+    if (isDedicatedAdmin && autoAdminOpenedForUidRef.current !== user.uid) {
+      autoAdminOpenedForUidRef.current = user.uid;
+      setActiveView('admin');
+    }
+  }, [authReady, user?.uid, isDedicatedAdmin]);
 
   const [userNotifications, setUserNotifications] = useState<UserNotification[]>([]);
   const [studentJoinRequests, setStudentJoinRequests] = useState<UserClassJoinRequest[]>([]);
@@ -1200,9 +1227,11 @@ export default function App() {
   const isTeamLead = activeMode === 'student' && myTeamRole === 'lead';
   const navItems = activeMode === 'instructor' ? TEACHER_NAV_ITEMS : STUDENT_NAV_ITEMS;
   const activeNavLabel =
-    activeView === 'settings'
-      ? 'Settings'
-      : navItems.find((n) => n.id === activeView)?.label || navItems[0].label;
+    activeView === 'admin'
+      ? 'Admin Dashboard'
+      : activeView === 'settings'
+        ? 'Settings'
+        : navItems.find((n) => n.id === activeView)?.label || navItems[0].label;
   const needsMyVoteCount = visibleProposals.filter((p) => p.status === 'pending' && p.proposerId !== user.uid).length;
 
   const taughtClassesList = classes.filter((c) => c.instructorId === user.uid);
@@ -1263,12 +1292,40 @@ export default function App() {
 
       {/* Left Sidebar Navigation */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-[252px] flex flex-col border-r border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#0c0c0d] transition-transform duration-200 lg:static lg:translate-x-0 ${
-          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
+        className={`fixed inset-y-0 left-0 z-50 w-[252px] flex flex-col border-r border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#0c0c0d] transition-[transform,width] duration-200 lg:static lg:translate-x-0 shrink-0 ${
+          sidebarCollapsed ? 'lg:w-[72px]' : 'lg:w-[252px]'
+        } ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}
       >
-        <div className="h-14 px-5 flex items-center justify-between border-b border-slate-200 dark:border-[#2a2a2d]">
-          <GroupwareLogo size="sm" className="text-slate-900 dark:text-white" />
+        <div
+          className={`h-14 flex items-center border-b border-slate-200 dark:border-[#2a2a2d] ${
+            sidebarCollapsed ? 'px-5 lg:px-0 justify-between lg:justify-center' : 'px-4 justify-between'
+          }`}
+        >
+          <span className={sidebarCollapsed ? 'lg:hidden' : ''}>
+            <GroupwareLogo size="sm" className="text-slate-900 dark:text-white" />
+          </span>
+          {sidebarCollapsed && (
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed(false)}
+              aria-label="Expand sidebar"
+              title="Expand sidebar"
+              className="hidden lg:inline-flex items-center justify-center w-9 h-9 rounded-lg hover:bg-slate-100 dark:hover:bg-[#1c1c1f] transition-colors cursor-pointer"
+            >
+              <GroupwareLogo size="sm" showWordmark={false} className="text-slate-900 dark:text-white" />
+            </button>
+          )}
+          {!sidebarCollapsed && (
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed(true)}
+              aria-label="Collapse sidebar"
+              title="Collapse sidebar"
+              className="hidden lg:inline-flex items-center justify-center w-8 h-8 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#1c1c1f] hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
+            >
+              <PanelLeftClose className="w-4 h-4" />
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setMobileMenuOpen(false)}
@@ -1281,7 +1338,7 @@ export default function App() {
 
         {/* Student Quick Actions */}
         {activeMode === 'student' && (
-          <div className="p-4 border-b border-slate-200 dark:border-[#2a2a2d] space-y-2">
+          <div className={`border-b border-slate-200 dark:border-[#2a2a2d] space-y-2 ${sidebarCollapsed ? 'p-4 lg:p-3' : 'p-4'}`}>
             {activeWorkspace && selectedProgressClassId && (() => {
               const linkedClass =
                 classes.find((c) => c.id === selectedProgressClassId) ||
@@ -1304,7 +1361,9 @@ export default function App() {
                       className: sidebarClassName,
                     })
                   }
-                  className="w-full text-left px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50/70 dark:bg-[#141416] hover:border-emerald-500/40 text-[11px] text-slate-600 dark:text-slate-300 flex items-center justify-between gap-2 cursor-pointer transition-colors"
+                  className={`w-full text-left px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-slate-50/70 dark:bg-[#141416] hover:border-emerald-500/40 text-[11px] text-slate-600 dark:text-slate-300 flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                    sidebarCollapsed ? 'lg:hidden' : ''
+                  }`}
                 >
                   <span className="truncate">
                     Instructor: <strong className="text-slate-900 dark:text-white">{sidebarInstructorName}</strong>
@@ -1316,22 +1375,65 @@ export default function App() {
             <button
               type="button"
               onClick={() => setWorkspaceModalOpen(true)}
-              className="w-full px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 transition-colors cursor-pointer whitespace-nowrap"
+              title="Join Class / Team"
+              aria-label="Join Class or Team"
+              className={`w-full inline-flex items-center justify-center gap-1.5 py-2 text-xs font-semibold rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400 transition-colors cursor-pointer whitespace-nowrap ${
+                sidebarCollapsed ? 'px-4 lg:px-0' : 'px-4'
+              }`}
             >
-              + Join Class / Team
+              <Plus className={`w-4 h-4 shrink-0 ${sidebarCollapsed ? 'lg:block hidden' : 'hidden'}`} />
+              <span className={sidebarCollapsed ? 'lg:hidden' : ''}>+ Join Class / Team</span>
             </button>
           </div>
         )}
 
         {/* Navigation Links */}
-        <nav className="flex-1 p-3 space-y-1">
-          <p className="px-3 pt-1 pb-1.5 text-[10px] font-mono uppercase tracking-wider text-slate-400 dark:text-slate-500">
+        <nav className={`flex-1 space-y-1 ${sidebarCollapsed ? 'p-3 lg:px-2.5' : 'p-3'}`}>
+          <p
+            className={`px-3 pt-1 pb-1.5 text-[10px] font-mono uppercase tracking-wider text-slate-400 dark:text-slate-500 ${
+              sidebarCollapsed ? 'lg:hidden' : ''
+            }`}
+          >
             {activeMode === 'instructor'
               ? 'Teacher Workspace'
               : isTeamLead
                 ? 'Team Lead Portal'
                 : 'Student Portal'}
           </p>
+          {isGlobalAdmin && (
+            <button
+              type="button"
+              onClick={() => {
+                navigateToView('admin');
+                setMobileMenuOpen(false);
+              }}
+              title="Admin Dashboard"
+              aria-label="Admin Dashboard"
+              className={`w-full flex items-center rounded-lg text-xs font-semibold transition-colors cursor-pointer mb-1 ${
+                sidebarCollapsed ? 'justify-between lg:justify-center px-3 lg:px-0 py-2' : 'justify-between px-3 py-2'
+              } ${
+                activeView === 'admin'
+                  ? 'bg-sky-500 text-slate-950'
+                  : 'border border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300 hover:bg-sky-500/20'
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                <ShieldCheck className={`w-4 h-4 shrink-0 ${activeView === 'admin' ? 'text-slate-950' : 'text-sky-500'}`} />
+                <span className={sidebarCollapsed ? 'lg:hidden' : ''}>Admin Dashboard</span>
+              </span>
+              <span
+                className={`text-[9px] font-mono uppercase px-1.5 py-0.5 rounded ${
+                  sidebarCollapsed ? 'lg:hidden' : ''
+                } ${
+                  activeView === 'admin'
+                    ? 'bg-slate-950/15 text-slate-950'
+                    : 'bg-sky-500/20 text-sky-700 dark:text-sky-300'
+                }`}
+              >
+                Admin
+              </span>
+            </button>
+          )}
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeView === item.id;
@@ -1353,6 +1455,8 @@ export default function App() {
               <button
                 key={item.id}
                 type="button"
+                title={item.label}
+                aria-label={item.label}
                 onClick={() => {
                   if (item.id === 'classes') {
                     setSelectedClassId(null);
@@ -1365,7 +1469,9 @@ export default function App() {
                   navigateToView(item.id);
                   setMobileMenuOpen(false);
                 }}
-                className={`w-full flex items-center justify-between h-10 px-3.5 rounded-full text-sm font-semibold transition-all cursor-pointer whitespace-nowrap active:scale-[0.98] ${
+                className={`relative w-full flex items-center h-10 rounded-full text-sm font-semibold transition-all cursor-pointer whitespace-nowrap active:scale-[0.98] ${
+                  sidebarCollapsed ? 'justify-between lg:justify-center px-3.5 lg:px-0' : 'justify-between px-3.5'
+                } ${
                   active
                     ? 'bg-slate-200/80 text-slate-900 dark:bg-[#1c1c1f] dark:text-[#ededee]'
                     : 'text-slate-600 dark:text-[#ededee]/65 hover:bg-slate-100 dark:hover:bg-[#1c1c1f]/70 hover:text-slate-900 dark:hover:text-[#ededee]'
@@ -1373,12 +1479,26 @@ export default function App() {
               >
                 <span className="flex items-center gap-2.5">
                   <Icon className={`w-4 h-4 shrink-0 ${active ? activeIconClass : ''}`} />
-                  <span>{item.label}</span>
+                  <span className={sidebarCollapsed ? 'lg:hidden' : ''}>{item.label}</span>
                 </span>
                 {badgeCount > 0 && (
-                  <span className="font-mono text-[11px] font-bold tabular-nums px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
-                    {badgeCount}
-                  </span>
+                  <>
+                    <span
+                      className={`font-mono text-[11px] font-bold tabular-nums px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 ${
+                        sidebarCollapsed ? 'lg:hidden' : ''
+                      }`}
+                    >
+                      {badgeCount}
+                    </span>
+                    {sidebarCollapsed && (
+                      <span
+                        className="hidden lg:inline-flex absolute top-1 right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-slate-950 font-mono text-[9px] font-bold items-center justify-center tabular-nums"
+                        aria-label={`${badgeCount} pending`}
+                      >
+                        {badgeCount > 9 ? '9+' : badgeCount}
+                      </span>
+                    )}
+                  </>
                 )}
               </button>
             );
@@ -1386,12 +1506,17 @@ export default function App() {
         </nav>
 
         {/* Signed-in User Profile Card & Popover Menu */}
-        <div ref={profileMenuRef} className="relative p-3 border-t border-slate-200 dark:border-[#2a2a2d]">
+        <div
+          ref={profileMenuRef}
+          className={`relative border-t border-slate-200 dark:border-[#2a2a2d] ${sidebarCollapsed ? 'p-3 lg:p-2.5' : 'p-3'}`}
+        >
           {profileMenuOpen && (
             <div
               role="menu"
               aria-label="Account and settings menu"
-              className="gw-popover-in absolute bottom-full left-3 right-3 mb-2 z-50 rounded-2xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] shadow-2xl overflow-hidden"
+              className={`gw-popover-in absolute bottom-full mb-2 z-50 rounded-2xl border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] shadow-2xl overflow-hidden ${
+                sidebarCollapsed ? 'left-3 right-3 lg:left-2 lg:right-auto lg:w-[236px]' : 'left-3 right-3'
+              }`}
             >
               {/* Popover Header */}
               <div className="flex items-center gap-3 px-4 py-3.5 border-b border-slate-100 dark:border-[#202023]">
@@ -1520,7 +1645,10 @@ export default function App() {
             onClick={() => setProfileMenuOpen((prev) => !prev)}
             aria-expanded={profileMenuOpen}
             aria-haspopup="menu"
-            className={`w-full flex items-center gap-3 px-2.5 py-2 rounded-xl border transition-all cursor-pointer active:scale-[0.98] ${
+            title={profile?.displayName || user.displayName || 'Account menu'}
+            className={`w-full flex items-center rounded-xl border transition-all cursor-pointer active:scale-[0.98] ${
+              sidebarCollapsed ? 'gap-3 lg:gap-0 justify-start lg:justify-center px-2.5 lg:px-0 py-2' : 'gap-3 px-2.5 py-2'
+            } ${
               profileMenuOpen
                 ? activeMode === 'instructor'
                   ? 'border-sky-500/60 bg-slate-100 dark:bg-[#1c1c1f] ring-2 ring-sky-500/20'
@@ -1539,7 +1667,7 @@ export default function App() {
                 aria-hidden="true"
               />
             </div>
-            <div className="min-w-0 flex-1 text-left">
+            <div className={`min-w-0 flex-1 text-left ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
               <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
                 {profile?.displayName || user.displayName || 'Authenticated User'}
               </p>
@@ -1561,6 +1689,8 @@ export default function App() {
             </div>
             <ChevronRight
               className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-150 ${
+                sidebarCollapsed ? 'lg:hidden' : ''
+              } ${
                 profileMenuOpen
                   ? `-rotate-90 ${activeMode === 'instructor' ? 'text-sky-500' : 'text-emerald-500'}`
                   : ''
@@ -1584,6 +1714,17 @@ export default function App() {
             >
               <Menu className="w-4 h-4" />
             </button>
+            {sidebarCollapsed && (
+              <button
+                type="button"
+                onClick={() => setSidebarCollapsed(false)}
+                aria-label="Expand sidebar"
+                title="Expand sidebar"
+                className="hidden lg:inline-flex items-center justify-center w-8 h-8 rounded-lg border border-slate-200 dark:border-[#2a2a2d] bg-white dark:bg-[#141416] text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1c1c1f] transition-colors cursor-pointer shrink-0"
+              >
+                <PanelLeftOpen className="w-4 h-4" />
+              </button>
+            )}
             {canGoBack && (
               <button
                 type="button"
@@ -1597,7 +1738,7 @@ export default function App() {
             )}
             <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 truncate">
               <span className="hidden sm:inline font-mono">
-                {activeView === 'classes' || activeView === 'settings'
+                {activeView === 'admin' || activeView === 'classes' || activeView === 'settings'
                   ? 'GROUPWARE'
                   : activeWorkspace?.courseCode || 'Workspaces'}
               </span>
@@ -1905,7 +2046,25 @@ export default function App() {
             </div>
           )}
 
-          {loadingWorkspaces ? (
+          {activeView === 'admin' && isGlobalAdmin ? (
+            <AdminDashboardView
+              currentUserEmail={user.email || ''}
+              currentUid={user.uid}
+              onOpenInstructorWorkspace={() => {
+                if (activeMode !== 'instructor') {
+                  void handleModeSwitch('instructor');
+                }
+                navigateToView('overview');
+              }}
+              onOpenStudentWorkspace={() => {
+                if (activeMode !== 'student') {
+                  void handleModeSwitch('student');
+                }
+                navigateToView('overview');
+              }}
+              onToast={showToast}
+            />
+          ) : loadingWorkspaces ? (
             <div className="space-y-4">
               <div className="h-24 rounded-xl bg-slate-200/70 dark:bg-[#141416] animate-pulse" />
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -2421,7 +2580,7 @@ export default function App() {
               const classCountLabel = `${modeClasses.length} class${modeClasses.length === 1 ? '' : 'es'}`;
 
               const viewCopy: Record<
-                Exclude<ActiveView, 'overview' | 'classes' | 'settings'>,
+                Exclude<ActiveView, 'admin' | 'overview' | 'classes' | 'settings'>,
                 { titleNoTeam: string; descNoTeam: string; titleNoWs: string; descNoWs: string; icon: typeof Users }
               > = isTeacher
                 ? {
@@ -2485,7 +2644,7 @@ export default function App() {
                     },
                   };
 
-              const meta = viewCopy[activeView as Exclude<ActiveView, 'overview' | 'classes' | 'settings'>] || {
+              const meta = viewCopy[activeView as Exclude<ActiveView, 'admin' | 'overview' | 'classes' | 'settings'>] || {
                 titleNoTeam: isTeacher ? 'Create a team to continue' : 'Join a team to continue',
                 descNoTeam: isTeacher
                   ? `You teach ${classCountLabel}, but no team workspaces exist yet.`

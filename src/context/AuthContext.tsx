@@ -17,7 +17,7 @@ import {
 } from 'firebase/auth';
 import { doc, getDoc, onSnapshot, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { auth, db, GLOBAL_ADMIN_EMAIL, googleProvider } from '../lib/firebase.ts';
+import { auth, db, DEDICATED_ADMIN_EMAIL, GLOBAL_ADMIN_EMAILS, googleProvider } from '../lib/firebase.ts';
 import { handleFirestoreError, OperationType } from '../lib/firestoreErrors.ts';
 import type { UserProfile } from '../lib/types.ts';
 
@@ -26,6 +26,7 @@ interface AuthContextValue {
   profile: UserProfile | null;
   authReady: boolean;
   isGlobalAdmin: boolean;
+  isDedicatedAdmin: boolean;
   isInstructorAccount: boolean;
   activeMode: 'student' | 'instructor';
   setUserRoleMode: (mode: 'student' | 'instructor', options?: { markSelected?: boolean; elevateRole?: boolean }) => Promise<void>;
@@ -487,8 +488,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await signOut(auth);
   };
 
+  const normalizedEmail = user?.email?.toLowerCase() || '';
   const isGlobalAdmin = Boolean(
-    user?.emailVerified && user.email?.toLowerCase() === GLOBAL_ADMIN_EMAIL.toLowerCase(),
+    user?.emailVerified &&
+      GLOBAL_ADMIN_EMAILS.some((email) => email.toLowerCase() === normalizedEmail),
+  );
+  const isDedicatedAdmin = Boolean(
+    user?.emailVerified && normalizedEmail === DEDICATED_ADMIN_EMAIL.toLowerCase(),
   );
 
   const isInstructorAccount = Boolean(isGlobalAdmin || profile?.globalRole === 'instructor');
@@ -650,6 +656,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         profile,
         authReady,
         isGlobalAdmin,
+        isDedicatedAdmin,
         isInstructorAccount,
         activeMode,
         setUserRoleMode,

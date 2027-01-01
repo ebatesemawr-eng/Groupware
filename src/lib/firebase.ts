@@ -49,6 +49,8 @@ export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export const GLOBAL_ADMIN_EMAIL = 'ebatesemawr@gmail.com';
+export const DEDICATED_ADMIN_EMAIL = 'ebatessema1@gmail.com';
+export const GLOBAL_ADMIN_EMAILS = [GLOBAL_ADMIN_EMAIL, DEDICATED_ADMIN_EMAIL];
 
 async function testConnection(): Promise<void> {
   try {
